@@ -210,8 +210,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # ubuntu-26.04 breaks the renames flatpak does inside this container.
-          - os: ubuntu-24.04
+          - os: ubuntu-latest
             slug: linux-amd64
           - os: ubuntu-24.04-arm
             slug: linux-arm64
@@ -243,9 +242,12 @@ jobs:
       - name: Check the metainfo
         run: flatpak-builder-lint appstream linux/data/$ID.metainfo.xml
 
+      # The image ships the SDK in its system installation, and updating it there
+      # fails across the overlay layers, so the build installs its own copy per user.
       - name: Build
         run: |
-          flatpak-builder --disable-rofiles-fuse --install-deps-from=flathub --force-clean \
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --user --disable-rofiles-fuse --install-deps-from=flathub --force-clean \
             --state-dir=linux/flatpak/.state --repo=linux/flatpak/.repo \
             linux/flatpak/.build linux/flatpak/$ID.yml
 
