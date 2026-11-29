@@ -17,6 +17,10 @@ const point = {
   y: { type: 'number', description: 'Vertical position in the picture from look' },
   ref: { type: 'string', description: 'An element from the last look, such as e12, instead of x and y' },
 };
+const foreground = {
+  type: 'boolean',
+  description: 'Click with the real pointer while the window comes forward for a moment. A browser opens a file picker only for such a click, and type and key then go to the picker.',
+};
 const after = {
   look: { type: 'boolean', description: 'Also return a picture of the share taken after the action' },
   wait: { type: 'number', description: 'Milliseconds to wait before that picture, default 300' },
@@ -36,7 +40,7 @@ const tools = [
     description: 'Clicks a point or an element from the last look inside the share. Where the system cannot click in the background, the shared window comes forward for a moment and the person gets their pointer and front window back afterwards.',
     inputSchema: {
       type: 'object',
-      properties: { ...point, right: { type: 'boolean' }, double: { type: 'boolean' }, ...after },
+      properties: { ...point, right: { type: 'boolean' }, double: { type: 'boolean' }, foreground, ...after },
     },
   },
   {
@@ -76,6 +80,7 @@ const tools = [
               ...point,
               right: { type: 'boolean' },
               double: { type: 'boolean' },
+              foreground,
               amount: { type: 'number' },
               text: { type: 'string' },
               keys: { type: 'string' },

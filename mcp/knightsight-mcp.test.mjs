@@ -215,6 +215,16 @@ test('lists the controls of a look with their refs', async () => {
   });
 });
 
+test('offers a click that comes from the foreground, also as a step', async () => {
+  await session(() => ({ ok: true }), async (c) => {
+    const list = (await c.call('tools/list', {})).result.tools;
+    const click = list.find((t) => t.name === 'click');
+    const steps = list.find((t) => t.name === 'steps');
+    assert.equal(click.inputSchema.properties.foreground.type, 'boolean');
+    assert.equal(steps.inputSchema.properties.steps.items.properties.foreground.type, 'boolean');
+  });
+});
+
 test('clicks an element by its ref', async () => {
   await session(() => ({ ok: true, message: 'Clicked.' }), async (c, seen) => {
     const { result } = await c.call('tools/call', { name: 'click', arguments: { ref: 'e2' } });

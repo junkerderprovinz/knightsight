@@ -1170,6 +1170,37 @@ namespace KnightSight
             }
         }
 
+        static void KeysGoToTheDialogAWindowWaitsOn()
+        {
+            using (var owner = new Form())
+            using (var dialog = new Form())
+            {
+                Shown(owner, dialog);
+                owner.Enabled = false;
+                Same(dialog.Handle, Win.ModalDialog(owner.Handle));
+            }
+        }
+
+        static void KeysStayWithAWindowThatWaitsOnNoDialog()
+        {
+            using (var owner = new Form())
+            using (var palette = new Form())
+            {
+                Shown(owner, palette);
+                Same(IntPtr.Zero, Win.ModalDialog(owner.Handle));
+            }
+        }
+
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int cmd);
+
+        // Form.Show refuses to run without an interactive desktop, so the windows come up natively.
+        static void Shown(Form owner, Form popup)
+        {
+            popup.Owner = owner;
+            ShowWindow(owner.Handle, 4);
+            ShowWindow(popup.Handle, 4);
+        }
+
         static void InputThatNeverLeftCountsAsUnsent()
         {
             var form = new Form();

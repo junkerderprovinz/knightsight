@@ -75,6 +75,7 @@ namespace KnightSight
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int w, int h, uint flags);
         [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int cmd);
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc proc, IntPtr param);
         [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
         [DllImport("dwmapi.dll")] public static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS margins);
@@ -782,6 +783,15 @@ namespace KnightSight
         {
             var c = Class(h);
             return c == "ApplicationFrameWindow" || c == "Windows.UI.Core.CoreWindow";
+        }
+
+        // A modal dialog, such as a page's file picker, disables its owner until it closes, so
+        // keys meant for the owner have to go to the dialog.
+        public static IntPtr ModalDialog(IntPtr root)
+        {
+            if (Native.IsWindowEnabled(root)) return IntPtr.Zero;
+            var dialog = Native.GetWindow(root, 6);
+            return dialog != root ? dialog : IntPtr.Zero;
         }
 
         public static IntPtr PopupAt(IntPtr root, Point at)
@@ -5003,6 +5013,9 @@ namespace KnightSight
                 reply["title"] = s.Window != IntPtr.Zero ? Win.Title(s.Window) : s.Title;
                 if (s.Window != IntPtr.Zero && Win.IsChromium(s.Window) && Win.IsFullyCovered(s.Window))
                     reply["note"] = "The window is fully covered. Chromium programs stop drawing then, so the picture may be out of date.";
+                var dialog = s.Window != IntPtr.Zero ? Win.ModalDialog(s.Window) : IntPtr.Zero;
+                if (dialog != IntPtr.Zero)
+                    reply["note"] = "The window waits on its dialog \"" + Win.Title(dialog) + "\", which this picture does not show. Type and key go to the dialog.";
             }
             var area = s.Area;
             var windows = Readable(s);
@@ -5204,11 +5217,14 @@ namespace KnightSight
             if (s.Window == IntPtr.Zero) s.Focus = root;
             s.Clicked = spot;
             Busy();
-            if (Win.NeedsForeground(root))
+            // A page only opens a file picker for a click a person made.
+            if (Win.NeedsForeground(root) || Flag(args, "foreground"))
             {
                 Present(root, spot, twice ? 2 : 1);
                 Foreground(root, () => Input.Click(p.X, p.Y, right, twice));
-                return "Clicked, briefly in the foreground.";
+                var dialog = Win.ModalDialog(root);
+                return dialog == IntPtr.Zero ? "Clicked, briefly in the foreground."
+                    : "Clicked, briefly in the foreground. The dialog \"" + Win.Title(dialog) + "\" opened, and type and key go to it.";
             }
             if (right && Win.IsChromium(root)) throw new Refused("Chromium programs take no right-click in the background. Their menus would stop responding.");
             Present(root, spot, twice ? 2 : 1);
@@ -5260,6 +5276,12 @@ namespace KnightSight
             KeepOff(s, new Point(area.X + spot.X, area.Y + spot.Y));
             Busy();
             Present(root, spot, 0);
+            var dialog = Win.ModalDialog(root);
+            if (dialog != IntPtr.Zero)
+            {
+                Foreground(dialog, () => Input.Type(text));
+                return "Typed into the dialog \"" + Win.Title(dialog) + "\", briefly in the foreground.";
+            }
             if (Win.NeedsForeground(root))
             {
                 Foreground(root, () => Input.Type(text));
@@ -5274,6 +5296,12 @@ namespace KnightSight
             var root = KeyRoot(s);
             Busy();
             BeginInvoke((MethodInvoker)pointer.Keep);
+            var dialog = Win.ModalDialog(root);
+            if (dialog != IntPtr.Zero)
+            {
+                Foreground(dialog, () => Input.Press(keys));
+                return "Pressed in the dialog \"" + Win.Title(dialog) + "\", briefly in the foreground.";
+            }
             // Chromium only runs key combinations in a window that really is active.
             if (Win.NeedsForeground(root) || (Win.IsChromium(root) && keys.Contains("+")))
             {
