@@ -4,6 +4,15 @@ Every release is written by hand. The full notes for each release are in
 [`.github/release-notes/`](.github/release-notes/) and on the
 [releases page](https://github.com/junkerderprovinz/knightsight/releases).
 
+## v1.1.4 (2026-11-29)
+
+Your assistant can upload files now: on Windows a click can come from the real pointer, and keys reach the file picker it opens.
+
+## ✨ Added
+
+- **Uploads through a page's file button (Windows).** A browser opens its file picker only for a click a person made. `click` and `steps` take `foreground`, which brings the shared window forward for a moment, clicks with the real pointer and then hands your window and pointer back.
+- **Keys reach an open dialog (Windows).** While the shared window waits on a dialog of its own, such as a file picker, `type` and `key` go to that dialog, and `look` names it. The assistant types a path, presses Enter and the file is on the page.
+
 ## v1.1.3 (2026-11-29)
 
 KnightSight holds on to every note now, the ones on the pinboard as well as the ones you sent, until your assistant has them. Linux gets an AppImage, and the taskbar shows the logo wherever KnightSight starts from.
