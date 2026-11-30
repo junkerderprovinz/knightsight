@@ -164,7 +164,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     container:
-      image: ubuntu:22.04
+      image: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
