@@ -1,9 +1,9 @@
 import AppKit
 import KnightSightCore
 
-/// The pinboard over the share: a veil that takes the marks, a card that writes one note and
-/// a card that lists them all. The cards are child windows of the veil, so they stay above it
-/// wherever the veil is ordered.
+/// The pinboard over the share: a veil that takes the marks, a card that writes one note, a
+/// card that lists them all and the pen's widths while the pen is in hand. The cards are child
+/// windows of the veil, so they stay above it wherever the veil is ordered.
 final class Pinboard {
     var onClose: () -> Void = {}
     var onDone: () -> Void = {}
@@ -13,11 +13,17 @@ final class Pinboard {
 
     private let board: Board
     private let say: Say
-    private let overlay = BoardWindow.make(), listCard = BoardWindow.make(), editorCard = BoardWindow.make()
+    private let overlay = BoardWindow.make(), listCard = BoardWindow.make(), editorCard = BoardWindow.make(), widthsCard = BoardWindow.make()
     private let canvas = BoardView(frame: .zero)
     private let list: BoardList
     private let editor: NoteEditor
+    private let widths: PenWidths
     private var editing: Draft?
+    /// The box the note card was put beside, in points from the share's top left, so a drawing
+    /// that grows under it does not push it around. Nil while no card is open.
+    private var anchor: CGRect?
+    private var marksChanged = false
+    private var pen = false
     private var area = CGRect.zero
 
     init(board: Board, say: Say) {
@@ -25,20 +31,25 @@ final class Pinboard {
         self.say = say
         list = BoardList(say: say)
         editor = NoteEditor(say: say)
+        widths = PenWidths(say: say)
         overlay.contentView = canvas
         listCard.contentView = list
         editorCard.contentView = editor
-        listCard.hasShadow = true
-        editorCard.hasShadow = true
+        widthsCard.contentView = widths
+        for card in [listCard, editorCard, widthsCard] { card.hasShadow = true }
 
         canvas.onMark = { [weak self] mark in self?.create(mark) }
         canvas.onAddMark = { [weak self] mark in self?.change { $0.add(mark) } }
-        canvas.onRemoveMark = { [weak self] i in self?.change { $0.remove(at: i) } }
+        canvas.onRemoveMark = { [weak self] i in self?.change(anchoring: true) { $0.remove(at: i) } }
         canvas.onPick = { [weak self] number in self?.edit(number) }
+        canvas.onInk = { [weak self] p, shift, hit in self?.ink(at: p, adding: shift, hit: hit) ?? false }
+        canvas.onInkMove = { [weak self] p in self?.extend(to: p) }
+        canvas.onInkEnd = { [weak self] in self?.inkEnded() }
         list.rows.onGo = { [weak self] number in
             self?.edit(number)
             self?.canvas.flash(number)
         }
+        list.pen.onPress = { [weak self] in self?.togglePen() }
         list.close.onPress = { [weak self] in self?.onClose() }
         // A note still open with text goes along, so Done never loses what was typed.
         list.saveFile.onPress = { [weak self] in
@@ -52,20 +63,21 @@ final class Pinboard {
         editor.close.onPress = { [weak self] in self?.closeEditor() }
         editor.saveButton.onPress = { [weak self] in self?.save() }
         editor.deleteButton.onPress = { [weak self] in self?.deleteNote() }
+        editor.back.onPress = { [weak self] in self?.takeBack() }
         editor.onChange = { [weak self] in self?.refresh() }
-        for window in [overlay, listCard, editorCard] {
+        for window in [overlay, listCard, editorCard, widthsCard] {
             window.onKey = { [weak self] event in self?.key(event) ?? false }
         }
         refresh()
     }
 
     /// Every window of the pinboard, which pictures and clicks pass through.
-    var windows: [NSWindow] { [overlay, listCard, editorCard] }
+    var windows: [NSWindow] { [overlay, listCard, editorCard, widthsCard] }
 
     /// The windows on the screen, the veil first.
     var shown: [NSWindow] { windows.filter(\.isVisible) }
 
-    var cards: [NSWindow] { [listCard, editorCard].filter(\.isVisible) }
+    var cards: [NSWindow] { [listCard, editorCard, widthsCard].filter(\.isVisible) }
 
     func open() {
         isOpen = true
@@ -76,6 +88,7 @@ final class Pinboard {
     func close() {
         isOpen = false
         editing = nil
+        anchor = nil
         hide()
         refresh()
     }
@@ -87,27 +100,38 @@ final class Pinboard {
         if overlay.frame != frame { overlay.setFrame(frame, display: true) }
         if !overlay.isVisible { overlay.orderFrontRegardless() }
         let screen = Screens.visible(for: area)
-        place(listCard, size: list.size, beside: area, within: screen)
-        if let editing {
-            let mark = editing.marks[0].offsetBy(dx: area.minX, dy: area.minY).insetBy(dx: -14, dy: -14)
-            place(editorCard, size: NoteEditor.size, beside: mark, within: screen)
+        let listAt = place(listCard, size: list.size, beside: area, within: screen)
+        if pen {
+            let button = list.pen.frame.offsetBy(dx: listAt.x, dy: listAt.y)
+            put(widthsCard, CGRect(origin: Placement.over(button, size: PenWidths.size, within: screen), size: PenWidths.size))
+        } else if widthsCard.isVisible {
+            conceal(widthsCard)
+        }
+        if let anchor {
+            let spot = anchor.offsetBy(dx: area.minX, dy: area.minY).insetBy(dx: -14, dy: -14)
+            place(editorCard, size: editor.size, beside: spot, within: screen)
         }
         canvas.advance()
     }
 
     /// While the share is out of sight. The pinboard stays open.
     func hide() {
-        for card in [editorCard, listCard] where card.isVisible {
-            overlay.removeChildWindow(card)
-            card.orderOut(nil)
-        }
+        for card in [editorCard, listCard, widthsCard] where card.isVisible { conceal(card) }
         if overlay.isVisible { overlay.orderOut(nil) }
     }
 
-    private func place(_ card: NSWindow, size: CGSize, beside spot: CGRect, within screen: CGRect) {
-        let frame = Screens.flip(CGRect(origin: Placement.beside(spot, size: size, within: screen), size: size))
-        if card.frame != frame {
-            card.setFrame(frame, display: true)
+    @discardableResult
+    private func place(_ card: NSWindow, size: CGSize, beside spot: CGRect, within screen: CGRect) -> CGPoint {
+        let origin = Placement.beside(spot, size: size, within: screen)
+        put(card, CGRect(origin: origin, size: size))
+        return origin
+    }
+
+    /// The frame counts in points from the top left.
+    private func put(_ card: NSWindow, _ frame: CGRect) {
+        let flipped = Screens.flip(frame)
+        if card.frame != flipped {
+            card.setFrame(flipped, display: true)
             card.invalidateShadow()
         }
         if !card.isVisible {
@@ -116,29 +140,50 @@ final class Pinboard {
         }
     }
 
+    private func conceal(_ card: NSWindow) {
+        overlay.removeChildWindow(card)
+        card.orderOut(nil)
+    }
+
     private func refresh() {
         let notes = board.notes
         canvas.notes = notes
-        canvas.open = editing.map { (number: $0.number, kind: editor.kind, marks: $0.marks) }
-        canvas.needsDisplay = true
+        redraw()
+        if let editing {
+            editor.place = say.describe(editing.marks)
+            editor.showDrawing(editing.drawn, canTakeBack: editing.canTakeBack, ready: editing.ready)
+        }
         list.show(notes, typed: editing != nil && editor.saveButton.isEnabled, sending: sending)
     }
 
-    private func create(_ mark: CGRect) {
+    /// The veil alone, which is all a stroke being drawn changes.
+    private func redraw() {
+        canvas.open = editing.map { (number: $0.number, marks: $0.marks) }
+        canvas.needsDisplay = true
+    }
+
+    private func create(_ mark: Mark) {
         editing = Draft(number: nil, marks: [mark])
-        editor.load(title: say.newNote, kind: .wish, text: "", author: UserDefaults.standard.string(forKey: "author") ?? "", existing: false)
+        marksChanged = false
+        openNew()
+    }
+
+    private func openNew() {
+        editor.load(title: say.newNote, text: "", author: UserDefaults.standard.string(forKey: "author") ?? "", existing: false)
         showEditor()
     }
 
     private func edit(_ number: Int) {
         guard let note = board.notes.first(where: { $0.number == number }) else { return }
         editing = Draft(number: number, marks: note.marks)
-        editor.load(title: say.noteTitle(number), kind: note.kind, text: note.text, author: note.author, existing: true)
+        marksChanged = false
+        editor.load(title: say.noteTitle(number), text: note.text, author: note.author, existing: true)
         showEditor()
     }
 
     // Typing needs KnightSight in front, which a click on the veil alone does not ask for.
     private func showEditor() {
+        anchor = editing?.marks[0].box
         refresh()
         follow(area)
         NSApp.activate(ignoringOtherApps: true)
@@ -148,10 +193,12 @@ final class Pinboard {
 
     // The click on the veil took the keyboard from the note, which gets it back with its
     // cursor where it was.
-    private func change(_ edit: (inout Draft) -> Bool) {
+    private func change(anchoring: Bool = false, _ edit: (inout Draft) -> Bool) {
         guard var draft = editing else { return }
         if edit(&draft) {
             editing = draft
+            marksChanged = true
+            if anchoring { anchor = draft.marks[0].box }
             refresh()
         } else {
             NSSound.beep()
@@ -159,23 +206,85 @@ final class Pinboard {
         editorCard.makeKey()
     }
 
+    // The pen draws into the drawing of the open note, with Shift into a new drawing beside its
+    // other marks, or else starts a note of its own. A press on a badge still opens that note,
+    // and a note with unsaved changes keeps its card. Says whether a stroke began.
+    private func ink(at p: CGPoint, adding: Bool, hit: Int?) -> Bool {
+        let stroke = Stroke(width: widths.value, points: [p])
+        if var draft = editing, draft.drawn || adding {
+            guard draft.draw(stroke) else {
+                NSSound.beep()
+                editorCard.makeKey()
+                return false
+            }
+            editing = draft
+            marksChanged = true
+            redraw()
+            return true
+        }
+        if editing != nil && (editor.dirty || marksChanged) {
+            editorCard.makeKey()
+            return false
+        }
+        if let hit {
+            edit(hit)
+            return false
+        }
+        if editing != nil { closeEditor() }
+        editing = Draft(number: nil, marks: [Mark(strokes: [stroke])])
+        marksChanged = false
+        redraw()
+        return true
+    }
+
+    private func extend(to p: CGPoint) {
+        editing?.extend(to: p)
+        redraw()
+    }
+
+    // A new drawing gets its card once the first stroke is done.
+    private func inkEnded() {
+        guard editing != nil else { return }
+        if anchor == nil {
+            openNew()
+        } else {
+            refresh()
+            editorCard.makeKey()
+        }
+    }
+
+    private func takeBack() {
+        guard editing?.takeBack() == true else { return }
+        marksChanged = true
+        refresh()
+        editorCard.makeKey()
+    }
+
+    private func togglePen() {
+        pen.toggle()
+        canvas.pen = pen
+        list.pen.filled = pen ? Theme.accent : nil
+        if overlay.isVisible { follow(area) }
+    }
+
     private func closeEditor() {
         editing = nil
-        overlay.removeChildWindow(editorCard)
-        editorCard.orderOut(nil)
+        anchor = nil
+        marksChanged = false
+        conceal(editorCard)
         refresh()
     }
 
     private func save() {
-        guard let editing else { return }
+        guard let editing, editing.ready else { return }
         let text = editor.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         let author = editor.author.trimmingCharacters(in: .whitespaces)
         UserDefaults.standard.set(author, forKey: "author")
         if let number = editing.number {
-            board.update(number, kind: editor.kind, text: text, author: author, marks: editing.marks)
+            board.update(number, text: text, author: author, marks: editing.marks)
         } else {
-            board.add(editor.kind, text, author: author, marks: editing.marks)
+            board.add(text, author: author, marks: editing.marks)
         }
         closeEditor()
     }
@@ -185,11 +294,28 @@ final class Pinboard {
         closeEditor()
     }
 
-    // Escape closes the note without saving, Cmd+Return saves it.
+    // Escape closes the note or puts the pen down, Cmd+Return saves the note. S picks the pen
+    // up or puts it down anywhere but on the note card, where it is typed. Cmd+Z in an empty
+    // note has no text to take back, so it takes back the last stroke.
     private func key(_ event: NSEvent) -> Bool {
-        guard editing != nil else { return false }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if event.keyCode == 53 {
-            closeEditor()
+            if editing != nil {
+                closeEditor()
+            } else if pen {
+                togglePen()
+            } else {
+                return false
+            }
+            return true
+        }
+        if event.window !== editorCard, flags.subtracting(.capsLock).isEmpty, event.charactersIgnoringModifiers?.lowercased() == "s" {
+            if !event.isARepeat { togglePen() }
+            return true
+        }
+        guard let editing else { return false }
+        if flags == .command, event.charactersIgnoringModifiers == "z", editing.canTakeBack, editor.blank {
+            takeBack()
             return true
         }
         guard event.keyCode == KeyCode.returnKey || event.keyCode == 76, event.modifierFlags.contains(.command) else { return false }
@@ -243,21 +369,29 @@ final class BoardWindow: NSWindow {
 /// The veil over the share. It shows the marks and takes new ones: a drag of at least six
 /// points draws a rectangle, anything shorter sets a pin, and a click on a mark opens its note.
 /// With Shift held while a note is open, a new mark joins that note and a click on one of its
-/// own marks takes that mark away.
+/// own marks takes that mark away. With the pen in hand a press starts a stroke and the drag
+/// draws it, once onInk lets it.
 final class BoardView: NSView {
     static let flashTime: TimeInterval = 0.9
 
     var notes: [Note] = []
     /// The note in the editor with its marks as they stand, which show in place of the saved
     /// ones. A new note has no number.
-    var open: (number: Int?, kind: NoteKind, marks: [CGRect])?
-    var onMark: (CGRect) -> Void = { _ in }
-    var onAddMark: (CGRect) -> Void = { _ in }
+    var open: (number: Int?, marks: [Mark])?
+    var pen = false
+    var onMark: (Mark) -> Void = { _ in }
+    var onAddMark: (Mark) -> Void = { _ in }
     var onRemoveMark: (Int) -> Void = { _ in }
     var onPick: (Int) -> Void = { _ in }
+    /// Gets the point, whether Shift is held and the note with a mark there.
+    var onInk: (CGPoint, Bool, Int?) -> Bool = { _, _, _ in false }
+    var onInkMove: (CGPoint) -> Void = { _ in }
+    var onInkEnd: () -> Void = {}
     private var hovered: Int?
     private var start: (point: CGPoint, adding: Bool)?
     private var draft: CGRect?
+    /// The last point of the stroke being drawn.
+    private var inking: CGPoint?
     private var flashing: (number: Int, until: Date)?
 
     override init(frame: NSRect) {
@@ -285,12 +419,11 @@ final class BoardView: NSView {
         needsDisplay = true
     }
 
-    /// The saved notes as they show, the open one with its kind and marks as they stand.
+    /// The saved notes as they show, the open one with its marks as they stand.
     private var shown: [Note] {
         notes.map { note in
             guard let open, note.number == open.number else { return note }
             var edited = note
-            edited.kind = open.kind
             edited.marks = open.marks
             return edited
         }
@@ -306,9 +439,10 @@ final class BoardView: NSView {
         return dx * dx + dy * dy <= distance * distance
     }
 
-    /// A pin or a badge counts near its point, a rectangle anywhere on it.
-    private func hits(_ mark: CGRect, _ p: CGPoint) -> Bool {
-        near(p, mark.origin, 14) || (mark.size != .zero && mark.insetBy(dx: -4, dy: -4).contains(p))
+    /// A pin or a badge counts near its point, a rectangle or a drawing anywhere on its box.
+    private func hits(_ mark: Mark, _ p: CGPoint) -> Bool {
+        let box = mark.box
+        return !mark.isEmpty && (near(p, box.origin, 14) || (box.size != .zero && box.insetBy(dx: -4, dy: -4).contains(p)))
     }
 
     /// The topmost note with a mark at the point.
@@ -340,32 +474,50 @@ final class BoardView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        start = (point(event), open != nil && event.modifierFlags.contains(.shift))
+        let p = point(event), shift = event.modifierFlags.contains(.shift)
+        if pen {
+            inking = onInk(p, shift, note(at: p)) ? p : nil
+            return
+        }
+        start = (p, open != nil && shift)
     }
 
     override func mouseDragged(with event: NSEvent) {
+        let p = point(event)
+        if let last = inking {
+            // A point this close to the last adds nothing to the line.
+            guard !near(p, last, 1.4) else { return }
+            inking = p
+            onInkMove(p)
+            return
+        }
         guard let start else { return }
-        let p = point(event), from = start.point
+        let from = start.point
         guard draft != nil || !near(p, from, 6) else { return }
         draft = CGRect(x: min(from.x, p.x), y: min(from.y, p.y), width: max(1, abs(p.x - from.x)), height: max(1, abs(p.y - from.y)))
         needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
+        if inking != nil {
+            inking = nil
+            onInkEnd()
+            return
+        }
         guard let start else { return }
         self.start = nil
         let at = start.point
         if let draft {
             self.draft = nil
-            if start.adding { onAddMark(draft) } else { onMark(draft) }
+            if start.adding { onAddMark(Mark(draft)) } else { onMark(Mark(draft)) }
         } else if start.adding, let own = open?.marks.lastIndex(where: { hits($0, at) }) {
             onRemoveMark(own)
         } else if start.adding {
-            onAddMark(CGRect(origin: at, size: .zero))
+            onAddMark(Mark(CGRect(origin: at, size: .zero)))
         } else if let hit = note(at: at) {
             onPick(hit)
         } else {
-            onMark(CGRect(origin: at, size: .zero))
+            onMark(Mark(CGRect(origin: at, size: .zero)))
         }
         needsDisplay = true
     }
@@ -377,50 +529,81 @@ final class BoardView: NSView {
         for note in shown {
             let wide = note.number == open?.number || note.number == hovered
             for (mark, label) in zip(note.marks, note.labels) {
-                Markers.draw(mark, kind: note.kind, label: label, wide: wide)
+                Markers.draw(mark, label: label, wide: wide)
             }
         }
         if let open, open.number == nil {
-            for mark in open.marks { Markers.draw(mark, kind: open.kind, label: nil, wide: true) }
+            for mark in open.marks { Markers.draw(mark, label: nil, wide: true) }
         }
         if let draft { Markers.draft(draft) }
         guard let flashing, let note = shown.first(where: { $0.number == flashing.number }) else { return }
         let left = Motion.on ? max(0, flashing.until.timeIntervalSinceNow / BoardView.flashTime) : 1
-        Theme.kind(note.kind).withAlphaComponent(0.6 * CGFloat(left)).setStroke()
-        for m in note.marks {
-            let ring = m.size == .zero
-                ? NSBezierPath(ovalIn: CGRect(x: m.minX - 20, y: m.minY - 20, width: 40, height: 40))
-                : NSBezierPath(roundedRect: m.insetBy(dx: -6, dy: -6), xRadius: 4, yRadius: 4)
+        for m in note.marks where !m.isEmpty {
+            let box = m.box
+            let ring = m.isPin
+                ? NSBezierPath(ovalIn: CGRect(x: box.minX - 20, y: box.minY - 20, width: 40, height: 40))
+                : NSBezierPath(roundedRect: box.insetBy(dx: -6, dy: -6), xRadius: 4, yRadius: 4)
+            Theme.color(of: m).withAlphaComponent(0.6 * CGFloat(left)).setStroke()
             ring.lineWidth = 4
             ring.stroke()
         }
     }
 }
 
-/// The labelled marks, drawn alike on the pinboard and into a round's pictures, at k pixels
-/// per point. They draw into the current context, which counts from the top left.
+/// The labelled marks, drawn alike on the pinboard and into a round's pictures. They draw into
+/// the current context, which counts from the top left, with origin, a point of the share, on
+/// its top left and k pixels per point.
 enum Markers {
-    static func draw(_ mark: CGRect, kind: NoteKind, label: String?, scale k: CGFloat = 1, wide: Bool = false) {
-        let color = Theme.kind(kind), line = (wide ? 3 : 2) * k
-        guard mark.size != .zero else {
+    static func draw(_ mark: Mark, label: String?, from origin: CGPoint = .zero, scale k: CGFloat = 1, wide: Bool = false) {
+        guard !mark.isEmpty else { return }
+        let color = Theme.color(of: mark), line = (wide ? 3 : 2) * k
+        func at(_ p: CGPoint) -> CGPoint { CGPoint(x: (p.x - origin.x) * k, y: (p.y - origin.y) * k) }
+        let box = mark.box
+        let r = CGRect(origin: at(box.origin), size: CGSize(width: box.width * k, height: box.height * k))
+        if let strokes = mark.strokes {
+            for stroke in strokes { ink(stroke, color: color, at: at, scale: k) }
+            if let label { disc(at: r.origin, diameter: 22 * k, color: color, label: label, scale: k, ring: 2 * k) }
+            return
+        }
+        guard !mark.isPin else {
             NSColor(white: 0, alpha: 0.1).setFill()
             for i in 1...3 {
-                let r = (14 + CGFloat(i) * 1.2) * k
-                NSBezierPath(ovalIn: CGRect(x: mark.minX - r, y: mark.minY - r + 1.5 * k, width: 2 * r, height: 2 * r)).fill()
+                let radius = (14 + CGFloat(i) * 1.2) * k
+                NSBezierPath(ovalIn: CGRect(x: r.minX - radius, y: r.minY - radius + 1.5 * k, width: 2 * radius, height: 2 * radius)).fill()
             }
-            disc(at: mark.origin, diameter: 24 * k, color: color, label: label, scale: k, ring: line)
+            disc(at: r.origin, diameter: 24 * k, color: color, label: label, scale: k, ring: line)
             return
         }
         color.withAlphaComponent(0.14).setFill()
-        NSBezierPath(rect: mark).fill()
+        NSBezierPath(rect: r).fill()
         color.setStroke()
-        let edge = NSBezierPath(rect: mark)
+        let edge = NSBezierPath(rect: r)
         edge.lineWidth = line
         edge.stroke()
-        if let label { disc(at: mark.origin, diameter: 22 * k, color: color, label: label, scale: k, ring: 2 * k) }
+        if let label { disc(at: r.origin, diameter: 22 * k, color: color, label: label, scale: k, ring: 2 * k) }
     }
 
-    /// A label in a disc of the kind's colour, inside a white ring of the given width. A label
+    /// With round caps and joins, and a stroke of a single point as a dot.
+    static func ink(_ stroke: Stroke, color: NSColor, at: (CGPoint) -> CGPoint, scale k: CGFloat) {
+        let width = max(1, stroke.width * k)
+        guard let first = stroke.points.first else { return }
+        guard stroke.points.count > 1 else {
+            let p = at(first)
+            color.setFill()
+            NSBezierPath(ovalIn: CGRect(x: p.x - width / 2, y: p.y - width / 2, width: width, height: width)).fill()
+            return
+        }
+        let path = NSBezierPath()
+        path.move(to: at(first))
+        for p in stroke.points.dropFirst() { path.line(to: at(p)) }
+        path.lineWidth = width
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        color.setStroke()
+        path.stroke()
+    }
+
+    /// A label in a disc of the mark's colour, inside a white ring of the given width. A label
     /// too wide for the disc, such as 12b, stretches it into a pill.
     static func disc(at c: CGPoint, diameter d: CGFloat, color: NSColor, label: String?, scale k: CGFloat = 1, ring: CGFloat) {
         let attributes: [NSAttributedString.Key: Any] = [.font: Theme.semiBold(12 * k), .foregroundColor: Theme.accentInk]
@@ -450,7 +633,7 @@ enum Markers {
 
 /// The pictures of a round, all cut from one capture of the share at the screen's own density.
 enum RoundPictures {
-    typealias Drawn = (mark: CGRect, kind: NoteKind, label: String)
+    typealias Drawn = (mark: Mark, label: String)
 
     static func round(_ number: Int, notes: [Note], share: Share, shot: CGImage, title: String) -> Round {
         let whole = CGRect(origin: .zero, size: share.area.size)
@@ -462,7 +645,7 @@ enum RoundPictures {
     }
 
     private static func drawn(_ note: Note, _ i: Int) -> Drawn {
-        (note.marks[i], note.kind, note.label(i))
+        (note.marks[i], note.label(i))
     }
 
     /// The box of the share, in points from its top left, at k pixels per point and with the
@@ -478,9 +661,7 @@ enum RoundPictures {
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         for drawn in marks {
-            let m = drawn.mark
-            let place = CGRect(x: (m.minX - box.minX) * k, y: (m.minY - box.minY) * k, width: m.width * k, height: m.height * k)
-            Markers.draw(place, kind: drawn.kind, label: drawn.label, scale: k)
+            Markers.draw(drawn.mark, label: drawn.label, from: box.origin, scale: k)
         }
         NSGraphicsContext.restoreGraphicsState()
         return Bitmap.png(context.makeImage()!)

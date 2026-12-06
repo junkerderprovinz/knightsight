@@ -21,7 +21,7 @@ extension Round {
         body { margin: 0; padding: 32px 16px; background: var(--ground); color: var(--text); font: 15px/1.5 "Noto Sans", system-ui, sans-serif; }
         main { max-width: 1100px; margin: 0 auto; }
         h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
-        .meta, .kind, .from { color: var(--muted); }
+        .meta, .from, .where { color: var(--muted); }
         .meta { margin: 0 0 24px; }
         img { display: block; max-width: 100%; height: auto; border-radius: 6px; }
         .note { background: var(--surface); border-radius: 10px; padding: 16px; margin: 16px 0; }
@@ -29,7 +29,8 @@ extension Round {
         .badge { box-sizing: border-box; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; display: grid; place-items: center; font-weight: 600; font-size: 12px; color: #161616; }
         .text { white-space: pre-wrap; margin: 0 0 12px; }
         figure { margin: 12px 0 0; }
-        figcaption { display: flex; margin-bottom: 6px; }
+        figcaption { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 13px; }
+        p.where { margin: 6px 0 0; font-size: 13px; }
         </style>
         </head>
         <body>
@@ -41,25 +42,32 @@ extension Round {
         """
         for entry in entries {
             let note = entry.note
-            let color = String(note.kind.color, radix: 16)
+            let color = hex(note.marks.first?.color ?? Mark.boxColor)
             page += "<section class=\"note\">\n<div class=\"head\"><span class=\"badge\" style=\"background: #\(color)\">\(note.number)</span>"
-            page += "<span class=\"kind\">\(escaped(say.kind(note.kind)))</span>"
             if !note.author.isEmpty { page += "<span class=\"from\">\(escaped(say.from(note.author)))</span>" }
             page += "</div>\n<p class=\"text\">\(escaped(note.text))</p>\n"
-            for mark in entry.marks {
+            for (mark, own) in zip(entry.marks, note.marks) {
                 guard let crop = mark.image else { continue }
                 let picture = "<img src=\"data:image/png;base64,\(crop.base64EncodedString())\" alt=\"\">"
+                let drawing = mark.strokes.map { escaped(say.strokes($0.map(\.pixels))) }
                 // One crop needs no label beside the note's own badge.
                 if entry.marks.count == 1 {
                     page += picture + "\n"
+                    if let drawing { page += "<p class=\"where\">\(drawing)</p>\n" }
                 } else {
-                    page += "<figure><figcaption><span class=\"badge\" style=\"background: #\(color)\">\(mark.label)</span></figcaption>\(picture)</figure>\n"
+                    page += "<figure><figcaption><span class=\"badge\" style=\"background: #\(hex(own.color))\">\(mark.label)</span>"
+                    if let drawing { page += "<span class=\"where\">\(drawing)</span>" }
+                    page += "</figcaption>\(picture)</figure>\n"
                 }
             }
             page += "</section>\n"
         }
         return page + "</main>\n</body>\n</html>\n"
     }
+}
+
+private func hex(_ color: Int) -> String {
+    String(format: "%06lx", color)
 }
 
 func escaped(_ text: String) -> String {

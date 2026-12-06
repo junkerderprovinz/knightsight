@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// What the person reads, in English or, on a Mac set to German, in German.
@@ -45,7 +46,7 @@ public struct Say {
 
     public var pinboard: String { pick("Pinboard", "Pinnwand") }
     public var pinboardTip: String { pick("Pinboard (Cmd+Shift+A)", "Pinnwand (Cmd+Umschalt+A)") }
-    public var pinboardOn: String { pick("Pinboard on. Drag a box or click to set a pin.", "Pinnwand an. Markier eine Stelle oder setz eine Nadel.") }
+    public var pinboardOn: String { pick("Pinboard on. Drag a box, click to set a pin or draw.", "Pinnwand an. Markier eine Stelle, setz eine Nadel oder zeichne.") }
     public var fetched: String { pick("Your assistant has fetched your notes.", "Dein Assistent hat deine Notizen abgeholt.") }
     public var newNote: String { pick("New note", "Neue Notiz") }
     public var notePlaceholder: String { pick("What should your assistant know about this spot?", "Was soll dein Assistent zu dieser Stelle wissen?") }
@@ -53,7 +54,12 @@ public struct Say {
     public var moreSpots: String { pick("Hold Shift to add more spots to this note.", "Mit Umschalt markierst du weitere Stellen dazu.") }
     public var save: String { pick("Save", "Speichern") }
     public var delete: String { pick("Delete", "Löschen") }
-    public var emptyBoard: String { pick("Drag a box around a spot or click to set a pin.", "Zieh ein Rechteck um eine Stelle oder klick für eine Nadel.") }
+    public var emptyBoard: String { pick("Drag a box around a spot, click to set a pin or press S to draw.", "Zieh ein Rechteck um eine Stelle, klick für eine Nadel oder drück S für den Stift.") }
+    public var strokeBack: String { pick("Undo stroke", "Strich zurück") }
+    public var penTool: String { pick("Pen", "Stift") }
+    public var penTip: String { pick("Draw freehand on the share (S)", "Freihand auf die Freigabe zeichnen (S)") }
+    public var penWidth: String { pick("Stroke width", "Strichstärke") }
+    public var pinSpot: String { pick("Pin", "Nadel") }
     public var goThere: String { pick("Go there", "Hingehen") }
     public var saveFile: String { pick("Save as file", "Als Datei speichern") }
     public var done: String { pick("Done", "Fertig") }
@@ -75,21 +81,38 @@ public struct Say {
             : pick("Sent \(count) notes. Your assistant can fetch them now.", "\(count) Notizen gesendet. Dein Assistent kann sie abholen.")
     }
 
-    public func kind(_ kind: NoteKind) -> String {
-        switch kind {
-        case .bug: return pick("Bug", "Fehler")
-        case .wish: return pick("Wish", "Wunsch")
-        case .question: return pick("Question", "Frage")
-        }
-    }
-
     public func spots(_ count: Int) -> String {
         count == 1 ? pick("1 spot", "1 Stelle") : pick("\(count) spots", "\(count) Stellen")
     }
 
-    /// The kind of a note, and how many spots it marks when there are several.
-    public func kindLine(_ note: Note) -> String {
-        note.marks.count == 1 ? kind(note.kind) : kind(note.kind) + ", " + spots(note.marks.count)
+    public func areaSpot(_ size: CGSize) -> String {
+        pick("Area", "Bereich") + " \(Int(size.width.rounded())) x \(Int(size.height.rounded()))"
+    }
+
+    public func drawingSpot(_ strokes: Int) -> String {
+        strokes == 1 ? pick("Drawing, 1 stroke", "Zeichnung, 1 Strich") : pick("Drawing, \(strokes) strokes", "Zeichnung, \(strokes) Striche")
+    }
+
+    public func spot(_ mark: Mark) -> String {
+        if let strokes = mark.strokes { return drawingSpot(strokes.count) }
+        return mark.isPin ? pinSpot : areaSpot(mark.box.size)
+    }
+
+    /// What the note card and the list say about the marks of a note.
+    public func describe(_ marks: [Mark]) -> String {
+        marks.count == 1 ? spot(marks[0]) : spots(marks.count) + ": " + marks.map(spot).joined(separator: ", ")
+    }
+
+    /// A width in the picture's pixels, to a tenth and with the person's decimal mark.
+    public func pixels(_ width: Double) -> String {
+        let tenths = (width * 10).rounded() / 10
+        let number = tenths == tenths.rounded() ? String(Int(tenths)) : String(tenths)
+        return (german ? number.replacingOccurrences(of: ".", with: ",") : number) + " px"
+    }
+
+    /// The widths of a drawing's strokes, for the saved page.
+    public func strokes(_ widths: [Double]) -> String {
+        drawingSpot(widths.count) + ": " + widths.map(pixels).joined(separator: ", ")
     }
 
     public func noteTitle(_ number: Int) -> String { pick("Note \(number)", "Notiz \(number)") }

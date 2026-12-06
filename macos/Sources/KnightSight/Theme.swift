@@ -23,10 +23,12 @@ enum Theme {
         NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: 1)
     }
 
-    static func kind(_ kind: NoteKind) -> NSColor {
-        let c = kind.color
-        return rgb(CGFloat(c >> 16), CGFloat(c >> 8 & 0xFF), CGFloat(c & 0xFF))
+    /// As 0xRRGGBB.
+    static func rgb(_ c: Int) -> NSColor {
+        rgb(CGFloat(c >> 16), CGFloat(c >> 8 & 0xFF), CGFloat(c & 0xFF))
     }
+
+    static func color(of mark: Mark) -> NSColor { rgb(mark.color) }
 
     // Run outside the bundle, as with swift run, the fonts are missing and the system font stands in.
     static func regular(_ size: CGFloat) -> NSFont {

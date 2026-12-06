@@ -1,10 +1,10 @@
 import AppKit
 
-enum Glyph { case none, window, region, screen, start, stop, info, pin, close }
+enum Glyph { case none, window, region, screen, start, stop, info, pin, pen, close }
 
 /// A rounded button: neutral on the card, or the one filled accent button of the view.
 /// Hover fades in and a press sinks it a little, both as transitions over Motion.control.
-/// A filled colour lights a neutral button, such as the chosen kind of a note. An outline gives
+/// A filled colour lights a neutral button, such as the pen while it is in hand. An outline gives
 /// a quieter face with an accent edge, as Stop sharing wears it.
 final class SoftButton: NSButton {
     enum Kind { case neutral, primary }
@@ -139,6 +139,9 @@ final class SoftButton: NSButton {
 
 /// Line icons drawn in the button's ink, so they follow hover, appearance and the disabled state.
 enum Glyphs {
+    /// GlimStone's IconPencil on a 14 unit square.
+    static let pencil = "M 10.715 -0.001 C 10.5152 -0.001 10.3174 0.0389 10.1332 0.1164 C 9.9502 0.1935 9.7843 0.3061 9.6451 0.4477 L 1.4073 8.6455 C 1.3462 8.7064 1.3018 8.782 1.2785 8.8651 L 0.0185 13.3651 C -0.0302 13.539 0.0187 13.7257 0.1465 13.8535 C 0.2742 13.9812 0.4609 14.0301 0.6348 13.9814 L 5.1348 12.7214 C 5.2179 12.6981 5.2936 12.6537 5.3544 12.5926 L 13.5521 4.3549 L 13.5535 4.3536 C 13.6934 4.2144 13.8045 4.049 13.8804 3.8668 C 13.9566 3.684 13.9958 3.4879 13.9958 3.2899 C 13.9958 3.0919 13.9566 2.8958 13.8804 2.713 C 13.8045 2.5308 13.6934 2.3654 13.5535 2.2262 L 13.5521 2.2249 L 11.7859 0.4487 C 11.6466 0.3066 11.4803 0.1937 11.2968 0.1164 C 11.1126 0.0389 10.9148 -0.001 10.715 -0.001 Z"
+
     static func draw(_ glyph: Glyph, in b: CGRect, ink: NSColor, scale k: CGFloat) {
         ink.set()
         let s = b.width
@@ -183,11 +186,23 @@ enum Glyphs {
             let head = CGRect(x: b.midX - s * 0.25, y: b.minY + s * 0.06, width: s * 0.5, height: s * 0.5)
             stroke(NSBezierPath(ovalIn: head))
             stroke(line([(b.midX, head.maxY), (b.midX, b.maxY - s * 0.04)]))
+        case .pen:
+            filled(pencil, in: b)
         case .close:
             let a = s * 0.24
             stroke(line([(b.minX + a, b.minY + a), (b.maxX - a, b.maxY - a)]))
             stroke(line([(b.maxX - a, b.minY + a), (b.minX + a, b.maxY - a)]))
         }
+    }
+
+    private static func filled(_ steps: String, in b: CGRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.saveGState()
+        context.translateBy(x: b.minX, y: b.minY)
+        context.scaleBy(x: b.width / 14, y: b.height / 14)
+        context.addPath(Logo.path(steps))
+        context.fillPath(using: .evenOdd)
+        context.restoreGState()
     }
 
     static func line(_ points: [(CGFloat, CGFloat)]) -> NSBezierPath {

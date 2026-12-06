@@ -349,8 +349,8 @@ final class ResponderTests: XCTestCase {
 
     func testNotesComeInPictureCoordinatesAndByNumber() throws {
         send([
-            Note(number: 4, kind: .question, text: "Why two scrollbars?", author: "Junker", marks: [CGRect(x: 200.3, y: 150, width: 0, height: 0)]),
-            Note(number: 3, kind: .bug, text: "The button is cut off.", author: "Junker", marks: [CGRect(x: 60, y: 40, width: 80, height: 20)]),
+            Note(number: 4, text: "Why two scrollbars?", author: "Junker", marks: [Mark(CGRect(x: 200.3, y: 150, width: 0, height: 0))]),
+            Note(number: 3, text: "The button is cut off.", author: "Junker", marks: [Mark(CGRect(x: 60, y: 40, width: 80, height: 20))]),
         ], round: 2)
         let r = try ask(["cmd": "notes"])
         XCTAssertEqual(r["ok"] as? Bool, true)
@@ -364,18 +364,18 @@ final class ResponderTests: XCTestCase {
         XCTAssertEqual(notes.map { $0["number"] as? Int }, [3, 4])
 
         let bug = notes[0]
-        XCTAssertEqual(bug["kind"] as? String, "bug")
         XCTAssertEqual(bug["text"] as? String, "The button is cut off.")
         XCTAssertEqual(bug["author"] as? String, "Junker")
-        for gone in ["x", "y", "width", "height", "pin", "image"] { XCTAssertNil(bug[gone]) }
+        for gone in ["x", "y", "width", "height", "pin", "image", "kind"] { XCTAssertNil(bug[gone]) }
         let box = try XCTUnwrap((bug["marks"] as? [[String: Any]])?.first)
         XCTAssertEqual(box["label"] as? String, "3")
         XCTAssertEqual([box["x"], box["y"], box["width"], box["height"]].map { $0 as? Int }, [120, 80, 160, 40])
         XCTAssertNil(box["pin"])
+        XCTAssertNil(box["drawing"])
+        XCTAssertNil(box["strokes"])
         XCTAssertNotNil(box["image"])
 
         let pin = try XCTUnwrap((notes[1]["marks"] as? [[String: Any]])?.first)
-        XCTAssertEqual(notes[1]["kind"] as? String, "question")
         XCTAssertEqual([pin["x"], pin["y"]].map { $0 as? Int }, [401, 300])
         XCTAssertEqual(pin["pin"] as? Bool, true)
         XCTAssertNil(pin["width"])
@@ -383,8 +383,8 @@ final class ResponderTests: XCTestCase {
     }
 
     func testANoteBringsItsMarksInOrderWithTheirLabels() throws {
-        send([Note(number: 3, kind: .bug, text: "Both are cut off.", author: "", marks: [
-            CGRect(x: 60, y: 40, width: 80, height: 20), CGRect(x: 200, y: 150, width: 0, height: 0),
+        send([Note(number: 3, text: "Both are cut off.", author: "", marks: [
+            Mark(CGRect(x: 60, y: 40, width: 80, height: 20)), Mark(CGRect(x: 200, y: 150, width: 0, height: 0)),
         ])])
         let notes = try XCTUnwrap(try ask(["cmd": "notes"])["notes"] as? [[String: Any]])
         let marks = try XCTUnwrap(notes[0]["marks"] as? [[String: Any]])
@@ -394,8 +394,27 @@ final class ResponderTests: XCTestCase {
         XCTAssertEqual(marks.map { $0["image"] == nil }, [false, false])
     }
 
+    func testADrawingComesWithEveryStrokeInPictureCoordinates() throws {
+        desk.share = Share(area: CGRect(x: 0, y: 0, width: 800, height: 600), pixelsPerPoint: 1.5, reachable: true)
+        let strokes = [
+            Stroke(width: 4, points: [CGPoint(x: 100, y: 50), CGPoint(x: 140, y: 80)]),
+            Stroke(width: 8, points: [CGPoint(x: 120, y: 60), CGPoint(x: 130, y: 70)]),
+        ]
+        send([Note(number: 1, text: "Round this.", author: "", marks: [Mark(strokes: strokes)])])
+        let notes = try XCTUnwrap(try ask(["cmd": "notes"])["notes"] as? [[String: Any]])
+        XCTAssertNil(notes[0]["kind"])
+        let mark = try XCTUnwrap((notes[0]["marks"] as? [[String: Any]])?.first)
+        XCTAssertEqual(mark["drawing"] as? Bool, true)
+        XCTAssertNil(mark["pin"])
+        XCTAssertEqual([mark["x"], mark["y"], mark["width"], mark["height"]].map { $0 as? Int }, [144, 69, 72, 57])
+        XCTAssertNotNil(mark["image"])
+        let sent = try XCTUnwrap(mark["strokes"] as? [[String: Any]])
+        XCTAssertEqual(sent.map { $0["width"] as? Double }, [6, 12])
+        XCTAssertEqual(sent[0]["points"] as? [[Int]], [[150, 75], [210, 120]])
+    }
+
     func testFetchingNotesIsNoWork() throws {
-        send([Note(number: 1, kind: .wish, text: "Bigger, please.", author: "", marks: [CGRect(x: 10, y: 10, width: 20, height: 20)])])
+        send([Note(number: 1, text: "Bigger, please.", author: "", marks: [Mark(CGRect(x: 10, y: 10, width: 20, height: 20))])])
         _ = try ask(["cmd": "notes"])
         _ = try ask(["cmd": "notes", "unread": true])
         XCTAssertEqual(desk.labels, [])
@@ -403,7 +422,7 @@ final class ResponderTests: XCTestCase {
     }
 
     func testUnreadHandsOutARoundOnce() throws {
-        send([Note(number: 1, kind: .wish, text: "Bigger, please.", author: "", marks: [CGRect(x: 10, y: 10, width: 20, height: 20)])])
+        send([Note(number: 1, text: "Bigger, please.", author: "", marks: [Mark(CGRect(x: 10, y: 10, width: 20, height: 20))])])
         XCTAssertNotNil(try ask(["cmd": "notes", "unread": true])["notes"])
         let again = try ask(["cmd": "notes", "unread": true])
         XCTAssertEqual(again["round"] as? Int, 1)
@@ -412,7 +431,7 @@ final class ResponderTests: XCTestCase {
     }
 
     func testAConfirmedRoundIsNotHandedOutAgain() throws {
-        send([Note(number: 1, kind: .wish, text: "Bigger, please.", author: "", marks: [CGRect(x: 10, y: 10, width: 20, height: 20)])])
+        send([Note(number: 1, text: "Bigger, please.", author: "", marks: [Mark(CGRect(x: 10, y: 10, width: 20, height: 20))])])
         XCTAssertNotNil(try ask(["cmd": "notes", "unread": true, "confirm": true])["notes"])
         XCTAssertNotNil(try ask(["cmd": "notes", "unread": true, "confirm": true])["notes"])
         XCTAssertEqual(try ask(["cmd": "notes", "read": 1])["ok"] as? Bool, true)
@@ -420,7 +439,7 @@ final class ResponderTests: XCTestCase {
     }
 
     func testAMarkOutsideTheShareComesWithoutACrop() throws {
-        send([Note(number: 1, kind: .bug, text: "Gone.", author: "", marks: [CGRect(x: 900, y: 10, width: 20, height: 20)])])
+        send([Note(number: 1, text: "Gone.", author: "", marks: [Mark(CGRect(x: 900, y: 10, width: 20, height: 20))])])
         let notes = try XCTUnwrap(try ask(["cmd": "notes"])["notes"] as? [[String: Any]])
         let mark = try XCTUnwrap((notes[0]["marks"] as? [[String: Any]])?.first)
         XCTAssertEqual(mark["x"] as? Int, 1800)

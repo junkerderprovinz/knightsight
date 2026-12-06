@@ -1,34 +1,127 @@
 import CoreGraphics
 import Foundation
 
-public enum NoteKind: String, CaseIterable, Codable {
-    case bug, wish, question
+/// One line drawn with the pen, its width and points in points from the share's top left.
+public struct Stroke: Equatable {
+    public var width: CGFloat
+    public var points: [CGPoint]
 
-    /// As 0xRRGGBB. A wish wears the app's accent.
-    public var color: Int {
-        switch self {
-        case .bug: return 0xFA4D56
-        case .wish: return 0xFCC419
-        case .question: return 0x1D99F3
+    public init(width: CGFloat, points: [CGPoint]) {
+        self.width = width
+        self.points = points
+    }
+
+    /// The width as a round and its page give it, to a tenth.
+    var pixels: Double { (Double(width) * 10).rounded() / 10 }
+}
+
+extension Stroke: Codable {
+    private enum CodingKeys: String, CodingKey { case width, points }
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        width = try fields.decode(CGFloat.self, forKey: .width)
+        points = try fields.decode([[CGFloat]].self, forKey: .points).compactMap { $0.count == 2 ? CGPoint(x: $0[0], y: $0[1]) : nil }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(width, forKey: .width)
+        try fields.encode(points.map { [$0.x, $0.y] }, forKey: .points)
+    }
+}
+
+/// A mark on the share in points from its top left: a box, a pin as a box of no size, or a
+/// drawing, whose box wraps its strokes.
+public struct Mark: Equatable {
+    /// As 0xRRGGBB, the web pinboard's colours.
+    public static let pinColor = 0xFF832B, boxColor = 0xA56EFF, inkColor = 0xEE5396
+
+    private let area: CGRect
+    public internal(set) var strokes: [Stroke]?
+
+    public init(_ box: CGRect) {
+        area = box
+        strokes = nil
+    }
+
+    public init(strokes: [Stroke]) {
+        area = .zero
+        self.strokes = strokes
+    }
+
+    public var isDrawing: Bool { strokes != nil }
+
+    public var isPin: Bool { strokes == nil && area.size == .zero }
+
+    /// A drawing whose strokes were all taken back, which marks nothing.
+    public var isEmpty: Bool { strokes?.isEmpty == true }
+
+    /// For a drawing, the bounds of its points grown by half its widest stroke on every side.
+    public var box: CGRect {
+        guard let strokes else { return area }
+        let points = strokes.flatMap(\.points), xs = points.map(\.x), ys = points.map(\.y)
+        guard let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max() else { return .zero }
+        let reach = (strokes.map(\.width).max() ?? 0) / 2
+        return CGRect(x: left - reach, y: top - reach, width: right - left + 2 * reach, height: bottom - top + 2 * reach)
+    }
+
+    public var color: Int { isDrawing ? Mark.inkColor : isPin ? Mark.pinColor : Mark.boxColor }
+}
+
+extension Mark: Codable {
+    private enum CodingKeys: String, CodingKey { case strokes }
+
+    /// A box is a bare rectangle on disk, a drawing an object with its strokes.
+    public init(from decoder: Decoder) throws {
+        if let drawn = try? decoder.container(keyedBy: CodingKeys.self) {
+            self.init(strokes: try drawn.decode([Stroke].self, forKey: .strokes))
+        } else {
+            self.init(try CGRect(from: decoder))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        if let strokes {
+            var drawn = encoder.container(keyedBy: CodingKeys.self)
+            try drawn.encode(strokes, forKey: .strokes)
+        } else {
+            try area.encode(to: encoder)
         }
     }
 }
 
-/// A note on the pinboard with one mark or more, in the order they were made. Marks count in
-/// points from the share's top left, and a pin is a mark of zero size.
+/// The widths the pen offers, in points. The one picked last is kept across starts.
+public enum PenWidth {
+    public static let thinnest: CGFloat = 1, thickest: CGFloat = 24, standard: CGFloat = 5
+
+    public static func fit(_ width: CGFloat) -> CGFloat {
+        min(thickest, max(thinnest, width.rounded()))
+    }
+
+    public static func parse(_ saved: String?) -> CGFloat {
+        guard let saved, let width = Double(saved), width >= Double(thinnest), width <= Double(thickest) else { return standard }
+        return CGFloat(width)
+    }
+
+    public static var chosen: CGFloat {
+        get { parse(UserDefaults.standard.string(forKey: "PenWidth")) }
+        set { UserDefaults.standard.set(String(Int(fit(newValue))), forKey: "PenWidth") }
+    }
+}
+
+/// A note on the pinboard with one mark or more, in the order they were made.
 public struct Note: Equatable, Codable {
     static let letters = Array("abcdefghijklmnopqrstuvwxyz")
     public static let maxMarks = letters.count
 
     public let number: Int
-    public var kind: NoteKind
     public var text: String
     public var author: String
-    public var marks: [CGRect]
+    public var marks: [Mark]
 
-    public init(number: Int, kind: NoteKind, text: String, author: String, marks: [CGRect]) {
+    public init(number: Int, text: String, author: String, marks: [Mark]) {
         self.number = number
-        self.kind = kind
         self.text = text
         self.author = author
         self.marks = marks
@@ -46,16 +139,16 @@ public struct Note: Equatable, Codable {
 /// from, nil for a new one, and its marks as they stand.
 public struct Draft: Equatable {
     public let number: Int?
-    public private(set) var marks: [CGRect]
+    public private(set) var marks: [Mark]
 
-    public init(number: Int?, marks: [CGRect]) {
+    public init(number: Int?, marks: [Mark]) {
         self.number = number
         self.marks = marks
     }
 
     /// Refused once every letter labels a mark.
     @discardableResult
-    public mutating func add(_ mark: CGRect) -> Bool {
+    public mutating func add(_ mark: Mark) -> Bool {
         guard marks.count < Note.maxMarks else { return false }
         marks.append(mark)
         return true
@@ -66,6 +159,34 @@ public struct Draft: Equatable {
     public mutating func remove(at i: Int) -> Bool {
         guard marks.count > 1 else { return false }
         marks.remove(at: i)
+        return true
+    }
+
+    /// Whether a mark is a drawing, whose strokes can be taken back.
+    public var drawn: Bool { marks.contains(where: \.isDrawing) }
+
+    public var canTakeBack: Bool { marks.contains { $0.strokes?.isEmpty == false } }
+
+    /// A drawing whose strokes were all taken back marks nothing, so the note cannot be saved yet.
+    public var ready: Bool { !marks.contains(where: \.isEmpty) }
+
+    /// The stroke goes into the last drawing, or into a drawing of its own when there is none.
+    @discardableResult
+    public mutating func draw(_ stroke: Stroke) -> Bool {
+        guard let i = marks.lastIndex(where: \.isDrawing) else { return add(Mark(strokes: [stroke])) }
+        marks[i].strokes?.append(stroke)
+        return true
+    }
+
+    public mutating func extend(to point: CGPoint) {
+        guard let i = marks.lastIndex(where: \.isDrawing), let last = marks[i].strokes?.indices.last else { return }
+        marks[i].strokes?[last].points.append(point)
+    }
+
+    @discardableResult
+    public mutating func takeBack() -> Bool {
+        guard let i = marks.lastIndex(where: { $0.strokes?.isEmpty == false }) else { return false }
+        marks[i].strokes?.removeLast()
         return true
     }
 }
@@ -82,6 +203,8 @@ public struct Round: Codable {
         public let label: String
         /// In the round's picture.
         public let place: CGRect
+        /// A drawing's strokes in the round's picture, nil for any other mark.
+        public let strokes: [Stroke]?
         /// Nil when the mark lies outside the share.
         public let image: Data?
     }
@@ -107,7 +230,8 @@ public struct Round: Codable {
         entries = notes.sorted { $0.number < $1.number }.map { note in
             Entry(note: note, marks: note.marks.indices.map { i in
                 let mark = note.marks[i]
-                return Mark(label: note.label(i), place: share.picture(mark), image: share.cropBox(for: mark).map { crop(note, i, $0) })
+                return Mark(label: note.label(i), place: share.picture(mark.box), strokes: mark.strokes?.map { share.picture($0) },
+                            image: share.cropBox(for: mark.box).map { crop(note, i, $0) })
             })
         }
     }
@@ -120,6 +244,11 @@ extension Share {
     /// A rectangle in points from the share's top left, in picture coordinates.
     public func picture(_ r: CGRect) -> CGRect {
         CGRect(x: r.minX * scale, y: r.minY * scale, width: r.width * scale, height: r.height * scale)
+    }
+
+    /// A stroke in points from the share's top left, in picture coordinates.
+    public func picture(_ stroke: Stroke) -> Stroke {
+        Stroke(width: stroke.width * scale, points: stroke.points.map { CGPoint(x: $0.x * scale, y: $0.y * scale) })
     }
 
     /// The part of the share a mark's crop shows, in points from its top left: the mark with
@@ -214,20 +343,19 @@ public final class Board {
 
     /// Numbers count on for as long as the app runs, across rounds.
     @discardableResult
-    public func add(_ kind: NoteKind, _ text: String, author: String, marks: [CGRect]) -> Note {
+    public func add(_ text: String, author: String, marks: [Mark]) -> Note {
         locked {
             lastNumber += 1
-            let note = Note(number: lastNumber, kind: kind, text: text, author: author, marks: marks)
+            let note = Note(number: lastNumber, text: text, author: author, marks: marks)
             stored.append(note)
             keepNotes()
             return note
         }
     }
 
-    public func update(_ number: Int, kind: NoteKind, text: String, author: String, marks: [CGRect]) {
+    public func update(_ number: Int, text: String, author: String, marks: [Mark]) {
         locked {
             guard let i = stored.firstIndex(where: { $0.number == number }) else { return }
-            stored[i].kind = kind
             stored[i].text = text
             stored[i].author = author
             stored[i].marks = marks
@@ -317,5 +445,12 @@ public enum Placement {
         if spot.minX - gap - size.width >= screen.minX { return CGPoint(x: spot.minX - gap - size.width, y: y) }
         let x = min(max(spot.minX, screen.minX), screen.maxX - size.width)
         return CGPoint(x: x, y: min(spot.maxY + gap, screen.maxY - size.height))
+    }
+
+    /// Above the button, or below it where the screen ends above, and never past its sides.
+    public static func over(_ button: CGRect, size: CGSize, within screen: CGRect) -> CGPoint {
+        let x = min(max(button.minX, screen.minX), screen.maxX - size.width)
+        let y = button.minY - 8 - size.height
+        return CGPoint(x: x, y: y >= screen.minY ? y : button.maxY + 8)
     }
 }

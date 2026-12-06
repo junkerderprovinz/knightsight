@@ -223,21 +223,19 @@ struct Reply: Encodable {
 
 struct NoteReply: Encodable {
     let number: Int
-    let kind: NoteKind
     let text: String
     let author: String
     let marks: [MarkReply]
 
     init(_ entry: Round.Entry) {
         number = entry.note.number
-        kind = entry.note.kind
         text = entry.note.text
         author = entry.note.author
         marks = entry.marks.map(MarkReply.init)
     }
 }
 
-/// A mark in picture coordinates. A pin has no size.
+/// A mark in picture coordinates. A pin has no size, a drawing brings its strokes.
 struct MarkReply: Encodable {
     let label: String
     let x: Int
@@ -245,17 +243,31 @@ struct MarkReply: Encodable {
     let width: Int?
     let height: Int?
     let pin: Bool?
+    let drawing: Bool?
+    let strokes: [StrokeReply]?
     let image: String?
 
     init(_ mark: Round.Mark) {
-        let place = mark.place, pin = place.size == .zero
+        let place = mark.place, pin = mark.strokes == nil && place.size == .zero
         label = mark.label
         x = Int(place.minX.rounded())
         y = Int(place.minY.rounded())
         width = pin ? nil : Int(place.width.rounded())
         height = pin ? nil : Int(place.height.rounded())
         self.pin = pin ? true : nil
+        drawing = mark.strokes == nil ? nil : true
+        strokes = mark.strokes?.map(StrokeReply.init)
         image = mark.image?.base64EncodedString()
+    }
+}
+
+struct StrokeReply: Encodable {
+    let width: Double
+    let points: [[Int]]
+
+    init(_ stroke: Stroke) {
+        width = stroke.pixels
+        points = stroke.points.map { [Int($0.x.rounded()), Int($0.y.rounded())] }
     }
 }
 

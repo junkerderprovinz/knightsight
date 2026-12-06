@@ -13,33 +13,33 @@ enum Logo {
         let steps: String
 
         init(_ rgb: Int, _ steps: String) {
-            fill = Theme.rgb(CGFloat(rgb >> 16), CGFloat(rgb >> 8 & 0xFF), CGFloat(rgb & 0xFF)).cgColor
+            fill = Theme.rgb(rgb).cgColor
             self.steps = steps
         }
+    }
 
-        /// The generator's M, L, C and Z steps, each followed by its absolute points.
-        var path: CGPath {
-            let path = CGMutablePath()
-            var tokens = steps.split(separator: " ")[...]
-            func point() -> CGPoint {
-                let x = Double(tokens.popFirst()!)!, y = Double(tokens.popFirst()!)!
-                return CGPoint(x: x, y: y)
-            }
-            while let step = tokens.popFirst() {
-                switch step {
-                case "M":
-                    path.move(to: point())
-                case "L":
-                    path.addLine(to: point())
-                case "C":
-                    let control1 = point(), control2 = point(), end = point()
-                    path.addCurve(to: end, control1: control1, control2: control2)
-                default:
-                    path.closeSubpath()
-                }
-            }
-            return path
+    /// The generator's M, L, C and Z steps, each followed by its absolute points.
+    static func path(_ steps: String) -> CGPath {
+        let path = CGMutablePath()
+        var tokens = steps.split(separator: " ")[...]
+        func point() -> CGPoint {
+            let x = Double(tokens.popFirst()!)!, y = Double(tokens.popFirst()!)!
+            return CGPoint(x: x, y: y)
         }
+        while let step = tokens.popFirst() {
+            switch step {
+            case "M":
+                path.move(to: point())
+            case "L":
+                path.addLine(to: point())
+            case "C":
+                let control1 = point(), control2 = point(), end = point()
+                path.addCurve(to: end, control1: control1, control2: control2)
+            default:
+                path.closeSubpath()
+            }
+        }
+        return path
     }
 
     struct Drawing {
@@ -59,7 +59,7 @@ enum Logo {
         large.setShouldAntialias(false)
         for shape in drawing.shapes {
             large.setFillColor(shape.fill)
-            large.addPath(shape.path)
+            large.addPath(path(shape.steps))
             large.fillPath()
         }
 
