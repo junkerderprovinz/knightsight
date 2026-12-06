@@ -42,7 +42,7 @@ extension Round {
         """
         for entry in entries {
             let note = entry.note
-            let color = hex(note.marks.first?.color ?? Mark.boxColor)
+            let color = hex(note.marks.first?.color ?? KnightSightCore.Mark.boxColor)
             page += "<section class=\"note\">\n<div class=\"head\"><span class=\"badge\" style=\"background: #\(color)\">\(note.number)</span>"
             if !note.author.isEmpty { page += "<span class=\"from\">\(escaped(say.from(note.author)))</span>" }
             page += "</div>\n<p class=\"text\">\(escaped(note.text))</p>\n"
