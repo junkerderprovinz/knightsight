@@ -69,10 +69,9 @@ NO_PICTURE = pick(
 
 PINBOARD = pick("Pinboard", "Pinnwand")
 PINBOARD_TIP = pick("Pinboard (Ctrl+Shift+A)", "Pinnwand (Strg+Umschalt+A)")
-PINBOARD_ON = pick("Pinboard on. Drag a box or click to set a pin.",
-                   "Pinnwand an. Markier eine Stelle oder setz eine Nadel.")
+PINBOARD_ON = pick("Pinboard on. Drag a box, click to set a pin or draw.",
+                   "Pinnwand an. Markier eine Stelle, setz eine Nadel oder zeichne.")
 FETCHED = pick("Your assistant has fetched your notes.", "Dein Assistent hat deine Notizen abgeholt.")
-KINDS = {"bug": pick("Bug", "Fehler"), "wish": pick("Wish", "Wunsch"), "question": pick("Question", "Frage")}
 NEW_NOTE = pick("New note", "Neue Notiz")
 NOTE_PLACEHOLDER = pick("What should your assistant know about this spot?",
                         "Was soll dein Assistent zu dieser Stelle wissen?")
@@ -80,8 +79,13 @@ AUTHOR_PLACEHOLDER = pick("Your name", "Dein Name")
 MORE_SPOTS = pick("Hold Shift to add more spots to this note.", "Mit Umschalt markierst du weitere Stellen dazu.")
 SAVE = pick("Save", "Speichern")
 DELETE = pick("Delete", "Löschen")
-EMPTY_BOARD = pick("Drag a box around a spot or click to set a pin.",
-                   "Zieh ein Rechteck um eine Stelle oder klick für eine Nadel.")
+EMPTY_BOARD = pick("Drag a box around a spot, click to set a pin or press S to draw.",
+                   "Zieh ein Rechteck um eine Stelle, klick für eine Nadel oder drück S für den Stift.")
+STROKE_BACK = pick("Undo stroke", "Strich zurück")
+PEN = pick("Pen", "Stift")
+PEN_TIP = pick("Draw freehand on the share (S)", "Freihand auf die Freigabe zeichnen (S)")
+PEN_WIDTH = pick("Stroke width", "Strichstärke")
+PIN_SPOT = pick("Pin", "Nadel")
 GO_THERE = pick("Go there", "Hingehen")
 SAVE_FILE = pick("Save as file", "Als Datei speichern")
 DONE = pick("Done", "Fertig")
@@ -116,6 +120,26 @@ def screen(number, width, height):
 
 def spots(count):
     return pick(f"{count} spots", f"{count} Stellen")
+
+
+def area_spot(width, height):
+    return pick(f"Area {round(width)} x {round(height)}", f"Bereich {round(width)} x {round(height)}")
+
+
+def drawing_spot(strokes):
+    if strokes == 1:
+        return pick("Drawing, 1 stroke", "Zeichnung, 1 Strich")
+    return pick(f"Drawing, {strokes} strokes", f"Zeichnung, {strokes} Striche")
+
+
+def pixels(width):
+    number = f"{round(width, 1):.1f}".removesuffix(".0")
+    return (number.replace(".", ",") if GERMAN else number) + " px"
+
+
+def strokes(widths):
+    """The widths of a drawing's strokes for the saved page, in the picture's pixels."""
+    return f"{drawing_spot(len(widths))}: {', '.join(pixels(w) for w in widths)}"
 
 
 def note_title(number):

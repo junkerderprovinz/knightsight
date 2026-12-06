@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import tempfile
@@ -6,38 +7,42 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["LANGUAGE"] = "en"
 
-from knightsight import notes  # noqa: E402
-from knightsight.notes import Board, Fit, Mark, Note, Rounds  # noqa: E402
+from knightsight import notes, say  # noqa: E402
+from knightsight.notes import Board, Drawing, Fit, Mark, Note, Rounds, Stroke  # noqa: E402
 from knightsight.protocol import Rect  # noqa: E402
 
 
-def pin(number, x, y, kind="wish"):
-    return Note(number, kind, "text", "Junker", [Mark(x, y)])
+def pin(number, x, y):
+    return Note(number, "text", "Junker", [Mark(x, y)])
 
 
-def box(number, x, y, w, h, kind="bug"):
-    return Note(number, kind, "text", "Junker", [Mark(x, y, w, h)])
+def box(number, x, y, w, h):
+    return Note(number, "text", "Junker", [Mark(x, y, w, h)])
 
 
-def spots(number, *marks, kind="bug"):
-    return Note(number, kind, "text", "Junker", list(marks))
+def spots(number, *marks):
+    return Note(number, "text", "Junker", list(marks))
+
+
+def line(width, *xy):
+    return Stroke(width, list(zip(xy[::2], xy[1::2])))
 
 
 class Numbers(unittest.TestCase):
     def test_numbers_count_on_across_rounds(self):
         board = Board()
-        board.add("bug", "a", "", [Mark(1, 2, 3, 4)])
-        second = board.add("wish", "b", "", [Mark(5, 6)])
+        board.add("a", "", [Mark(1, 2, 3, 4)])
+        second = board.add("b", "", [Mark(5, 6)])
         board.clear()
-        self.assertEqual(board.add("question", "c", "", [Mark(0, 0)]).number, 3)
+        self.assertEqual(board.add("c", "", [Mark(0, 0)]).number, 3)
         self.assertEqual(second.number, 2)
         self.assertTrue(second.marks[0].pin)
 
     def test_a_deleted_number_is_not_given_again(self):
         board = Board()
-        first = board.add("bug", "a", "", [Mark(1, 2, 3, 4)])
+        first = board.add("a", "", [Mark(1, 2, 3, 4)])
         board.remove(first)
-        self.assertEqual(board.add("bug", "b", "", [Mark(1, 2, 3, 4)]).number, 2)
+        self.assertEqual(board.add("b", "", [Mark(1, 2, 3, 4)]).number, 2)
         self.assertEqual([n.number for n in board.notes], [2])
 
 
@@ -50,8 +55,13 @@ class Labels(unittest.TestCase):
         self.assertEqual([note.label(i) for i in range(3)], ["12a", "12b", "12c"])
 
     def test_the_list_counts_the_spots_of_a_note_with_several(self):
-        self.assertEqual(notes.kind_line(box(1, 0, 0, 5, 5)), "Bug")
-        self.assertEqual(notes.kind_line(spots(1, Mark(0, 0), Mark(9, 9))), "Bug, 2 spots")
+        self.assertEqual(notes.describe(box(1, 0, 0, 40, 20).marks), "Area 40 x 20")
+        self.assertEqual(notes.describe(spots(1, Mark(0, 0), Mark(9, 9)).marks), "2 spots: Pin, Pin")
+
+    def test_a_drawing_counts_its_strokes(self):
+        self.assertEqual(notes.describe([Drawing([line(4, 1, 1, 9, 9), line(4, 2, 2, 8, 8)])]),
+                         "Drawing, 2 strokes")
+        self.assertEqual(notes.describe([Drawing([line(4, 1, 1, 9, 9)])]), "Drawing, 1 stroke")
 
 
 class Toggling(unittest.TestCase):
@@ -161,6 +171,113 @@ class Gestures(unittest.TestCase):
         self.assertEqual(self.press([], None, (10, 10), (11, 10), True), ("new", Mark(10, 10)))
 
 
+class Pen(unittest.TestCase):
+    SIZE = (800, 600)
+
+    def press(self, shown, editing, at, shift=False, dirty=False):
+        return notes.pen(shown, editing, Fit(1), at, *self.SIZE, shift, dirty)
+
+    def test_a_press_without_an_open_note_starts_a_drawing_of_its_own(self):
+        self.assertEqual(self.press([], None, (10, 10)), ("new", Drawing()))
+
+    def test_strokes_go_into_the_last_drawing_of_the_open_note(self):
+        first, last = Drawing([line(4, 1, 1)]), Drawing([line(4, 50, 50)])
+        open_note = spots(1, first, Mark(5, 5), last)
+        action, drawing = self.press([open_note], open_note, (300, 300), dirty=True)
+        self.assertEqual(action, "draw")
+        self.assertIs(drawing, last)
+
+    def test_shift_adds_a_drawing_to_an_open_note_without_one(self):
+        open_note = pin(1, 100, 100)
+        self.assertEqual(self.press([open_note], open_note, (300, 300), True, True), ("add", Drawing()))
+
+    def test_a_note_with_twenty_six_marks_takes_no_drawing(self):
+        open_note = spots(1, *[Mark(10 * i, 10) for i in range(notes.MAX_MARKS)])
+        self.assertIsNone(self.press([open_note], open_note, (500, 500), True))
+
+    def test_unsaved_changes_keep_the_open_note(self):
+        open_note = pin(1, 100, 100)
+        self.assertIsNone(self.press([open_note], open_note, (300, 300), dirty=True))
+
+    def test_a_press_elsewhere_leaves_an_unchanged_note_for_a_new_drawing(self):
+        open_note = pin(1, 100, 100)
+        self.assertEqual(self.press([open_note], open_note, (300, 300)), ("new", Drawing()))
+
+    def test_a_badge_opens_its_note(self):
+        other = box(2, 100, 100, 200, 100)
+        self.assertEqual(self.press([other], None, (102, 101)), ("edit", other))
+
+    def test_the_pen_draws_across_a_box(self):
+        other = box(2, 100, 100, 200, 100)
+        self.assertEqual(self.press([other], None, (200, 150)), ("new", Drawing()))
+
+    def test_a_point_next_to_the_last_adds_nothing(self):
+        stroke = line(5, 10, 10)
+        self.assertFalse(notes.extend(stroke, Fit(1), 11, 10, *self.SIZE))
+        self.assertTrue(notes.extend(stroke, Fit(1), 11, 11, *self.SIZE))
+        self.assertTrue(notes.extend(stroke, Fit(1), 900, -40, *self.SIZE))
+        self.assertEqual(stroke.points, [(10, 10), (11, 11), (800, 0)])
+
+    def test_the_step_counts_in_view_pixels(self):
+        stroke = line(5, 100, 100)
+        self.assertFalse(notes.extend(stroke, Fit(0.5), 51, 50, *self.SIZE))
+        self.assertTrue(notes.extend(stroke, Fit(0.5), 52, 50, *self.SIZE))
+        self.assertEqual(stroke.points, [(100, 100), (104, 100)])
+
+
+class Drawings(unittest.TestCase):
+    def test_a_drawing_spans_its_strokes_and_half_the_widest_line(self):
+        drawing = Drawing([line(4, 10, 20, 50, 60), line(10, 30, 40, 35, 45)])
+        self.assertEqual(drawing.box, (5, 15, 50, 50))
+        self.assertTrue(drawing.drawing)
+        self.assertFalse(drawing.pin)
+        self.assertFalse(Mark(1, 1, 5, 5).drawing)
+
+    def test_each_sort_of_mark_wears_its_own_colour(self):
+        self.assertEqual(notes.colour(Mark(1, 1)), (255, 131, 43))
+        self.assertEqual(notes.colour(Mark(1, 1, 5, 5)), (165, 110, 255))
+        self.assertEqual(notes.colour(Drawing([line(4, 1, 1, 9, 9)])), (238, 83, 150))
+
+    def test_stroke_back_takes_the_last_stroke_of_the_drawing(self):
+        marks = [Mark(1, 1), Drawing([line(4, 1, 1, 9, 9), line(6, 2, 2, 8, 8)])]
+        self.assertTrue(notes.stroke_back(marks))
+        self.assertEqual(marks[1].strokes, [line(4, 1, 1, 9, 9)])
+        self.assertTrue(notes.inked(marks))
+        self.assertTrue(notes.stroke_back(marks))
+        self.assertFalse(notes.inked(marks))
+        self.assertFalse(notes.stroke_back(marks))
+
+    def test_a_note_without_a_drawing_has_no_stroke_to_take_back(self):
+        marks = [Mark(1, 1, 5, 5)]
+        self.assertFalse(notes.stroke_back(marks))
+        self.assertTrue(notes.inked(marks))
+
+    def test_an_empty_drawing_is_not_hit(self):
+        note = spots(1, Drawing())
+        self.assertIsNone(notes.hit([note], Fit(1), 0, 0))
+
+    def test_taking_back_a_stroke_leaves_the_saved_note_alone(self):
+        board = Board()
+        drawn = [Drawing([line(4, 1, 1, 9, 9), line(6, 2, 2, 8, 8)])]
+        note = board.add("Here", "", drawn)
+        notes.stroke_back(drawn)
+        self.assertEqual(len(note.marks[0].strokes), 2)
+
+    def test_the_pen_width_stays_between_one_and_twenty_four_pixels(self):
+        self.assertEqual(notes.fit_width(0), 1)
+        self.assertEqual(notes.fit_width(80), 24)
+        self.assertEqual(notes.fit_width(7.4), 7)
+        self.assertEqual(notes.parse_width("12"), 12)
+        self.assertEqual(notes.parse_width(12), 12)
+        for saved in ("", "thick", "99", None, [3]):
+            self.assertEqual(notes.parse_width(saved), notes.PEN_DEFAULT)
+
+    def test_widths_read_in_pixels_with_one_decimal_at_most(self):
+        self.assertEqual(say.pixels(4.0), "4 px")
+        self.assertEqual(say.pixels(12.5), "12.5 px")
+        self.assertEqual(say.strokes([4.0, 12.0]), "Drawing, 2 strokes: 4 px, 12 px")
+
+
 class Beside(unittest.TestCase):
     SCREEN = (1920, 1080)
 
@@ -203,16 +320,16 @@ class Crops(unittest.TestCase):
 class Sending(unittest.TestCase):
     def test_places_are_scaled_into_the_picture(self):
         crops = []
-        fields = notes.assemble("Editor", 3136, 1000, [box(3, 200, 100, 400, 60), pin(4, 1001, 500, "question")],
+        fields = notes.assemble("Editor", 3136, 1000, [box(3, 200, 100, 400, 60), pin(4, 1001, 500)],
                                 "FRAME", lambda note, b: crops.append((note.number, b)) or f"CROP{note.number}",
                                 "2026-11-15T13:03:12Z")
         self.assertEqual(fields["width"], 1568)
         self.assertEqual(fields["height"], 500)
         self.assertEqual(fields["image"], "FRAME")
         self.assertEqual(fields["notes"], [
-            {"number": 3, "kind": "bug", "text": "text", "author": "Junker",
+            {"number": 3, "text": "text", "author": "Junker",
              "marks": [{"label": "3", "x": 100, "y": 50, "width": 200, "height": 30, "image": "CROP3"}]},
-            {"number": 4, "kind": "question", "text": "text", "author": "Junker",
+            {"number": 4, "text": "text", "author": "Junker",
              "marks": [{"label": "4", "x": 500, "y": 250, "pin": True, "image": "CROP4"}]},
         ])
         self.assertEqual(crops, [(3, (176, 76, 448, 108)), (4, (881, 380, 240, 240))])
@@ -223,7 +340,7 @@ class Sending(unittest.TestCase):
         fields = notes.assemble("Editor", 1000, 800, [note], "FRAME",
                                 lambda n, b: crops.append(b) or f"CROP{len(crops)}", "")
         self.assertEqual(fields["notes"], [
-            {"number": 3, "kind": "bug", "text": "text", "author": "Junker", "marks": [
+            {"number": 3, "text": "text", "author": "Junker", "marks": [
                 {"label": "3a", "x": 120, "y": 80, "width": 160, "height": 40, "image": "CROP1"},
                 {"label": "3b", "x": 400, "y": 300, "pin": True, "image": "CROP2"}]},
         ])
@@ -234,6 +351,21 @@ class Sending(unittest.TestCase):
         fields = notes.assemble("Editor", 400, 300, [note], "", lambda *_: "CROP", "")
         self.assertEqual(fields["notes"][0]["marks"][0]["image"], "CROP")
         self.assertNotIn("image", fields["notes"][0]["marks"][1])
+
+    def test_a_drawing_carries_every_stroke_in_picture_pixels(self):
+        drawing = Drawing([line(4, 200, 100, 280, 160), line(8, 240, 120, 260, 140)])
+        fields = notes.assemble("Editor", 3136, 1000, [spots(1, drawing)], "", lambda *_: "CROP", "")
+        note = fields["notes"][0]
+        self.assertNotIn("kind", note)
+        self.assertEqual(note["marks"], [{
+            "label": "1", "x": 98, "y": 48, "width": 44, "height": 34, "drawing": True,
+            "strokes": [{"width": 2.0, "points": [[100, 50], [140, 80]]},
+                        {"width": 4.0, "points": [[120, 60], [130, 70]]}],
+            "image": "CROP"}])
+
+    def test_a_drawing_is_cropped_on_whole_pixels(self):
+        drawing = Drawing([line(5, 100, 100, 140, 120)])
+        self.assertEqual(notes.crop_box(drawing, 1000, 800), (73, 73, 94, 74))
 
     def test_nothing_sent_answers_round_zero(self):
         self.assertEqual(Rounds().answer(False), {"ok": True, "round": 0})
@@ -321,37 +453,64 @@ class Pinned(unittest.TestCase):
         self.file = os.path.join(folder.name, "knightsight", "notes.json")
 
     def test_a_pinned_note_is_back_after_a_restart(self):
-        Board(self.file).add("question", "Why two?", "Junker", [Mark(10, 20, 30, 40), Mark(5, 6)])
+        Board(self.file).add("Why two?", "Junker", [Mark(10, 20, 30, 40), Mark(5, 6)])
         self.assertEqual(Board(self.file).notes,
-                         [Note(1, "question", "Why two?", "Junker", [Mark(10, 20, 30, 40), Mark(5, 6)])])
+                         [Note(1, "Why two?", "Junker", [Mark(10, 20, 30, 40), Mark(5, 6)])])
+
+    def test_a_drawing_is_back_after_a_restart_with_every_stroke_and_width(self):
+        Board(self.file).add("Circled", "Junker", [Drawing([line(3, 10, 10, 20, 15, 30, 10), line(12.5, 5, 40, 60, 40)])])
+        drawing = Board(self.file).notes[0].marks[0]
+        self.assertTrue(drawing.drawing)
+        self.assertEqual([s.width for s in drawing.strokes], [3, 12.5])
+        self.assertEqual(drawing.strokes[0].points, [(10, 10), (20, 15), (30, 10)])
+
+    def test_a_drawing_is_kept_as_its_strokes_alone(self):
+        Board(self.file).add("Circled", "", [Drawing([line(3, 10, 10, 20, 15)])])
+        with open(self.file) as f:
+            kept = json.load(f)["notes"][0]["marks"][0]
+        self.assertEqual(kept, {"strokes": [{"width": 3, "points": [[10, 10], [20, 15]]}]})
+
+    def test_notes_are_kept_without_a_kind(self):
+        Board(self.file).add("plain", "", [Mark(1, 2, 3, 4)])
+        with open(self.file) as f:
+            self.assertNotIn("kind", f.read())
+
+    def test_notes_kept_with_a_kind_still_come_back(self):
+        os.makedirs(os.path.dirname(self.file))
+        with open(self.file, "w") as f:
+            f.write('{"notes": [{"number": 4, "kind": "bug", "text": "old", "author": "",'
+                    ' "marks": [{"x": 1, "y": 2, "width": 3, "height": 4}]}]}')
+        board = Board(self.file)
+        self.assertEqual(board.notes, [Note(4, "old", "", [Mark(1, 2, 3, 4)])])
+        self.assertEqual(board.next, 5)
 
     def test_an_edited_note_is_kept_as_edited(self):
         board = Board(self.file)
-        note = board.add("wish", "first", "", [Mark(1, 2, 3, 4)])
-        board.update(note, "bug", "second", "Junker", [Mark(5, 6, 7, 8)])
-        self.assertEqual(Board(self.file).notes, [Note(1, "bug", "second", "Junker", [Mark(5, 6, 7, 8)])])
+        note = board.add("first", "", [Mark(1, 2, 3, 4)])
+        board.update(note, "second", "Junker", [Mark(5, 6, 7, 8)])
+        self.assertEqual(Board(self.file).notes, [Note(1, "second", "Junker", [Mark(5, 6, 7, 8)])])
 
     def test_a_deleted_note_stays_gone_after_a_restart(self):
         board = Board(self.file)
-        gone = board.add("wish", "gone", "", [Mark(1, 2)])
-        board.add("wish", "kept", "", [Mark(1, 2)])
+        gone = board.add("gone", "", [Mark(1, 2)])
+        board.add("kept", "", [Mark(1, 2)])
         board.remove(gone)
         self.assertEqual([n.text for n in Board(self.file).notes], ["kept"])
 
     def test_sent_notes_leave_the_pinboard_for_good(self):
         board = Board(self.file)
-        board.add("wish", "sent", "", [Mark(1, 2)])
+        board.add("sent", "", [Mark(1, 2)])
         board.clear()
         self.assertEqual(Board(self.file).notes, [])
 
     def test_numbers_count_on_from_the_notes_that_came_back(self):
         board = Board(self.file)
-        board.add("wish", "one", "", [Mark(1, 2)])
-        board.add("wish", "two", "", [Mark(1, 2)])
+        board.add("one", "", [Mark(1, 2)])
+        board.add("two", "", [Mark(1, 2)])
         self.assertEqual(Board(self.file).next, 3)
 
     def test_notes_from_last_time_stay_for_the_first_share(self):
-        Board(self.file).add("wish", "from last time", "", [Mark(1, 2)])
+        Board(self.file).add("from last time", "", [Mark(1, 2)])
         board = Board(self.file)
         self.assertTrue(board.restored)
         board.forget()
@@ -363,7 +522,8 @@ class Pinned(unittest.TestCase):
     def test_an_unreadable_file_starts_an_empty_pinboard(self):
         os.makedirs(os.path.dirname(self.file))
         broken = ("{not json", '{"notes": [{"number": "x"}]}',
-                  '{"notes": [{"number": 1, "kind": "rant", "text": "", "author": "", "marks": []}]}')
+                  '{"notes": [{"number": 1, "text": "", "author": "", "marks": [{"x": 1}]}]}',
+                  '{"notes": [{"number": 1, "text": "", "author": "", "marks": [{"strokes": [{"width": 2}]}]}]}')
         for content in broken:
             with open(self.file, "w") as f:
                 f.write(content)
@@ -387,10 +547,19 @@ class Author(unittest.TestCase):
                     f.write(content)
                 self.assertEqual(notes.load_author(folder), "")
 
+    def test_the_pen_width_is_kept_beside_the_name(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = os.path.join(folder, "knightsight")
+            self.assertEqual(notes.load_pen_width(config), notes.PEN_DEFAULT)
+            notes.save_author(config, "Junker")
+            notes.save_pen_width(config, 12)
+            self.assertEqual(notes.load_pen_width(config), 12)
+            self.assertEqual(notes.load_author(config), "Junker")
+
 
 class Page(unittest.TestCase):
     def fields(self):
-        shown = [box(1, 10, 10, 50, 50), spots(2, Mark(300, 300), Mark(500, 100, 40, 40), kind="question")]
+        shown = [box(1, 10, 10, 50, 50), spots(2, Mark(300, 300), Mark(500, 100, 40, 40))]
         return notes.assemble("<Editor>", 800, 600, shown, "FRAME", lambda note, b: f"CROP{note.number}x{b[0]}",
                               "2026-11-15T13:03:12Z")
 
@@ -401,7 +570,16 @@ class Page(unittest.TestCase):
         self.assertIn("Round 3", page)
         self.assertIn("2026-11-15 13:03:12 UTC", page)
         self.assertIn("from Junker", page)
-        self.assertIn("#1d99f3", page)
+        self.assertIn("#ff832b", page)
+        self.assertIn("#a56eff", page)
+
+    def test_the_page_names_the_width_of_every_stroke_and_no_kind(self):
+        drawing = Drawing([line(4, 10, 10, 30, 30), line(12, 20, 10, 20, 40)])
+        page = notes.page(notes.assemble("t", 100, 100, [spots(1, drawing)], "", lambda *_: "CROP", ""), 1)
+        self.assertIn("Drawing, 2 strokes: 4 px, 12 px", page)
+        self.assertIn("#ee5396", page)
+        for kind in ("Bug", "Wish", "Question"):
+            self.assertNotIn(kind, page)
 
     def test_every_crop_is_labelled(self):
         page = notes.page(self.fields(), 1)

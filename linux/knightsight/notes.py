@@ -4,19 +4,21 @@ assistant through the `notes` command, and the file a round can be saved as.
 Places are kept in share pixels, the ones look takes its picture in before scaling it down.
 """
 
+import copy
 import html
 import json
 import math
 import os
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from . import protocol, say
 
-KINDS = ("bug", "wish", "question")
-# Wish wears the app's accent.
-KIND_COLOURS = {"bug": (250, 77, 86), "wish": (252, 196, 25), "question": (29, 153, 243)}
+# The colours of the web pinboard: a pin orange, an area violet and a drawing in the pen's pink.
+PIN_COLOUR = (255, 131, 43)
+AREA_COLOUR = (165, 110, 255)
+PEN_COLOUR = (238, 83, 150)
 INK = (22, 22, 22)
 MARGIN = 24
 PIN_BOX = 240
@@ -25,6 +27,10 @@ PIN_RADIUS = 12
 BADGE_RADIUS = 11
 # Each mark of a note gets a letter of its own.
 MAX_MARKS = 26
+# The widths the pen offers, in share pixels. The one picked last is kept across starts.
+PEN_MIN, PEN_MAX, PEN_DEFAULT = 1, 24, 5
+# A point of a stroke closer than this to the last one, in view pixels, adds nothing to see.
+PEN_STEP = 1.4
 
 
 @dataclass
@@ -33,6 +39,7 @@ class Mark:
     y: int
     width: int = 0
     height: int = 0
+    drawing = False
 
     @property
     def pin(self):
@@ -40,9 +47,48 @@ class Mark:
 
 
 @dataclass
+class Stroke:
+    width: float
+    points: list
+
+
+@dataclass
+class Drawing:
+    """Strokes of the pen as a mark. Its box wraps every point and half the widest stroke."""
+    strokes: list = field(default_factory=list)
+    drawing = True
+    pin = False
+
+    @property
+    def box(self):
+        points = [p for s in self.strokes for p in s.points]
+        if not points:
+            return 0, 0, 0, 0
+        reach = max(s.width for s in self.strokes) / 2
+        left, top = min(p[0] for p in points), min(p[1] for p in points)
+        right, bottom = max(p[0] for p in points), max(p[1] for p in points)
+        return left - reach, top - reach, right - left + 2 * reach, bottom - top + 2 * reach
+
+    @property
+    def x(self):
+        return self.box[0]
+
+    @property
+    def y(self):
+        return self.box[1]
+
+    @property
+    def width(self):
+        return self.box[2]
+
+    @property
+    def height(self):
+        return self.box[3]
+
+
+@dataclass
 class Note:
     number: int
-    kind: str
     text: str
     author: str
     marks: list
@@ -54,10 +100,51 @@ class Note:
         return f"{self.number}{chr(ord('a') + index)}"
 
 
-def kind_line(note):
-    if len(note.marks) == 1:
-        return say.KINDS[note.kind]
-    return f"{say.KINDS[note.kind]}, {say.spots(len(note.marks))}"
+def colour(m):
+    return _colour(m.drawing, m.pin)
+
+
+def _colour(drawing, pin):
+    return PEN_COLOUR if drawing else PIN_COLOUR if pin else AREA_COLOUR
+
+
+def own(m):
+    if m.drawing:
+        return say.drawing_spot(len(m.strokes))
+    return say.PIN_SPOT if m.pin else say.area_spot(m.width, m.height)
+
+
+def describe(marks):
+    """What the note card and the list say about the marks of a note."""
+    if len(marks) == 1:
+        return own(marks[0])
+    return f"{say.spots(len(marks))}: {', '.join(own(m) for m in marks)}"
+
+
+def stroke_back(marks):
+    """Takes the last stroke off the newest drawing that has one. False when there is none."""
+    for m in reversed(marks):
+        if m.drawing and m.strokes:
+            m.strokes.pop()
+            return True
+    return False
+
+
+def inked(marks):
+    """A drawing whose strokes were all taken back marks nothing, so its note cannot be saved yet."""
+    return not any(m.drawing and not m.strokes for m in marks)
+
+
+def fit_width(width):
+    return max(PEN_MIN, min(PEN_MAX, round(width)))
+
+
+def parse_width(saved):
+    try:
+        width = float(saved)
+    except (TypeError, ValueError):
+        return PEN_DEFAULT
+    return width if PEN_MIN <= width <= PEN_MAX else PEN_DEFAULT
 
 
 class Board:
@@ -71,15 +158,15 @@ class Board:
         self.next = max((n.number for n in self.notes), default=0) + 1
         self.restored = bool(self.notes)
 
-    def add(self, kind, text, author, marks):
-        note = Note(self.next, kind, text, author, list(marks))
+    def add(self, text, author, marks):
+        note = Note(self.next, text, author, copy.deepcopy(list(marks)))
         self.next += 1
         self.notes.append(note)
         self._keep()
         return note
 
-    def update(self, note, kind, text, author, marks):
-        note.kind, note.text, note.author, note.marks = kind, text, author, list(marks)
+    def update(self, note, text, author, marks):
+        note.text, note.author, note.marks = text, author, copy.deepcopy(list(marks))
         self._keep()
 
     def remove(self, note):
@@ -101,26 +188,33 @@ class Board:
 
     def _keep(self):
         if self.file is not None:
-            _write(self.file, {"notes": [{"number": n.number, "kind": n.kind, "text": n.text, "author": n.author,
-                                          "marks": [vars(m) for m in n.marks]} for n in self.notes]})
+            _write(self.file, {"notes": [{"number": n.number, "text": n.text, "author": n.author,
+                                          "marks": [_pack(m) for m in n.marks]} for n in self.notes]})
+
+
+def _pack(m):
+    if m.drawing:
+        return {"strokes": [{"width": s.width, "points": [list(p) for p in s.points]} for s in m.strokes]}
+    return vars(m)
+
+
+def _unpack(m):
+    if "strokes" in m:
+        return Drawing([Stroke(float(s["width"]), [(float(p[0]), float(p[1])) for p in s["points"]])
+                        for s in m["strokes"]])
+    return Mark(int(m["x"]), int(m["y"]), int(m["width"]), int(m["height"]))
 
 
 def _pinned(file):
+    """The notes kept in file. Notes kept by an earlier version carry a kind, which is left out."""
     if file is None:
         return []
     try:
         with open(file, encoding="utf-8") as f:
-            return [Note(int(n["number"]), _kind(n["kind"]), str(n["text"]), str(n["author"]),
-                         [Mark(int(m["x"]), int(m["y"]), int(m["width"]), int(m["height"])) for m in n["marks"]])
+            return [Note(int(n["number"]), str(n["text"]), str(n["author"]), [_unpack(m) for m in n["marks"]])
                     for n in json.load(f)["notes"]]
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
         return []
-
-
-def _kind(kind):
-    if kind not in KINDS:
-        raise ValueError(kind)
-    return kind
 
 
 def _write(file, content):
@@ -172,13 +266,18 @@ class Fit:
                 max(0, min(height, round((y - self.y) / self.k))))
 
 
+def _on(fit, point, width, height):
+    """Whether a point of the view lies on the picture of the share."""
+    left, top = fit.to_view(0, 0)
+    right, bottom = fit.to_view(width, height)
+    return left <= point[0] <= right and top <= point[1] <= bottom
+
+
 def mark(fit, start, end, width, height):
     """The mark a press at start and a release at end make: a pin for a short move, else a box.
     None for a click or a drag in the empty band beside the picture."""
     if math.dist(start, end) < MIN_DRAG:
-        left, top = fit.to_view(0, 0)
-        right, bottom = fit.to_view(width, height)
-        if not (left <= start[0] <= right and top <= start[1] <= bottom):
+        if not _on(fit, start, width, height):
             return None
         return Mark(*fit.to_share(*start, width, height))
     (x0, y0), (x1, y1) = fit.to_share(*start, width, height), fit.to_share(*end, width, height)
@@ -187,20 +286,23 @@ def mark(fit, start, end, width, height):
     return Mark(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
 
 
-def _under(m, fit, x, y):
+def _under(m, fit, x, y, boxes):
+    if m.drawing and not m.strokes:
+        return False
     left, top = fit.to_view(m.x, m.y)
     if m.pin:
         return math.dist((x, y), (left, top)) <= PIN_RADIUS + 2
     right, bottom = left + m.width * fit.k, top + m.height * fit.k
-    return (left - 3 <= x <= right + 3 and top - 3 <= y <= bottom + 3
+    return (boxes and left - 3 <= x <= right + 3 and top - 3 <= y <= bottom + 3
             or math.dist((x, y), (left, top)) <= BADGE_RADIUS + 2)
 
 
-def hit(notes, fit, x, y):
-    """The note and its mark under a point of the view, the newest on top, or None."""
+def hit(notes, fit, x, y, boxes=True):
+    """The note and its mark under a point of the view, the newest on top, or None. Without
+    boxes only the badges count, so the pen can draw across a box."""
     for note in reversed(notes):
         for m in reversed(note.marks):
-            if _under(m, fit, x, y):
+            if _under(m, fit, x, y, boxes):
                 return note, m
     return None
 
@@ -225,6 +327,40 @@ def gesture(shown, editing, fit, start, end, width, height, shift):
         return None if under[0] is editing else ("edit", under[0])
     spot = mark(fit, start, end, width, height)
     return None if spot is None else ("new", spot)
+
+
+def pen(shown, editing, fit, start, width, height, shift, dirty):
+    """What a press with the pen at start does, as ("draw", drawing) for a stroke into a drawing
+    of the open note, ("add", drawing) for a new drawing added to it, ("edit", note), ("new",
+    drawing) for a note of its own, or None to leave the open note be.
+
+    Strokes go into the open note's last drawing. With Shift a note without one gets a new
+    drawing, without Shift unsaved changes keep it open.
+    """
+    if editing is not None:
+        drawings = [m for m in editing.marks if m.drawing]
+        if drawings:
+            return "draw", drawings[-1]
+        if shift:
+            return ("add", Drawing()) if len(editing.marks) < MAX_MARKS else None
+        if dirty:
+            return None
+    if not _on(fit, start, width, height):
+        return None
+    under = hit(shown, fit, *start, boxes=False)
+    if under is not None:
+        return None if under[0] is editing else ("edit", under[0])
+    return "new", Drawing()
+
+
+def extend(stroke, fit, x, y, width, height):
+    """Adds the share pixel under x, y of the view to stroke, held to the share, unless it lies
+    too close to the last point to show. True when it was added."""
+    at = fit.to_share(x, y, width, height)
+    if math.dist(at, stroke.points[-1]) * fit.k < PEN_STEP:
+        return False
+    stroke.points.append(at)
+    return True
 
 
 def beside(area, size, screen, gap):
@@ -253,8 +389,9 @@ def crop_box(m, width, height):
     else:
         left, top = m.x - MARGIN, m.y - MARGIN
         right, bottom = m.x + m.width + MARGIN, m.y + m.height + MARGIN
-    left, top = max(0, left), max(0, top)
-    right, bottom = min(width, right), min(height, bottom)
+    # A drawing's box lies between pixels.
+    left, top = max(0, math.floor(left)), max(0, math.floor(top))
+    right, bottom = min(width, math.ceil(right)), min(height, math.ceil(bottom))
     if right <= left or bottom <= top:
         return None
     return left, top, right - left, bottom - top
@@ -268,6 +405,11 @@ def place(m, scale):
     else:
         out["width"] = round(m.width * scale)
         out["height"] = round(m.height * scale)
+    if m.drawing:
+        out["drawing"] = True
+        out["strokes"] = [{"width": round(s.width * scale, 1),
+                           "points": [[round(x * scale), round(y * scale)] for x, y in s.points]}
+                          for s in m.strokes]
     return out
 
 
@@ -288,8 +430,7 @@ def assemble(title, width, height, notes, picture, crop, sent):
             if box:
                 spot["image"] = crop(note, box)
             spots.append(spot)
-        entries.append({"number": note.number, "kind": note.kind, "text": note.text, "author": note.author,
-                        "marks": spots})
+        entries.append({"number": note.number, "text": note.text, "author": note.author, "marks": spots})
     pw, ph = protocol.picture_size(width, height)
     return {"sent": sent, "title": title, "width": pw, "height": ph, "image": picture, "notes": entries}
 
@@ -371,19 +512,38 @@ def _waiting(folder):
     return sorted(found, key=lambda w: w[0]["round"])
 
 
-def load_author(folder):
+def _settings(folder):
     try:
         with open(os.path.join(folder, "pinboard.json"), encoding="utf-8") as f:
-            value = json.load(f).get("author")
-    except (OSError, ValueError, AttributeError):
-        return ""
+            saved = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return saved if isinstance(saved, dict) else {}
+
+
+def _setting(folder, key, value):
+    saved = _settings(folder)
+    saved[key] = value
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "pinboard.json"), "w", encoding="utf-8") as f:
+        json.dump(saved, f)
+
+
+def load_author(folder):
+    value = _settings(folder).get("author")
     return value if isinstance(value, str) else ""
 
 
 def save_author(folder, author):
-    os.makedirs(folder, exist_ok=True)
-    with open(os.path.join(folder, "pinboard.json"), "w", encoding="utf-8") as f:
-        json.dump({"author": author}, f)
+    _setting(folder, "author", author)
+
+
+def load_pen_width(folder):
+    return parse_width(_settings(folder).get("PenWidth"))
+
+
+def save_pen_width(folder, width):
+    _setting(folder, "PenWidth", fit_width(width))
 
 
 PAGE = """<!doctype html>
@@ -425,27 +585,38 @@ img {{ display: block; max-width: 100%; height: auto; border-radius: 6px; }}
 
 NOTE = """<div class="card note">
 <div class="badge" style="background: {colour}">{number}</div>
-<div><div class="muted">{kind}{author}</div><p>{text}</p></div>
+<div>{author}<p>{text}</p></div>
 {crops}</div>"""
 
 CROP = """<figure class="crop"><div class="badge" style="background: {colour}">{label}</div>
-<img src="data:image/png;base64,{image}" alt="{label}"></figure>"""
+<img src="data:image/png;base64,{image}" alt="{label}">{caption}</figure>"""
 
 
 def _web(colour):
     return "#%02x%02x%02x" % colour
 
 
+def _shown(spot):
+    """The colour of a mark as the round has it."""
+    return _colour(spot.get("drawing", False), spot.get("pin", False))
+
+
+def _caption(spot):
+    if "strokes" not in spot:
+        return ""
+    line = say.strokes([s["width"] for s in spot["strokes"]])
+    return f'<figcaption class="muted">{html.escape(line)}</figcaption>'
+
+
 def page(fields, number):
     """The round as one HTML file with its pictures inside, labelled in the person's language."""
     parts = []
     for n in fields["notes"]:
-        author = " &middot; " + html.escape(say.from_author(n["author"])) if n["author"] else ""
-        colour = _web(KIND_COLOURS[n["kind"]])
-        crops = "\n".join(CROP.format(colour=colour, label=m["label"], image=m["image"])
+        author = f'<div class="muted">{html.escape(say.from_author(n["author"]))}</div>' if n["author"] else ""
+        crops = "\n".join(CROP.format(colour=_web(_shown(m)), label=m["label"], image=m["image"], caption=_caption(m))
                           for m in n["marks"] if "image" in m)
-        parts.append(NOTE.format(colour=colour, number=n["number"], kind=html.escape(say.KINDS[n["kind"]]),
-                                 author=author, text=html.escape(n["text"]), crops=crops))
+        parts.append(NOTE.format(colour=_web(_shown(n["marks"][0])), number=n["number"], author=author,
+                                 text=html.escape(n["text"]), crops=crops))
     sent = fields["sent"].replace("T", " ").replace("Z", " UTC")
     return PAGE.format(lang="de" if say.GERMAN else "en", heading=html.escape(say.file_heading(fields["title"])),
                        round=html.escape(say.round_label(number)), sent=sent, image=fields["image"],

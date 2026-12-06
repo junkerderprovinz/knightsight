@@ -5,8 +5,6 @@ import math
 
 from gi.repository import Gio, GLib, Gtk
 
-from . import notes
-
 ACCENT = (252, 196, 25)
 ACCENT_HOVER = (253, 214, 94)
 ACCENT_INK = (22, 22, 22)
@@ -67,9 +65,6 @@ def animations():
 
 
 def css(p):
-    # The chosen kind of a note is filled in its colour, with the same dark ink on all three.
-    kinds = "\n".join(f".soft.{kind} {{ background: {web(c)}; color: {web(ACCENT_INK)}; }}"
-                      for kind, c in notes.KIND_COLOURS.items())
     return f"""
 window.knightsight, window.knightsight .bar {{ background: {web(p.ground)}; }}
 window.knightsight {{ font-family: "Noto Sans", sans-serif; }}
@@ -97,7 +92,8 @@ window.knightsight {{ font-family: "Noto Sans", sans-serif; }}
 .soft.blank:hover > .square {{ background: {web(p.hover)}; }}
 .soft.lit {{ background: {web(ACCENT)}; color: {web(ACCENT_INK)}; }}
 .soft.lit:hover {{ background: {web(ACCENT_HOVER)}; }}
-{kinds}
+.soft .chip {{ font-size: 11px; padding: 0 5px; border-radius: 4px; background: {web(p.surface3)}; }}
+.soft.lit .chip {{ background: rgba(22, 22, 22, 0.15); }}
 window.pinboard {{ color: {web(p.text)}; }}
 .pinboard .card {{ background: {web(p.surface)}; border-radius: 10px; padding: 16px; }}
 .pinboard .heading {{ font-weight: 600; font-size: 16px; }}
@@ -115,6 +111,19 @@ window.pinboard {{ color: {web(p.text)}; }}
   background: {web(p.surface2)}; color: {web(p.text)}; font-size: 14px;
 }}
 .pinboard entry:focus-within {{ box-shadow: inset 0 0 0 2px {web(ACCENT)}; }}
+popover.widths > contents {{
+  padding: 14px; border-radius: 10px; background: {web(p.surface)}; color: {web(p.text)};
+  box-shadow: 0 0 0 1px {web(p.surface3)}, 0 6px 18px rgba(0, 0, 0, 0.25);
+}}
+popover.widths scale > trough {{ min-height: 6px; border: none; border-radius: 3px; background: {web(p.surface3)}; }}
+popover.widths scale > trough > highlight {{
+  min-height: 6px; border: none; border-radius: 3px; background: {web(ACCENT)};
+}}
+popover.widths scale > trough > slider {{
+  min-width: 18px; min-height: 18px; margin: -6px; border: none; border-radius: 9px;
+  background: #ffffff; box-shadow: 0 0 0 3px {web(ACCENT)};
+}}
+popover.widths .px {{ color: {web(p.secondary)}; font-weight: 600; font-size: 13px; }}
 tooltip.background {{ background: {web(p.tip)}; color: #f4f4f4; border-radius: 6px; }}
 tooltip > box {{ padding: 8px 12px; }}
 tooltip label {{ font-size: 13px; }}

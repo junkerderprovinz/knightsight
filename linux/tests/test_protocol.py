@@ -245,11 +245,11 @@ class Notes(unittest.TestCase):
 
     def test_a_note_arrives_with_its_marks(self):
         panel = Panel(shared=False)
-        note = notes.Note(3, "bug", "Too tight", "Junker", [notes.Mark(120, 80, 160, 40), notes.Mark(400, 300)])
+        note = notes.Note(3, "Too tight", "Junker", [notes.Mark(120, 80, 160, 40), notes.Mark(400, 300)])
         panel.rounds.send(notes.assemble("Editor", 1000, 800, [note], "FRAME", lambda *_: "CROP", "2026-11-15T13:03:12Z"))
         reply = ask(panel, cmd="notes")
         self.assertEqual(reply["notes"], [{
-            "number": 3, "kind": "bug", "text": "Too tight", "author": "Junker", "marks": [
+            "number": 3, "text": "Too tight", "author": "Junker", "marks": [
                 {"label": "3a", "x": 120, "y": 80, "width": 160, "height": 40, "image": "CROP"},
                 {"label": "3b", "x": 400, "y": 300, "pin": True, "image": "CROP"}]}])
         self.assertEqual({k: reply[k] for k in ("round", "sent", "title", "width", "height", "image")},

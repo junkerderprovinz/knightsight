@@ -19,8 +19,13 @@ _drawn = {}
 
 
 def _fill(ctx, rgb, steps):
-    """Fills one shape from the generator's M, L, C and Z steps with their absolute points."""
     ctx.set_source_rgb((rgb >> 16) / 255, (rgb >> 8 & 0xFF) / 255, (rgb & 0xFF) / 255)
+    outline(ctx, steps)
+    ctx.fill()
+
+
+def outline(ctx, steps):
+    """Adds a shape to the path from the generator's M, L, C and Z steps with their absolute points."""
     t = steps.split()
     i = 0
     while i < len(t):
@@ -38,7 +43,6 @@ def _fill(ctx, rgb, steps):
             ctx.line_to(*v)
         else:
             ctx.curve_to(*v)
-    ctx.fill()
 
 
 def render(size, margin=0.0):

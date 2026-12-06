@@ -282,18 +282,27 @@ class Overlay(Window):
         if kind == xlib.Expose:
             self.redraw()
         elif kind == xlib.ButtonPress and event.xbutton.button == 1:
-            self.start = self.end = (event.xbutton.x, event.xbutton.y)
+            b = event.xbutton
+            self.start = self.end = (b.x, b.y)
+            if self.column.pen:
+                self.column.pen_down(FIT, self.start, bool(b.state & xlib.ShiftMask))
         elif kind == xlib.MotionNotify:
             m = event.xmotion
             if self.start is None:
                 self.hover(m.x, m.y)
+            elif self.column.pen:
+                self.column.pen_move(FIT, (m.x, m.y))
             else:
                 self.drag(m.x, m.y)
         # A press from before the veil appeared has no start.
         elif kind == xlib.ButtonRelease and event.xbutton.button == 1 and self.start is not None:
             b = event.xbutton
-            self.drag(b.x, b.y)
-            self.finish(bool(b.state & xlib.ShiftMask), b.time)
+            if self.column.pen:
+                self.column.pen_move(FIT, (b.x, b.y))
+                self.ink_done(b.time)
+            else:
+                self.drag(b.x, b.y)
+                self.finish(bool(b.state & xlib.ShiftMask), b.time)
         elif kind == xlib.LeaveNotify and self.start is None:
             self.hover(None, None)
 
@@ -308,6 +317,12 @@ class Overlay(Window):
         self.start = None
         if self.column.draft is not None:
             # A click on the veil moves no focus, and the note is typed in this window.
+            self.present_with_time(when)
+
+    def ink_done(self, when):
+        self.start = None
+        self.column.pen_up()
+        if self.column.editor.get_visible():
             self.present_with_time(when)
 
     def hover(self, x, y):

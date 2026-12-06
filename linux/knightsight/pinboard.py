@@ -4,6 +4,7 @@ KnightSight can't draw over other apps on Wayland, so there the marks go on a st
 the share in a window of its own. On X11 they lie on the share itself, see overlay.py.
 """
 
+import copy
 import math
 import os
 import time
@@ -38,13 +39,97 @@ class Column(Gtk.Box):
         self.hot = None
         self.open = None
         self.draft = None
-        self.kind = "wish"
+        self.marks_changed = False
+        self.pen = False
+        # The stroke the pen draws while the button is held.
+        self.ink = None
+        self.width = notes.load_pen_width(config_folder())
         self.flash_note = None
         self.flash_start = 0.0
         self.flash_timer = 0
         self.count = Gtk.Label(css_classes=["count"])
+        self.pen_button = button("pen", say.PEN, -1, 28)
+        self.pen_button.get_child().append(Gtk.Label(label="S", css_classes=["chip"]))
+        self.pen_button.set_tooltip_text(say.PEN_TIP)
+        self.pen_button.connect("clicked", lambda _b: self.choose_pen())
+        self.widths = self.widths_menu()
         self.append(self.list_card())
         self.append(self.editor_card())
+
+    def widths_menu(self):
+        """The pen's width on a slider from 1 to 24 px with a sample line drawn in it, standing
+        above the pen while it is in hand. The width picked is kept across starts."""
+        menu = Gtk.Popover(autohide=False, has_arrow=False, position=Gtk.PositionType.TOP, css_classes=["widths"])
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=204, tooltip_text=say.PEN_WIDTH)
+        self.sample = Gtk.DrawingArea(content_width=184, content_height=44, halign=Gtk.Align.CENTER)
+        self.sample.set_draw_func(self.draw_sample)
+        self.slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, notes.PEN_MIN, notes.PEN_MAX, 1)
+        self.slider.set_draw_value(False)
+        self.slider.set_round_digits(0)
+        self.slider.set_hexpand(True)
+        self.slider.set_value(self.width)
+        self.slider.connect("value-changed", lambda s: self.set_width(s.get_value()))
+        self.width_label = Gtk.Label(label=say.pixels(self.width), xalign=1, width_chars=5, css_classes=["px"])
+        row = Gtk.Box(spacing=12, height_request=32)
+        row.append(self.slider)
+        row.append(self.width_label)
+        box.append(self.sample)
+        box.append(row)
+        # One notch of the wheel is one pixel, wherever it turns over the card.
+        wheel = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL
+                                          | Gtk.EventControllerScrollFlags.DISCRETE,
+                                          propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        wheel.connect("scroll", lambda _c, _dx, dy: self.step_width(-1 if dy > 0 else 1) if dy else False)
+        box.add_controller(wheel)
+        menu.set_child(box)
+        menu.set_parent(self.pen_button)
+        return menu
+
+    def draw_sample(self, _area, ctx, width, height):
+        # The web pinboard's sample curve.
+        ctx.translate((width - 184) / 2, (height - 44) / 2)
+        ctx.move_to(14, 30)
+        ctx.curve_to(40, 8, 62, 8, 84, 22)
+        ctx.curve_to(106, 36, 130, 36, 170, 14)
+        ctx.set_source_rgb(*theme.rgb(notes.PEN_COLOUR))
+        ctx.set_line_width(self.width)
+        ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+        ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+        ctx.stroke()
+
+    def set_width(self, value):
+        width = notes.fit_width(value)
+        if width == self.width:
+            return
+        self.width = width
+        self.slider.set_value(width)
+        self.width_label.set_label(say.pixels(width))
+        self.sample.queue_draw()
+        # Remembering the width is a convenience, which must not cost the drawing itself.
+        try:
+            notes.save_pen_width(config_folder(), width)
+        except OSError:
+            pass
+
+    def step_width(self, step):
+        self.set_width(self.width + step)
+        return True
+
+    def choose_pen(self, on=None):
+        """Takes the pen in hand or puts it down, the other way round for None."""
+        self.pen_up()
+        self.pen = not self.pen if on is None else on
+        if self.pen:
+            self.pen_button.add_css_class("lit")
+            self.widths.popup()
+        else:
+            self.pen_button.remove_css_class("lit")
+            self.widths.popdown()
+
+    def closing(self):
+        """GTK wants the pen button's menu taken off it before the window goes."""
+        self.widths.popdown()
+        self.widths.unparent()
 
     def list_card(self):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, css_classes=["card"], vexpand=True)
@@ -76,14 +161,7 @@ class Column(Gtk.Box):
         close.connect("clicked", lambda _b: self.close_editor())
         head.append(self.editor_title)
         head.append(close)
-
-        kinds = Gtk.Box(spacing=8, homogeneous=True)
-        self.kind_buttons = {}
-        for kind in notes.KINDS:
-            b = button(None, say.KINDS[kind], -1, 32)
-            b.connect("clicked", lambda _b, k=kind: self.choose_kind(k))
-            kinds.append(b)
-            self.kind_buttons[kind] = b
+        self.where = Gtk.Label(wrap=True, xalign=0, css_classes=["muted"])
 
         self.text = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
         self.text.get_buffer().connect("changed", lambda _b: self.text_changed())
@@ -100,19 +178,24 @@ class Column(Gtk.Box):
         actions = Gtk.Box(spacing=8)
         self.delete_button = button(None, say.DELETE, 112, 36)
         self.delete_button.connect("clicked", lambda _b: self.delete())
+        self.back_button = button(None, say.STROKE_BACK, -1, 36)
+        self.back_button.connect("clicked", lambda _b: self.stroke_back())
         self.save_button = button(None, say.SAVE, 112, 36, "primary")
         self.save_button.connect("clicked", lambda _b: self.save())
         actions.append(self.delete_button)
         actions.append(Gtk.Box(hexpand=True))
+        actions.append(self.back_button)
         actions.append(self.save_button)
 
-        for part in (head, kinds, field, self.author_entry, hint, actions):
+        for part in (head, self.where, field, self.author_entry, hint, actions):
             self.editor.append(part)
         # Ahead of the text field, which would take Return and Escape for itself.
         keys = Gtk.ShortcutController(propagation_phase=Gtk.PropagationPhase.CAPTURE)
         for trigger, action in (("<Control>Return", self.save), ("Escape", self.close_editor)):
             keys.add_shortcut(Gtk.Shortcut(trigger=Gtk.ShortcutTrigger.parse_string(trigger),
                                            action=Gtk.CallbackAction.new(lambda *_, act=action: act() or True)))
+        keys.add_shortcut(Gtk.Shortcut(trigger=Gtk.ShortcutTrigger.parse_string("<Control>z"),
+                                       action=Gtk.CallbackAction.new(lambda *_: self.undo_stroke())))
         self.editor.add_controller(keys)
         return self.editor
 
@@ -126,7 +209,7 @@ class Column(Gtk.Box):
             if note is not self.open:
                 marks.draw(ctx, note, fit, 3 if note is self.hot else 2)
         if self.draft is not None:
-            marks.draw(ctx, self.draft, fit, 3, self.kind)
+            marks.draw(ctx, self.draft, fit, 3)
         if self.flash_note is not None:
             marks.flash(ctx, self.flash_note, fit, min(1, (time.monotonic() - self.flash_start) / FLASH_S))
 
@@ -141,14 +224,83 @@ class Column(Gtk.Box):
             self.new_note(value)
         elif action == "add":
             self.draft.marks.append(value)
-            self.view.redraw()
+            self.changed()
         else:
             self.draft.marks = [m for m in self.draft.marks if m is not value]
-            self.view.redraw()
+            self.changed()
+
+    def pen_down(self, fit, at, shift):
+        """A press with the pen: a stroke into the open note's drawing or a new one, or the
+        note whose badge it hit. Unsaved changes get the focus back instead."""
+        width, height = self.view.size()
+        done = notes.pen(self.marked(), self.draft, fit, at, width, height, shift, self.dirty())
+        if done is None:
+            if self.editor.get_visible():
+                self.text.grab_focus()
+            return
+        action, drawing = done
+        if action == "edit":
+            self.edit(drawing)
+            return
+        if action == "add":
+            self.draft.marks.append(drawing)
+        elif action == "new":
+            self.close_editor()
+            self.draft = notes.Note(self.board.next, "", self.author, [drawing])
+        self.ink = notes.Stroke(self.width, [fit.to_share(*at, width, height)])
+        drawing.strokes.append(self.ink)
+        self.view.redraw(self.draft)
+
+    def pen_move(self, fit, at):
+        if self.ink is not None and notes.extend(self.ink, fit, *at, *self.view.size()):
+            self.view.redraw(self.draft)
+
+    def pen_up(self):
+        """Ends the stroke. The card of a new drawing opens on release, once there is a drawing
+        to write about."""
+        if self.ink is None:
+            return
+        self.ink = None
+        if self.editor.get_visible():
+            self.changed()
+        else:
+            self.show_editor(say.NEW_NOTE)
+
+    def dirty(self):
+        return self.marks_changed or self.typed() != (self.open.text if self.open else "")
+
+    def changed(self):
+        """After the marks of the open note changed: the card says so and gets the focus back."""
+        self.marks_changed = True
+        self.reflect()
+        self.text.grab_focus()
+        self.view.redraw()
+
+    def reflect(self):
+        """A note with a drawing offers to take its last stroke back, and waits with Save while
+        the drawing is empty."""
+        drawings = [m for m in self.draft.marks if m.drawing]
+        self.where.set_label(notes.describe(self.draft.marks))
+        self.back_button.set_visible(bool(drawings))
+        self.back_button.set_sensitive(any(m.strokes for m in drawings))
+        self.text_changed()
+
+    def stroke_back(self):
+        if notes.stroke_back(self.draft.marks):
+            self.changed()
+
+    def undo_stroke(self):
+        """Ctrl+Z in an empty note takes back the last stroke, as there is no text to take back."""
+        if not self.text.has_focus() or self.text.get_buffer().get_char_count():
+            return False
+        if not self.back_button.get_visible() or not self.back_button.get_sensitive():
+            return False
+        self.stroke_back()
+        return True
 
     def hover(self, fit, x, y):
         """Lights the note under a point of the view, or none when x is None. True when that changed."""
-        found = None if x is None else notes.hit(self.marked(), fit, x, y)
+        found = None if x is None else notes.hit(self.marked(), fit, x, y, not self.pen)
         hot = None if found is None else found[0]
         if hot is self.hot:
             return False
@@ -159,21 +311,21 @@ class Column(Gtk.Box):
 
     def new_note(self, mark):
         self.open = None
-        self.draft = notes.Note(self.board.next, "wish", "", self.author, [mark])
+        self.draft = notes.Note(self.board.next, "", self.author, [mark])
         self.show_editor(say.NEW_NOTE)
 
     def edit(self, note):
-        """Opens note on a copy, so its marks change only when it is saved."""
+        """Opens note on a copy, so its marks and strokes change only when it is saved."""
         self.open = note
-        self.draft = notes.Note(note.number, note.kind, note.text, note.author, list(note.marks))
+        self.draft = notes.Note(note.number, note.text, note.author, copy.deepcopy(note.marks))
         self.show_editor(say.note_title(note.number))
 
     def show_editor(self, title):
         d = self.draft
         self.editor_title.set_label(title)
-        self.choose_kind(d.kind)
+        self.marks_changed = False
         self.text.get_buffer().set_text(d.text)
-        self.text_changed()
+        self.reflect()
         self.author_entry.set_text(d.author)
         self.delete_button.set_visible(self.open is not None)
         self.editor.set_visible(True)
@@ -181,32 +333,26 @@ class Column(Gtk.Box):
         self.view.redraw()
 
     def close_editor(self):
-        self.open = self.draft = None
+        self.open = self.draft = self.ink = None
+        self.marks_changed = False
         self.editor.set_visible(False)
         self.view.redraw()
-
-    def choose_kind(self, kind):
-        self.kind = kind
-        for k, b in self.kind_buttons.items():
-            if k == kind:
-                b.add_css_class(k)
-            else:
-                b.remove_css_class(k)
-        self.view.redraw(self.draft)
 
     def typed(self):
         buffer = self.text.get_buffer()
         return buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False).strip()
 
     def text_changed(self):
-        text = self.typed()
         self.placeholder.set_visible(not self.text.get_buffer().get_char_count())
-        self.save_button.set_sensitive(bool(text))
+        self.save_button.set_sensitive(self.ready())
+
+    def ready(self):
+        return bool(self.typed()) and notes.inked(self.draft.marks)
 
     def save(self):
-        text = self.typed()
-        if not text:
+        if not self.ready():
             return
+        text = self.typed()
         author = self.author_entry.get_text().strip()
         if author != self.author:
             self.author = author
@@ -216,9 +362,9 @@ class Column(Gtk.Box):
             except OSError:
                 pass
         if self.open is not None:
-            self.board.update(self.open, self.kind, text, author, self.draft.marks)
+            self.board.update(self.open, text, author, self.draft.marks)
         else:
-            self.board.add(self.kind, text, author, self.draft.marks)
+            self.board.add(text, author, self.draft.marks)
         self.close_editor()
         self.show_notes()
 
@@ -246,10 +392,10 @@ class Column(Gtk.Box):
         row.set_cursor(Gdk.Cursor.new_from_name("pointer"))
         line = Gtk.Box(spacing=10)
         badge = Gtk.DrawingArea(content_width=26, content_height=26, valign=Gtk.Align.CENTER)
-        badge.set_draw_func(lambda _a, ctx, w, h: marks.badge(ctx, w / 2, h / 2, marks.BADGE, note.kind,
-                                                              str(note.number)))
+        badge.set_draw_func(lambda _a, ctx, w, h: marks.badge(ctx, w / 2, h / 2, marks.BADGE,
+                                                              marks.colour(note.marks[0]), str(note.number)))
         words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
-        words.append(Gtk.Label(label=notes.kind_line(note), xalign=0, css_classes=["muted"]))
+        words.append(Gtk.Label(label=notes.describe(note.marks), xalign=0, css_classes=["muted"]))
         # One line of the text however long it is, without widening the column.
         words.append(Gtk.Label(label=" ".join(note.text.split()), xalign=0, max_width_chars=1,
                                ellipsize=Pango.EllipsizeMode.END))
@@ -366,6 +512,8 @@ class Window(Gtk.Window):
         row.append(Gtk.Label(label=say.PINBOARD, css_classes=["heading"], margin_start=GAP))
         row.append(self.column.count)
         row.append(Gtk.Box(hexpand=True))
+        self.column.pen_button.set_valign(Gtk.Align.CENTER)
+        row.append(self.column.pen_button)
         row.append(bar_button("close", say.CLOSE_PINBOARD, self.close, BAR))
         bar.set_child(row)
         self.set_titlebar(bar)
@@ -374,8 +522,30 @@ class Window(Gtk.Window):
         keys.add_shortcut(Gtk.Shortcut(trigger=Gtk.ShortcutTrigger.parse_string("<Control><Shift>a"),
                                        action=Gtk.CallbackAction.new(lambda *_: panel.toggle_pinboard() or True)))
         self.add_controller(keys)
-        self.connect("close-request", lambda _w: closed() or False)
+        # After the text fields, which keep the letters typed into them.
+        pen_keys = Gtk.EventControllerKey()
+        pen_keys.connect("key-pressed", self.key)
+        self.add_controller(pen_keys)
+        self.connect("close-request", lambda _w: self.column.closing() or closed() or False)
         self.connect("notify::is-active", lambda *_: panel.focus_moved())
+
+    def key(self, _controller, keyval, _keycode, state):
+        """S takes the pen in hand or puts it down, Escape puts it down while no note is open,
+        and the arrows change its width."""
+        if state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK):
+            return False
+        column = self.column
+        if keyval in (Gdk.KEY_s, Gdk.KEY_S):
+            column.choose_pen()
+            return True
+        if not column.pen:
+            return False
+        if keyval == Gdk.KEY_Escape and not column.editor.get_visible():
+            column.choose_pen(False)
+            return True
+        if keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
+            return column.step_width(1 if keyval == Gdk.KEY_Right else -1)
+        return False
 
     def capture(self, then):
         """Hands then a new picture of the share, or None. A region is copied off the screen,
@@ -503,12 +673,18 @@ class Pinboard(Window):
         if self.dragging:
             marks.dragging(ctx, *self.start, *self.end)
 
-    def begin(self, _gesture, x, y):
+    def begin(self, gesture, x, y):
         self.start = self.end = (x, y)
         self.dragging = False
+        if self.column.pen:
+            shift = bool(gesture.get_current_event_state() & Gdk.ModifierType.SHIFT_MASK)
+            self.column.pen_down(self.fit(), self.start, shift)
 
     def update(self, _gesture, dx, dy):
         self.end = (self.start[0] + dx, self.start[1] + dy)
+        if self.column.pen:
+            self.column.pen_move(self.fit(), self.end)
+            return
         if not self.dragging and math.dist(self.start, self.end) >= notes.MIN_DRAG:
             self.dragging = True
         if self.dragging:
@@ -516,6 +692,9 @@ class Pinboard(Window):
 
     def finish(self, gesture, dx, dy):
         self.update(gesture, dx, dy)
+        if self.column.pen:
+            self.column.pen_up()
+            return
         self.dragging = False
         shift = bool(gesture.get_current_event_state() & Gdk.ModifierType.SHIFT_MASK)
         self.column.press(self.fit(), self.start, self.end, shift)
