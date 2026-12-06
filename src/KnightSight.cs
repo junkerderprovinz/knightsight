@@ -172,16 +172,16 @@ namespace KnightSight
 
         public static readonly string Pinboard = Pick("Pinboard", "Pinnwand");
         public static readonly string PinboardTip = Pick("Pinboard (Ctrl+Shift+A)", "Pinnwand (Strg+Umschalt+A)");
-        public static readonly string PinboardOn = Pick("Pinboard on. Mark an element, set a pin or drag an area.", "Pinnwand an. Markier ein Element, setz eine Nadel oder zieh einen Bereich auf.");
+        public static readonly string PinboardOn = Pick("Pinboard on. Mark an element, set a pin, drag an area or draw.", "Pinnwand an. Markier ein Element, setz eine Nadel, zieh einen Bereich auf oder zeichne.");
         public static readonly string Fetched = Pick("Your assistant has fetched your notes.", "Dein Assistent hat deine Notizen abgeholt.");
-        public static readonly string[] Kinds = { Pick("Bug", "Fehler"), Pick("Wish", "Wunsch"), Pick("Question", "Frage") };
         public static readonly string NewNote = Pick("New note", "Neue Notiz");
         public static readonly string NotePlaceholder = Pick("What should your assistant know about this spot?", "Was soll dein Assistent zu dieser Stelle wissen?");
         public static readonly string AuthorPlaceholder = Pick("Your name", "Dein Name");
         public static readonly string MoreSpots = Pick("Hold Shift to add more spots to this note.", "Mit Umschalt markierst du weitere Stellen dazu.");
         public static readonly string Save = Pick("Save", "Speichern");
         public static readonly string Delete = Pick("Delete", "Löschen");
-        public static readonly string EmptyBoard = Pick("Press N to mark an element, P to set a pin or B to drag an area.", "Drück N zum Markieren, P für eine Nadel oder B für einen Bereich.");
+        public static readonly string EmptyBoard = Pick("Press N to mark an element, P to set a pin, B to drag an area or S to draw.", "Drück N zum Markieren, P für eine Nadel, B für einen Bereich oder S für den Stift.");
+        public static readonly string StrokeBack = Pick("Undo stroke", "Strich zurück");
         public static readonly string GoThere = Pick("Go there", "Hingehen");
         public static readonly string SaveFile = Pick("Save as file", "Als Datei speichern");
         public static readonly string Send = Pick("Send", "Absenden");
@@ -195,9 +195,12 @@ namespace KnightSight
         public static readonly string MarkTool = Pick("Mark", "Markieren");
         public static readonly string PinTool = Pick("Pin", "Nadel");
         public static readonly string AreaTool = Pick("Area", "Bereich");
+        public static readonly string PenTool = Pick("Pen", "Stift");
         public static readonly string MarkTip = Pick("Point at an element and click to mark it (N)", "Auf ein Element zeigen und klicken, um es zu markieren (N)");
         public static readonly string PinTip = Pick("Click anywhere to set a pin (P)", "Irgendwo klicken, um eine Nadel zu setzen (P)");
         public static readonly string AreaTip = Pick("Drag a box around a spot (B)", "Ein Rechteck um eine Stelle ziehen (B)");
+        public static readonly string PenTip = Pick("Draw freehand on the share (S)", "Freihand auf die Freigabe zeichnen (S)");
+        public static readonly string PenWidth = Pick("Stroke width", "Strichstärke");
         public static readonly string NotesTip = Pick("See all notes or save them as a file", "Alle Notizen ansehen oder als Datei speichern");
         public static readonly string DoneTip = Pick("Hand the notes to your assistant", "Die Notizen an deinen Assistenten geben");
         public static readonly string ColourTip = Pick("Bar color", "Farbe der Leiste");
@@ -215,6 +218,21 @@ namespace KnightSight
         public static string Round(int number) { return Pick("Round ", "Runde ") + number; }
         public static string From(string author) { return Pick("from ", "von ") + author; }
         public static string NotesOn(string title) { return Pick("Pinboard notes on ", "Pinnwand-Notizen zu ") + title; }
+        public static string Pixels(double width) { return width.ToString("0.#", CultureInfo.CurrentCulture) + " px"; }
+
+        public static string DrawingSpot(int strokes)
+        {
+            return strokes == 1 ? Pick("Drawing, 1 stroke", "Zeichnung, 1 Strich") : Pick("Drawing, " + strokes + " strokes", "Zeichnung, " + strokes + " Striche");
+        }
+
+        // The widths of a drawing's strokes for the saved page, in the picture's pixels.
+        public static string Strokes(IList<double> widths)
+        {
+            var each = new List<string>();
+            foreach (var w in widths) each.Add(Pixels(w));
+            return DrawingSpot(widths.Count) + ": " + string.Join(", ", each);
+        }
+
         public static string AreaSpot(SizeF size) { return Pick("Area ", "Bereich ") + Math.Round(size.Width) + " x " + Math.Round(size.Height); }
         public static string Quote(string name) { return Pick("\"" + name + "\"", "„" + name + "“"); }
 
@@ -1636,9 +1654,9 @@ namespace KnightSight
         }
 
         // The steps the generator writes: M, L, C and Z, each followed by its absolute points.
-        static GraphicsPath Outline(string steps)
+        public static GraphicsPath Outline(string steps, FillMode fill = FillMode.Winding)
         {
-            var path = new GraphicsPath(FillMode.Winding);
+            var path = new GraphicsPath(fill);
             var t = steps.Split(' ');
             var at = PointF.Empty;
             for (int i = 0; i < t.Length; )
@@ -1912,11 +1930,24 @@ namespace KnightSight
         }
     }
 
-    enum Glyph { None, Window, Region, Screen, Start, Stop, Info, Minimise, Close, Pin, Mark, Notes, Done, Palette, Send }
+    enum Glyph { None, Window, Region, Screen, Start, Stop, Info, Minimise, Close, Pin, Mark, Pen, Notes, Done, Palette, Send }
 
     // Line icons drawn in the button's ink, so they follow hover, theme and disabled state.
     static class Glyphs
     {
+        // GlimStone's IconPencil and its note, filled on a 14 unit square.
+        const string Pencil = "M 10.715 -0.001 C 10.5152 -0.001 10.3174 0.0389 10.1332 0.1164 C 9.9502 0.1935 9.7843 0.3061 9.6451 0.4477 L 1.4073 8.6455 C 1.3462 8.7064 1.3018 8.782 1.2785 8.8651 L 0.0185 13.3651 C -0.0302 13.539 0.0187 13.7257 0.1465 13.8535 C 0.2742 13.9812 0.4609 14.0301 0.6348 13.9814 L 5.1348 12.7214 C 5.2179 12.6981 5.2936 12.6537 5.3544 12.5926 L 13.5521 4.3549 L 13.5535 4.3536 C 13.6934 4.2144 13.8045 4.049 13.8804 3.8668 C 13.9566 3.684 13.9958 3.4879 13.9958 3.2899 C 13.9958 3.0919 13.9566 2.8958 13.8804 2.713 C 13.8045 2.5308 13.6934 2.3654 13.5535 2.2262 L 13.5521 2.2249 L 11.7859 0.4487 C 11.6466 0.3066 11.4803 0.1937 11.2968 0.1164 C 11.1126 0.0389 10.9148 -0.001 10.715 -0.001 Z";
+        const string Note = "M 2 0 L 12 0 C 13.1046 0 14 0.8954 14 2 L 14 7.75 L 10.5 7.75 C 8.9812 7.75 7.75 8.9812 7.75 10.5 L 7.75 14 L 2 14 C 0.8954 14 0 13.1046 0 12 L 0 2 C 0 0.8954 0.8954 0 2 0 Z M 3.5 3.25 C 3.0858 3.25 2.75 3.5858 2.75 4 C 2.75 4.4142 3.0858 4.75 3.5 4.75 L 10.5 4.75 C 10.9142 4.75 11.25 4.4142 11.25 4 C 11.25 3.5858 10.9142 3.25 10.5 3.25 Z M 3.5 6.25 C 3.0858 6.25 2.75 6.5858 2.75 7 C 2.75 7.4142 3.0858 7.75 3.5 7.75 L 6.5 7.75 C 6.9142 7.75 7.25 7.4142 7.25 7 C 7.25 6.5858 6.9142 6.25 6.5 6.25 Z M 9 14 L 9 10.5 C 9 9.81 9.56 9.25 10.25 9.25 L 14 9.25 Z";
+
+        static void Filled(Graphics g, string steps, RectangleF b, Brush brush)
+        {
+            var state = g.Save();
+            g.TranslateTransform(b.X, b.Y);
+            g.ScaleTransform(b.Width / 14, b.Height / 14);
+            using (var path = Logo.Outline(steps, FillMode.Alternate)) g.FillPath(brush, path);
+            g.Restore(state);
+        }
+
         public static void Draw(Graphics g, Glyph glyph, RectangleF b, Color ink, float k)
         {
             using (var pen = new Pen(ink, 1.6f * k) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
@@ -1979,17 +2010,10 @@ namespace KnightSight
                         g.DrawLine(pen, b.X + s / 2, b.Y + s * 0.56f, b.X + s / 2, b.Y + s * 0.92f);
                         break;
                     case Glyph.Mark:
-                        using (var path = new GraphicsPath())
-                        {
-                            path.AddPolygon(new[]
-                            {
-                                new PointF(b.X + s * 0.12f, b.Y + s * 0.88f), new PointF(b.X + s * 0.2f, b.Y + s * 0.62f),
-                                new PointF(b.X + s * 0.64f, b.Y + s * 0.18f), new PointF(b.X + s * 0.82f, b.Y + s * 0.36f),
-                                new PointF(b.X + s * 0.38f, b.Y + s * 0.8f),
-                            });
-                            g.DrawPath(pen, path);
-                        }
-                        g.DrawLine(pen, b.X + s * 0.52f, b.Y + s * 0.3f, b.X + s * 0.7f, b.Y + s * 0.48f);
+                        Filled(g, Note, b, brush);
+                        break;
+                    case Glyph.Pen:
+                        Filled(g, Pencil, b, brush);
                         break;
                     case Glyph.Notes:
                         g.DrawLine(pen, b.X + s * 0.14f, b.Y + s * 0.26f, b.X + s * 0.86f, b.Y + s * 0.26f);
@@ -2212,24 +2236,92 @@ namespace KnightSight
         }
     }
 
-    enum NoteKind { Bug, Wish, Question }
+    // One line drawn with the pen, in the share's own units like a mark, see Spot.
+    class Stroke
+    {
+        public readonly float Width;
+        public readonly List<PointF> Points;
+
+        public Stroke(float width, List<PointF> points)
+        {
+            Width = width;
+            Points = points;
+        }
+    }
+
+    // The widths the pen offers, in the share's own units. The one picked last is kept across starts.
+    static class PenWidth
+    {
+        public const float Min = 1, Max = 24, Default = 5;
+
+        public static float Fit(float width) { return Math.Max(Min, Math.Min(Max, (float)Math.Round(width))); }
+
+        public static float Parse(string saved)
+        {
+            float w;
+            return float.TryParse(saved, NumberStyles.Float, CultureInfo.InvariantCulture, out w) && w >= Min && w <= Max ? w : Default;
+        }
+
+        public static float Chosen
+        {
+            get { return Parse(Saved.Get("PenWidth")); }
+            set { Saved.Set("PenWidth", Fit(value).ToString(CultureInfo.InvariantCulture)); }
+        }
+    }
 
     // A box in the share's own units from its top left corner, see Spot. A pin is a box without
-    // a size. A mark made on an element carries the element too.
+    // a size. A mark made on an element carries the element too, a drawing its strokes, which
+    // the box then wraps.
     class Mark
     {
-        public readonly RectangleF Box;
+        readonly RectangleF box;
         public readonly Target Element;
+        public readonly List<Stroke> Strokes;
 
         public Mark(RectangleF box, Target element = null)
         {
-            Box = box;
+            this.box = box;
             Element = element;
         }
 
-        public bool Pin { get { return Box.Width == 0 && Box.Height == 0; } }
+        public Mark(List<Stroke> strokes) { Strokes = strokes; }
 
-        public string Own { get { return Element != null ? Element.Own : Pin ? Say.PinSpot : Say.AreaSpot(Box.Size); } }
+        public bool Drawing { get { return Strokes != null; } }
+
+        public bool Pin { get { return !Drawing && box.Width == 0 && box.Height == 0; } }
+
+        public RectangleF Box
+        {
+            get
+            {
+                if (!Drawing) return box;
+                if (Strokes.Count == 0) return RectangleF.Empty;
+                float left = float.MaxValue, top = float.MaxValue, right = float.MinValue, bottom = float.MinValue, reach = 0;
+                foreach (var s in Strokes)
+                {
+                    reach = Math.Max(reach, s.Width / 2);
+                    foreach (var p in s.Points)
+                    {
+                        left = Math.Min(left, p.X);
+                        top = Math.Min(top, p.Y);
+                        right = Math.Max(right, p.X);
+                        bottom = Math.Max(bottom, p.Y);
+                    }
+                }
+                return RectangleF.FromLTRB(left - reach, top - reach, right + reach, bottom + reach);
+            }
+        }
+
+        public string Own
+        {
+            get { return Element != null ? Element.Own : Drawing ? Say.DrawingSpot(Strokes.Count) : Pin ? Say.PinSpot : Say.AreaSpot(box.Size); }
+        }
+
+        // A drawing still being edited gets strokes of its own, so the saved one stays as it was.
+        public Mark Copy()
+        {
+            return Drawing ? new Mark(Strokes.ConvertAll(s => new Stroke(s.Width, new List<PointF>(s.Points)))) : this;
+        }
 
         // What the note card says about the marks of its note.
         public static string Describe(IList<Mark> marks)
@@ -2247,11 +2339,8 @@ namespace KnightSight
     {
         public const int MostMarks = 26;
         public int Number;
-        public NoteKind Kind;
         public string Text, Author;
         public List<Mark> Marks = new List<Mark>();
-
-        public static readonly string[] Keys = { "bug", "wish", "question" };
 
         public string Label(int mark) { return Label(Number, mark, Marks.Count); }
 
@@ -2273,6 +2362,29 @@ namespace KnightSight
         {
             if (marks.Count < 2) return false;
             marks.RemoveAt(mark);
+            return true;
+        }
+
+        public static List<Mark> Copy(IList<Mark> marks)
+        {
+            var copy = new List<Mark>();
+            foreach (var m in marks) copy.Add(m.Copy());
+            return copy;
+        }
+
+        public static bool StrokeBack(List<Mark> marks)
+        {
+            var drawing = marks.FindLast(m => m.Drawing && m.Strokes.Count > 0);
+            if (drawing == null) return false;
+            drawing.Strokes.RemoveAt(drawing.Strokes.Count - 1);
+            return true;
+        }
+
+        // A drawing whose strokes were all taken back marks nothing, so its note cannot be saved yet.
+        public static bool Inked(IList<Mark> marks)
+        {
+            foreach (var m in marks)
+                if (m.Drawing && m.Strokes.Count == 0) return false;
             return true;
         }
     }
@@ -2316,24 +2428,59 @@ namespace KnightSight
     // How the notes look, on the pinboard and in the pictures that go to the assistant alike.
     static class Pins
     {
-        static readonly Color[] Colors = { Color.FromArgb(250, 77, 86), Theme.Accent, Color.FromArgb(29, 153, 243) };
+        // The colours of the web pinboard: an element in the accent, a pin orange, an area violet
+        // and a drawing in the pen's pink.
+        public static readonly Color PinColour = Color.FromArgb(255, 131, 43), AreaColour = Color.FromArgb(165, 110, 255), Ink = Color.FromArgb(238, 83, 150);
 
-        public static Color Of(NoteKind kind) { return Colors[(int)kind]; }
-
-        // A rectangle of no size on the screen is a pin. A hollow box lets clicks through to the
-        // window under the pinboard, as a layered window passes them on where it is clear.
-        public static void Draw(Graphics g, NoteKind kind, string label, Rectangle r, float k, bool lit, bool hollow = false)
+        public static Color Of(Mark mark)
         {
-            var color = Of(kind);
-            if (r.Width == 0 && r.Height == 0)
+            return mark.Drawing ? Ink : mark.Element != null ? Theme.Accent : mark.Pin ? PinColour : AreaColour;
+        }
+
+        // Where a mark lands with its share units scaled by factor and moved to origin.
+        public static Rectangle Frame(RectangleF box, PointF origin, float factor)
+        {
+            return new Rectangle((int)Math.Round(origin.X + box.X * factor), (int)Math.Round(origin.Y + box.Y * factor), (int)Math.Round(box.Width * factor), (int)Math.Round(box.Height * factor));
+        }
+
+        // A pin is drawn as its badge alone. A hollow box lets clicks through to the window under
+        // the pinboard, as a layered window passes them on where it is clear.
+        public static void Draw(Graphics g, Mark mark, string label, PointF origin, float factor, float k, bool lit, bool hollow = false)
+        {
+            var color = Of(mark);
+            var r = Frame(mark.Box, origin, factor);
+            if (mark.Pin)
             {
                 Badge(g, label, r.Location, 24 * k, color, Color.White, k, true);
+                return;
+            }
+            if (mark.Drawing)
+            {
+                Strokes(g, mark.Strokes, origin, factor, color);
+                Badge(g, label, r.Location, 22 * k, color, Color.White, k, false);
                 return;
             }
             if (!hollow)
                 using (var fill = new SolidBrush(Color.FromArgb(36, color))) g.FillRectangle(fill, r);
             using (var pen = new Pen(color, (lit ? 3 : 2) * k)) g.DrawRectangle(pen, r);
             Badge(g, label, r.Location, 22 * k, color, Color.White, k, false);
+        }
+
+        // The pen keeps its width in share units, so a stroke grows with the window like its box.
+        public static void Strokes(Graphics g, IList<Stroke> strokes, PointF origin, float factor, Color color)
+        {
+            foreach (var s in strokes)
+                using (var pen = new Pen(color, Math.Max(1, s.Width * factor)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                {
+                    var points = s.Points.ConvertAll(p => new PointF(origin.X + p.X * factor, origin.Y + p.Y * factor)).ToArray();
+                    if (points.Length > 1) g.DrawLines(pen, points);
+                    else if (points.Length == 1)
+                        using (var dot = new SolidBrush(color))
+                        {
+                            float d = pen.Width;
+                            g.FillEllipse(dot, points[0].X - d / 2, points[0].Y - d / 2, d, d);
+                        }
+                }
         }
 
         public static void Draft(Graphics g, Rectangle r, float k)
@@ -2495,12 +2642,7 @@ namespace KnightSight
                 var notes = new List<Note>();
                 foreach (Dictionary<string, object> n in (System.Collections.IEnumerable)saved["notes"])
                 {
-                    var note = new Note
-                    {
-                        Number = (int)n["number"], Kind = (NoteKind)Array.IndexOf(Note.Keys, (string)n["kind"]),
-                        Text = (string)n["text"], Author = (string)n["author"],
-                    };
-                    if (note.Kind < 0) throw new FormatException();
+                    var note = new Note { Number = (int)n["number"], Text = (string)n["text"], Author = (string)n["author"] };
                     foreach (Dictionary<string, object> m in (System.Collections.IEnumerable)n["marks"]) note.Marks.Add(Unpack(m));
                     notes.Add(note);
                 }
@@ -2516,19 +2658,35 @@ namespace KnightSight
 
         static Mark Unpack(Dictionary<string, object> m)
         {
-            Func<string, float> f = key => Convert.ToSingle(m[key], CultureInfo.InvariantCulture);
-            object e;
+            Func<object, float> f = v => Convert.ToSingle(v, CultureInfo.InvariantCulture);
+            object e, drawn;
+            if (m.TryGetValue("strokes", out drawn))
+            {
+                var strokes = new List<Stroke>();
+                foreach (Dictionary<string, object> s in (System.Collections.IEnumerable)drawn)
+                {
+                    var points = new List<PointF>();
+                    foreach (System.Collections.IList p in (System.Collections.IEnumerable)s["points"]) points.Add(new PointF(f(p[0]), f(p[1])));
+                    strokes.Add(new Stroke(f(s["width"]), points));
+                }
+                return new Mark(strokes);
+            }
             Target element = null;
             if (m.TryGetValue("element", out e))
             {
                 var t = (Dictionary<string, object>)e;
                 element = new Target { Type = (string)t["type"], Name = (string)t["name"], Path = (string)t["path"], Shown = (string)t["shown"], Own = (string)t["own"] };
             }
-            return new Mark(new RectangleF(f("x"), f("y"), f("width"), f("height")), element);
+            return new Mark(new RectangleF(f(m["x"]), f(m["y"]), f(m["width"]), f(m["height"])), element);
         }
 
         static Dictionary<string, object> Pack(Mark mark)
         {
+            if (mark.Drawing)
+                return new Dictionary<string, object>
+                {
+                    { "strokes", mark.Strokes.ConvertAll(s => (object)new Dictionary<string, object> { { "width", s.Width }, { "points", s.Points.ConvertAll(p => (object)new[] { p.X, p.Y }) } }) },
+                };
             var m = new Dictionary<string, object> { { "x", mark.Box.X }, { "y", mark.Box.Y }, { "width", mark.Box.Width }, { "height", mark.Box.Height } };
             var t = mark.Element;
             if (t != null)
@@ -2544,7 +2702,7 @@ namespace KnightSight
             foreach (var note in Notes)
                 notes.Add(new Dictionary<string, object>
                 {
-                    { "number", note.Number }, { "kind", Note.Keys[(int)note.Kind] }, { "text", note.Text }, { "author", note.Author },
+                    { "number", note.Number }, { "text", note.Text }, { "author", note.Author },
                     { "marks", note.Marks.ConvertAll(m => (object)Pack(m)) },
                 });
             Write(NotesFile, Json().Serialize(new Dictionary<string, object> { { "notes", notes } }));
@@ -2598,18 +2756,17 @@ namespace KnightSight
             Store();
         }
 
-        public Note Add(IList<Mark> marks, NoteKind kind, string text, string author)
+        public Note Add(IList<Mark> marks, string text, string author)
         {
-            var note = new Note { Number = next++, Kind = kind, Text = text, Author = author, Marks = new List<Mark>(marks) };
+            var note = new Note { Number = next++, Text = text, Author = author, Marks = Note.Copy(marks) };
             Notes.Add(note);
             Store();
             return note;
         }
 
-        public void Update(Note note, IList<Mark> marks, NoteKind kind, string text, string author)
+        public void Update(Note note, IList<Mark> marks, string text, string author)
         {
-            note.Marks = new List<Mark>(marks);
-            note.Kind = kind;
+            note.Marks = Note.Copy(marks);
             note.Text = text;
             note.Author = author;
             Store();
@@ -2640,7 +2797,7 @@ namespace KnightSight
                     float k = Math.Max(1, (float)scale * density);
                     foreach (var note in going)
                         for (int i = 0; i < note.Marks.Count; i++)
-                            Pins.Draw(g, note.Kind, note.Label(i), InPicture(note.Marks[i].Box, density, scale), k, false);
+                            Pins.Draw(g, note.Marks[i], note.Label(i), PointF.Empty, (float)(density * scale), k, false);
                 }
                 foreach (var note in going) notes.Add(Describe(note, shot, density, scale));
                 var fields = new Dictionary<string, object>
@@ -2670,7 +2827,7 @@ namespace KnightSight
             for (int i = 0; i < note.Marks.Count; i++) marks.Add(Place(note, i, shot, density, scale));
             return new Dictionary<string, object>
             {
-                { "number", note.Number }, { "kind", Note.Keys[(int)note.Kind] }, { "text", note.Text }, { "author", note.Author },
+                { "number", note.Number }, { "text", note.Text }, { "author", note.Author },
                 { "marks", marks },
             };
         }
@@ -2680,8 +2837,18 @@ namespace KnightSight
             var mark = note.Marks[index].Box;
             var at = InPicture(mark, density, scale);
             var d = new Dictionary<string, object> { { "label", note.Label(index) }, { "x", at.X }, { "y", at.Y } };
-            if (mark.Width == 0 && mark.Height == 0) d["pin"] = true;
+            if (note.Marks[index].Pin) d["pin"] = true;
             else { d["width"] = at.Width; d["height"] = at.Height; }
+            if (note.Marks[index].Drawing)
+            {
+                double f = density * scale;
+                d["drawing"] = true;
+                d["strokes"] = note.Marks[index].Strokes.ConvertAll(s => (object)new Dictionary<string, object>
+                {
+                    { "width", Math.Round(s.Width * f, 1) },
+                    { "points", s.Points.ConvertAll(p => (object)new[] { (int)Math.Round(p.X * f), (int)Math.Round(p.Y * f) }) },
+                });
+            }
             var element = note.Marks[index].Element;
             if (element != null)
                 d["element"] = new Dictionary<string, object> { { "type", element.Type }, { "name", element.Name }, { "path", element.Path } };
@@ -2696,9 +2863,8 @@ namespace KnightSight
                     Theme.Prepare(g);
                     g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                     g.DrawImage(shot, new Rectangle(0, 0, cw, ch), crop, GraphicsUnit.Pixel);
-                    var local = InPicture(mark, density, fit);
-                    local.Offset(-(int)Math.Round(crop.X * fit), -(int)Math.Round(crop.Y * fit));
-                    Pins.Draw(g, note.Kind, note.Label(index), local, Math.Max(1, (float)fit * density), false);
+                    var origin = new PointF(-(float)Math.Round(crop.X * fit), -(float)Math.Round(crop.Y * fit));
+                    Pins.Draw(g, note.Marks[index], note.Label(index), origin, (float)(density * fit), Math.Max(1, (float)fit * density), false);
                 }
                 d["image"] = Png(piece);
             }
@@ -2773,7 +2939,6 @@ namespace KnightSight
                 .Append("img { max-width: 100%; border-radius: 6px; }\n")
                 .Append("figure { margin: 12px 0; } figcaption { color: #6f6f6f; font-size: 13px; font-weight: 600; }\n")
                 .Append(".meta { color: #6f6f6f; font-size: 13px; }\n")
-                .Append(".kind { display: inline-block; padding: 1px 8px; border-radius: 5px; color: #161616; font-size: 13px; font-weight: 600; margin-right: 8px; }\n")
                 .Append(".approved { display: inline-block; padding: 6px 14px; border-radius: 6px; background: #42be65; color: #161616; font-weight: 600; }\n")
                 .Append("@media (prefers-color-scheme: dark) { body { background: #161616; color: #f4f4f4; } article { background: #262626; } .meta { color: #8d8d8d; } }\n")
                 .Append("</style>\n<h1>").Append(e(Say.NotesOn((string)f["title"]))).Append("</h1>\n<p class=\"meta\">")
@@ -2782,10 +2947,7 @@ namespace KnightSight
             page.Append("<img src=\"data:image/png;base64,").Append(f["image"]).Append("\" alt=\"\">\n");
             foreach (Dictionary<string, object> note in (IEnumerable<object>)f["notes"])
             {
-                int kind = Array.IndexOf(Note.Keys, (string)note["kind"]);
-                var color = Pins.Of((NoteKind)kind);
-                page.Append("<article>\n<h2><span class=\"kind\" style=\"background: #").Append((color.ToArgb() & 0xFFFFFF).ToString("X6"))
-                    .Append("\">").Append(e(Say.Kinds[kind])).Append("</span>").Append(e(Say.NoteTitle((int)note["number"]))).Append("</h2>\n<p>")
+                page.Append("<article>\n<h2>").Append(e(Say.NoteTitle((int)note["number"]))).Append("</h2>\n<p>")
                     .Append(e(note["text"]).Replace("\n", "<br>")).Append("</p>\n");
                 if (((string)note["author"]).Length > 0) page.Append("<p class=\"meta\">").Append(e(Say.From((string)note["author"]))).Append("</p>\n");
                 var marks = (IList<object>)note["marks"];
@@ -2794,6 +2956,13 @@ namespace KnightSight
                     var picture = "<img src=\"data:image/png;base64," + mark["image"] + "\" alt=\"\">";
                     string place;
                     round.Places.TryGetValue((string)mark["label"], out place);
+                    object strokes;
+                    if (mark.TryGetValue("strokes", out strokes))
+                    {
+                        var widths = new List<double>();
+                        foreach (Dictionary<string, object> st in (System.Collections.IEnumerable)strokes) widths.Add(Convert.ToDouble(st["width"], CultureInfo.InvariantCulture));
+                        place = Say.Strokes(widths);
+                    }
                     if (marks.Count > 1)
                         page.Append("<figure>").Append(picture).Append("<figcaption>").Append(e(mark["label"] + (place != null ? ", " + place : ""))).Append("</figcaption></figure>\n");
                     else
@@ -2896,15 +3065,14 @@ namespace KnightSight
     class NoteEditor : Card
     {
         readonly float k;
-        readonly SoftButton[] kinds = new SoftButton[3];
-        readonly SoftButton save = new SoftButton { Primary = true }, delete = new SoftButton(), close = new SoftButton { Blank = true, Icon = Glyph.Close };
+        readonly SoftButton save = new SoftButton { Primary = true }, delete = new SoftButton(), back = new SoftButton(), close = new SoftButton { Blank = true, Icon = Glyph.Close };
         readonly Field text, author;
         readonly Font titleFont, hintFont;
         readonly Rectangle textField, authorField;
         string title = "", before = "", where = "";
+        bool inked = true;
         public Note Note { get; private set; }
-        public NoteKind Kind { get; private set; }
-        public Action Saved, Deleted, Dismissed, KindChanged, Typed;
+        public Action Saved, Deleted, Dismissed, Typed, StrokeBack;
 
         public NoteEditor(float k)
         {
@@ -2918,8 +3086,13 @@ namespace KnightSight
             titleFont = new Font(Theme.SemiBold, 15 * k, GraphicsUnit.Pixel);
             hintFont = new Font(Theme.Regular, 13 * k, GraphicsUnit.Pixel);
             var buttonFont = new Font(Theme.SemiBold, 14 * k, GraphicsUnit.Pixel);
-            int w = S(340), pad = S(16);
-            Size = new Size(w, S(360));
+            int pad = S(16), gap = S(8);
+            Button(delete, Say.Delete, buttonFont, Rectangle.Empty);
+            Button(back, Say.StrokeBack, buttonFont, Rectangle.Empty);
+            Button(save, Say.Save, buttonFont, Rectangle.Empty);
+            int deleteWidth = Math.Max(S(104), delete.Fit(S(14))), backWidth = back.Fit(S(14)), saveWidth = Math.Max(S(120), save.Fit(S(14)));
+            int w = Math.Max(S(340), 2 * pad + deleteWidth + backWidth + saveWidth + 2 * gap);
+            Size = new Size(w, S(316));
             Grip = S(44);
 
             close.Radius = S(6);
@@ -2928,28 +3101,26 @@ namespace KnightSight
             close.Bounds = new Rectangle(w - S(8) - S(36), S(6), S(36), S(36));
             close.Click += (o, e) => Dismissed();
 
-            int kindWidth = (w - 2 * pad - 2 * S(8)) / 3;
-            for (int i = 0; i < 3; i++)
-            {
-                var kind = (NoteKind)i;
-                kinds[i] = Button(new SoftButton(), Say.Kinds[i], buttonFont, new Rectangle(pad + i * (kindWidth + S(8)), S(76), kindWidth, S(32)));
-                kinds[i].Click += (o, e) => Choose(kind);
-            }
-
-            textField = new Rectangle(pad, S(120), w - 2 * pad, S(100));
+            textField = new Rectangle(pad, S(76), w - 2 * pad, S(100));
             text = new Field(k, true) { Hint = Say.NotePlaceholder, Bounds = Rectangle.Inflate(textField, -S(10), -S(8)) };
             text.TextChanged += (o, e) =>
             {
-                save.Enabled = text.Text.Trim().Length > 0;
+                Allow();
                 if (Typed != null) Typed();
             };
-            authorField = new Rectangle(pad, S(232), w - 2 * pad, S(36));
+            authorField = new Rectangle(pad, S(188), w - 2 * pad, S(36));
             author = new Field(k, false) { Hint = Say.AuthorPlaceholder };
             author.Bounds = new Rectangle(authorField.X + S(10), authorField.Y + (authorField.Height - author.PreferredHeight) / 2, authorField.Width - S(20), author.PreferredHeight);
 
-            Button(delete, Say.Delete, buttonFont, new Rectangle(pad, S(308), S(104), S(36))).Click += (o, e) => Deleted();
-            Button(save, Say.Save, buttonFont, new Rectangle(w - pad - S(120), S(308), S(120), S(36))).Click += (o, e) => Saved();
-            Controls.AddRange(new Control[] { close, kinds[0], kinds[1], kinds[2], text, author, delete, save });
+            int row = S(264);
+            delete.Bounds = new Rectangle(pad, row, deleteWidth, S(36));
+            save.Bounds = new Rectangle(w - pad - saveWidth, row, saveWidth, S(36));
+            back.Bounds = new Rectangle(save.Left - gap - backWidth, row, backWidth, S(36));
+            back.Visible = false;
+            delete.Click += (o, e) => Deleted();
+            save.Click += (o, e) => Saved();
+            back.Click += (o, e) => StrokeBack();
+            Controls.AddRange(new Control[] { close, text, author, delete, back, save });
         }
 
         int S(float v) { return (int)Math.Round(v * k); }
@@ -2985,6 +3156,18 @@ namespace KnightSight
 
         public bool CanSave { get { return save.Enabled; } }
 
+        // A note with a drawing offers to take its last stroke back, and waits with Save while
+        // the drawing is empty.
+        public void Drawn(bool drawing, bool strokes, bool ready)
+        {
+            back.Visible = drawing;
+            back.Enabled = strokes;
+            inked = ready;
+            Allow();
+        }
+
+        void Allow() { save.Enabled = inked && text.Text.Trim().Length > 0; }
+
         public void Open(Note note, string name)
         {
             Note = note;
@@ -2993,8 +3176,7 @@ namespace KnightSight
             text.Text = before;
             author.Text = note == null ? name : note.Author;
             delete.Visible = note != null;
-            save.Enabled = before.Length > 0;
-            Choose(note == null ? NoteKind.Wish : note.Kind);
+            Allow();
             Invalidate();
         }
 
@@ -3004,17 +3186,6 @@ namespace KnightSight
             text.Focus();
             if (select) text.SelectAll();
             else text.Select(text.TextLength, 0);
-        }
-
-        void Choose(NoteKind kind)
-        {
-            Kind = kind;
-            for (int i = 0; i < 3; i++)
-            {
-                kinds[i].Fill = i == (int)kind ? Pins.Of((NoteKind)i) : Color.Empty;
-                kinds[i].Invalidate();
-            }
-            if (KindChanged != null) KindChanged();
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -3027,6 +3198,12 @@ namespace KnightSight
             if (keyData == Keys.Escape)
             {
                 Dismissed();
+                return true;
+            }
+            // An empty note has no text to take back, so Ctrl+Z takes back the last stroke.
+            if (keyData == (Keys.Control | Keys.Z) && ActiveControl == text && text.TextLength == 0 && back.Visible && back.Enabled)
+            {
+                StrokeBack();
                 return true;
             }
             // A multi-line text box of WinForms ignores Ctrl+A by itself.
@@ -3061,7 +3238,7 @@ namespace KnightSight
     {
         public const float RowHeight = 48;
         readonly float k;
-        readonly Font kindFont, textFont, hintFont;
+        readonly Font whereFont, textFont, hintFont;
         List<Note> notes = new List<Note>();
         int hover = -1, top;
         public Action<Note> Picked;
@@ -3070,7 +3247,7 @@ namespace KnightSight
         {
             this.k = k;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            kindFont = new Font(Theme.SemiBold, 12 * k, GraphicsUnit.Pixel);
+            whereFont = new Font(Theme.SemiBold, 12 * k, GraphicsUnit.Pixel);
             textFont = new Font(Theme.Regular, 14 * k, GraphicsUnit.Pixel);
             hintFont = new Font(Theme.Regular, 13 * k, GraphicsUnit.Pixel);
         }
@@ -3141,15 +3318,13 @@ namespace KnightSight
                     if (i == hover)
                     {
                         using (var path = Theme.Rounded(new RectangleF(8 * k, y + 2 * k, Width - 16 * k, Row - 4 * k), 6 * k)) g.FillPath(lit, path);
-                        float go = g.MeasureString(Say.GoThere, kindFont).Width;
-                        g.DrawString(Say.GoThere, kindFont, secondary, new RectangleF(end - go - 4 * k, y, go + 4 * k, Row), right);
+                        float go = g.MeasureString(Say.GoThere, whereFont).Width;
+                        g.DrawString(Say.GoThere, whereFont, secondary, new RectangleF(end - go - 4 * k, y, go + 4 * k, Row), right);
                         end -= go + 12 * k;
                     }
-                    Pins.Badge(g, note.Number.ToString(CultureInfo.InvariantCulture), new PointF(30 * k, y + Row / 2), 22 * k, Pins.Of(note.Kind), i == hover ? Theme.Hover : Theme.Surface, k, false);
+                    Pins.Badge(g, note.Number.ToString(CultureInfo.InvariantCulture), new PointF(30 * k, y + Row / 2), 22 * k, Pins.Of(note.Marks[0]), i == hover ? Theme.Hover : Theme.Surface, k, false);
                     float x = 52 * k;
-                    var element = note.Marks.Find(m => m.Element != null);
-                    var kind = Say.Kinds[(int)note.Kind] + (note.Marks.Count > 1 ? ", " + Say.Spots(note.Marks.Count) : "") + (element != null ? ", " + element.Own : "");
-                    g.DrawString(kind, kindFont, muted, new RectangleF(x, y + 5 * k, end - x, 18 * k), oneLine);
+                    g.DrawString(Mark.Describe(note.Marks), whereFont, muted, new RectangleF(x, y + 5 * k, end - x, 18 * k), oneLine);
                     g.DrawString(note.Text.Replace("\r", "").Replace('\n', ' '), textFont, ink, new RectangleF(x, y + 22 * k, end - x, 22 * k), oneLine);
                 }
         }
@@ -3255,7 +3430,7 @@ namespace KnightSight
     }
 
     // With no tool in hand the pinboard stays on the share but lets the mouse through to it.
-    enum Tool { None, Mark, Pin, Area }
+    enum Tool { None, Mark, Pin, Area, Pen }
 
     // The colours the pinboard's bar can wear, the same as the web pinboard's. Grey is the card
     // of the theme, the others make the bar easy to find over a busy window.
@@ -3293,12 +3468,14 @@ namespace KnightSight
     {
         readonly float k;
         readonly SoftButton mark = new SoftButton { Icon = Glyph.Mark, Tail = "N" }, pin = new SoftButton { Icon = Glyph.Pin, Tail = "P" },
-            area = new SoftButton { Icon = Glyph.Region, Tail = "B" }, notes = new SoftButton { Icon = Glyph.Notes, Tail = "0" },
+            area = new SoftButton { Icon = Glyph.Region, Tail = "B" }, pen = new SoftButton { Icon = Glyph.Pen, Tail = "S" },
+            notes = new SoftButton { Icon = Glyph.Notes, Tail = "0" },
             done = new SoftButton { Icon = Glyph.Send }, approve = new SoftButton { Icon = Glyph.Done },
             palette = new SoftButton { Blank = true, Icon = Glyph.Palette },
             close = new SoftButton { Blank = true, Icon = Glyph.Close };
         readonly ToolTip tip = new ToolTip();
         readonly Swatches swatches;
+        readonly PenWidths widths;
         DateTime swatchesClosed;
         public Action<Tool> Chosen;
         public Action ListToggled, Done, Approve, Dismissed;
@@ -3321,6 +3498,7 @@ namespace KnightSight
             x = Put(mark, Say.MarkTool, Say.MarkTip, buttonFont, x);
             x = Put(pin, Say.PinTool, Say.PinTip, buttonFont, x);
             x = Put(area, Say.AreaTool, Say.AreaTip, buttonFont, x);
+            x = Put(pen, Say.PenTool, Say.PenTip, buttonFont, x);
             x = Put(notes, Say.Notes, Say.NotesTip, buttonFont, x);
             x = Put(done, Say.Send, Say.DoneTip, buttonFont, x);
             x = Put(approve, Say.AllGood, Say.AllGoodTip, buttonFont, x);
@@ -3335,9 +3513,12 @@ namespace KnightSight
                 BarColour.Chosen = name;
             };
             swatches.VisibleChanged += (o, e) => { if (!swatches.Visible) swatchesClosed = DateTime.UtcNow; };
+            widths = new PenWidths(k) { Owner = this };
+            widths.Pressed = keys => Pressed(keys);
             mark.Click += (o, e) => Chosen(Tool.Mark);
             pin.Click += (o, e) => Chosen(Tool.Pin);
             area.Click += (o, e) => Chosen(Tool.Area);
+            pen.Click += (o, e) => Chosen(Tool.Pen);
             notes.Click += (o, e) => ListToggled();
             done.Click += (o, e) => Done();
             approve.Click += (o, e) => Approve();
@@ -3369,10 +3550,42 @@ namespace KnightSight
             return Pressed(keyData) || base.ProcessCmdKey(ref msg, keyData);
         }
 
+        // The width the pen draws with, in the share's own units.
+        public float Ink { get { return widths.Value; } }
+
         protected override void OnVisibleChanged(EventArgs e)
         {
             if (!Visible) swatches.Hide();
+            ShowWidths();
             base.OnVisibleChanged(e);
+        }
+
+        protected override void OnLocationChanged(EventArgs e)
+        {
+            base.OnLocationChanged(e);
+            if (widths.Visible) PlaceWidths();
+        }
+
+        // The pen's menu of widths stands above its button while the pen is in hand, or below
+        // it where the screen ends above.
+        void ShowWidths()
+        {
+            if (!Visible || Tool != Tool.Pen)
+            {
+                widths.Hide();
+                return;
+            }
+            PlaceWidths();
+            if (!widths.Visible) widths.Show();
+        }
+
+        void PlaceWidths()
+        {
+            var work = Screen.FromControl(this).WorkingArea;
+            int gap = S(8), x = Math.Max(work.Left, Math.Min(Left + pen.Left, work.Right - widths.Width));
+            int y = Top - gap - widths.Height;
+            if (y < work.Top) y = Bottom + gap;
+            widths.Location = new Point(x, y);
         }
 
         public void Wear(string name)
@@ -3410,6 +3623,8 @@ namespace KnightSight
             mark.Selected = tool == Tool.Mark;
             pin.Selected = tool == Tool.Pin;
             area.Selected = tool == Tool.Area;
+            pen.Selected = tool == Tool.Pen;
+            ShowWidths();
             notes.Tail = count.ToString(CultureInfo.CurrentCulture);
             notes.Outline = listOpen;
             done.Enabled = canSend;
@@ -3507,6 +3722,129 @@ namespace KnightSight
         }
     }
 
+    // The pen's width on a slider from 1 to 24 px, with a sample line drawn in it, after the menu
+    // of the web pinboard. The width picked is kept once the slider is let go.
+    class PenWidths : Card
+    {
+        readonly float k;
+        readonly Font numberFont;
+        bool sliding;
+        public float Value { get; private set; }
+        public Func<Keys, bool> Pressed;
+
+        public PenWidths(float k)
+        {
+            this.k = k;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            BackColor = Theme.Surface;
+            DoubleBuffered = true;
+            Edged = true;
+            Instant = true;
+            numberFont = new Font(Theme.SemiBold, 13 * k, GraphicsUnit.Pixel);
+            Value = PenWidth.Chosen;
+            Size = new Size(S(232), S(102));
+            new ToolTip().SetToolTip(this, Say.PenWidth);
+        }
+
+        int S(float v) { return (int)Math.Round(v * k); }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        RectangleF Track { get { return new RectangleF(14 * k, 58 * k, Width - 28 * k - 54 * k, 32 * k); } }
+
+        void Set(float width, bool keep)
+        {
+            width = PenWidth.Fit(width);
+            if (width != Value)
+            {
+                Value = width;
+                Invalidate();
+            }
+            if (keep) PenWidth.Chosen = Value;
+        }
+
+        void Slide(int x, bool keep)
+        {
+            var t = Track;
+            float thumb = 18 * k, at = Math.Max(0, Math.Min(1, (x - t.X - thumb / 2) / (t.Width - thumb)));
+            Set(PenWidth.Min + at * (PenWidth.Max - PenWidth.Min), keep);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left || !RectangleF.Inflate(Track, 0, 4 * k).Contains(e.Location)) return;
+            sliding = true;
+            Capture = true;
+            Slide(e.X, false);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (sliding) Slide(e.X, false);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (!sliding) return;
+            sliding = false;
+            Capture = false;
+            Slide(e.X, true);
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            Set(Value + Math.Sign(e.Delta), true);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Left || keyData == Keys.Right)
+            {
+                Set(Value + (keyData == Keys.Right ? 1 : -1), true);
+                return true;
+            }
+            return (Pressed != null && Pressed(keyData)) || base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            Theme.Prepare(g);
+            // The web pinboard's sample curve, centred in the card's width.
+            float ox = (Width - 184 * k) / 2, oy = 10 * k;
+            Func<float, float, PointF> at = (x, y) => new PointF(ox + x * k, oy + y * k);
+            using (var curve = new GraphicsPath())
+            using (var ink = new Pen(Pins.Ink, Value * k) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            {
+                curve.AddBezier(at(14, 30), at(40, 8), at(62, 8), at(84, 22));
+                curve.AddBezier(at(84, 22), at(106, 36), at(130, 36), at(170, 14));
+                g.DrawPath(ink, curve);
+            }
+            var t = Track;
+            float thumb = 18 * k, mid = t.Y + t.Height / 2, fill = (Value - PenWidth.Min) / (PenWidth.Max - PenWidth.Min);
+            float cx = t.X + thumb / 2 + fill * (t.Width - thumb);
+            using (var rail = Theme.Rounded(new RectangleF(t.X, mid - 3 * k, t.Width, 6 * k), 3 * k))
+            using (var brush = new SolidBrush(Theme.Surface3))
+                g.FillPath(brush, rail);
+            using (var done = Theme.Rounded(new RectangleF(t.X, mid - 3 * k, Math.Max(6 * k, cx - t.X), 6 * k), 3 * k))
+            using (var brush = new SolidBrush(Theme.Accent))
+                g.FillPath(brush, done);
+            using (var ring = new SolidBrush(Theme.Accent))
+                g.FillEllipse(ring, cx - thumb / 2 - 3 * k, mid - thumb / 2 - 3 * k, thumb + 6 * k, thumb + 6 * k);
+            using (var knob = new SolidBrush(Color.White))
+                g.FillEllipse(knob, cx - thumb / 2, mid - thumb / 2, thumb, thumb);
+            using (var number = new SolidBrush(Theme.Secondary))
+            using (var right = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center })
+                g.DrawString(Say.Pixels(Value), numberFont, number, new RectangleF(t.Right + 12 * k, t.Y, Width - 14 * k - t.Right - 12 * k, t.Height), right);
+        }
+    }
+
     // The see-through layer over the share while the pinboard is open. It takes the clicks that
     // would otherwise reach the shared window, and while it has the focus the pinboard's keys.
     class Overlay : Form
@@ -3560,6 +3898,9 @@ namespace KnightSight
         readonly NoteEditor editor;
         readonly NoteList list;
         Rectangle area, editorAnchor;
+        // Where the note card was put beside its first mark, in share units, so a drawing that
+        // grows under it does not push it around.
+        RectangleF anchorBox;
         float density = 1;
         Bitmap picture;
         bool dirty = true, editing, listOpen, listMoved, barMoved, placing, fresh = true;
@@ -3568,6 +3909,8 @@ namespace KnightSight
         Rectangle draft;
         // The marks of the note in the editor, which Shift adds to and takes from before it is saved.
         List<Mark> marks = new List<Mark>();
+        // The stroke the pen is drawing while the button is held.
+        Stroke ink;
         bool marksChanged, adding;
         Note hover, flash;
         DateTime flashStart;
@@ -3593,7 +3936,7 @@ namespace KnightSight
             editor.Saved = Save;
             editor.Deleted = Delete;
             editor.Dismissed = CloseNote;
-            editor.KindChanged = () => { if (editing) Render(); };
+            editor.StrokeBack = StrokeBack;
             editor.Typed = Sync;
             list.Done = bar.Done = () => { KeepOpenNote(); Finish(); };
             bar.Approve = () => { KeepOpenNote(); Approve(); };
@@ -3642,10 +3985,13 @@ namespace KnightSight
 
         IList<Mark> MarksOf(Note note) { return editing && editor.Note == note ? marks : note.Marks; }
 
+        // A drawing whose strokes were all taken back has no place to show.
+        bool Shows(Mark mark) { return !(mark.Drawing && mark.Strokes.Count == 0) && Spot.Shows(mark.Box, area, density); }
+
         int MarkAt(IList<Mark> those, Point screen, bool boxes)
         {
             for (int m = those.Count - 1; m >= 0; m--)
-                if (Spot.Shows(those[m].Box, area, density) && Pins.Hits(OnScreen(those[m].Box), screen, k, boxes)) return m;
+                if (Shows(those[m]) && Pins.Hits(OnScreen(those[m].Box), screen, k, boxes)) return m;
             return -1;
         }
 
@@ -3710,6 +4056,7 @@ namespace KnightSight
             Conceal();
             editing = false;
             down = null;
+            ink = null;
             draft = Rectangle.Empty;
             hover = flash = null;
             parts = null;
@@ -3718,7 +4065,7 @@ namespace KnightSight
             if (tool == Tool.None) Choose(Tool.Mark);
         }
 
-        // The pinboard's keys wherever its focus is: N, P and B pick the tool or put it down again,
+        // The pinboard's keys wherever its focus is: N, P, B and S pick the tool or put it down again,
         // Escape closes the note or puts the tool down, the arrows walk from an element out to the
         // one around it and back. Only the bar's close button closes the pinboard.
         public bool Key(Keys key)
@@ -3728,6 +4075,7 @@ namespace KnightSight
                 case Keys.N: Choose(Tool.Mark); return true;
                 case Keys.P: Choose(Tool.Pin); return true;
                 case Keys.B: Choose(Tool.Area); return true;
+                case Keys.S: Choose(Tool.Pen); return true;
                 case Keys.Up: return Climb(true);
                 case Keys.Down: return Climb(false);
                 case Keys.Escape:
@@ -3744,6 +4092,7 @@ namespace KnightSight
             tool = tool == chosen ? Tool.None : chosen;
             hit = part = -1;
             down = null;
+            ink = null;
             draft = Rectangle.Empty;
             Sync();
             if (area.IsEmpty) return;
@@ -3840,8 +4189,8 @@ namespace KnightSight
                 g.Clear(tool == Tool.None ? Color.Transparent : Color.FromArgb(20, 0, 0, 0));
                 g.TranslateTransform(-area.X, -area.Y);
                 foreach (var note in board.Notes)
-                    if (!editing || editor.Note != note) DrawMarks(g, note.Kind, note.Number, note.Marks, note == hover || note == flash, note == flash);
-                if (editing) DrawMarks(g, editor.Kind, editor.Note != null ? editor.Note.Number : board.Next, marks, true, editor.Note != null && editor.Note == flash);
+                    if (!editing || editor.Note != note) DrawMarks(g, note.Number, note.Marks, note == hover || note == flash, note == flash);
+                if (editing || ink != null) DrawMarks(g, editor.Note != null && editing ? editor.Note.Number : board.Next, marks, true, editing && editor.Note != null && editor.Note == flash);
                 if (!draft.IsEmpty) Pins.Draft(g, draft, k);
                 if (tool == Tool.Mark && part >= 0 && !down.HasValue)
                 {
@@ -3855,24 +4204,23 @@ namespace KnightSight
             overlay.Push(picture, area.Location);
         }
 
-        void DrawMarks(Graphics g, NoteKind kind, int number, IList<Mark> those, bool lit, bool flashing)
+        void DrawMarks(Graphics g, int number, IList<Mark> those, bool lit, bool flashing)
         {
             for (int i = 0; i < those.Count; i++)
             {
-                if (!Spot.Shows(those[i].Box, area, density)) continue;
-                var r = OnScreen(those[i].Box);
-                if (flashing) Halo(g, kind, r);
-                Pins.Draw(g, kind, Note.Label(number, i, those.Count), r, k, lit, tool == Tool.None);
+                if (!Shows(those[i])) continue;
+                if (flashing) Halo(g, those[i], OnScreen(those[i].Box));
+                Pins.Draw(g, those[i], Note.Label(number, i, those.Count), area.Location, density, k, lit, tool == Tool.None);
             }
         }
 
         // A ring that widens and fades around a mark Go there points at.
-        void Halo(Graphics g, NoteKind kind, Rectangle r)
+        void Halo(Graphics g, Mark mark, Rectangle r)
         {
             bool pin = r.Width == 0 && r.Height == 0;
             float t = Math.Min(1, (float)((DateTime.UtcNow - flashStart).TotalMilliseconds / FlashSpan.TotalMilliseconds));
             float grow = (pin ? 16 : 6) * k + 14 * k * Motion.Ease(t);
-            using (var pen = new Pen(Color.FromArgb((int)(200 * (1 - t)), Pins.Of(kind)), 3 * k))
+            using (var pen = new Pen(Color.FromArgb((int)(200 * (1 - t)), Pins.Of(mark)), 3 * k))
             {
                 if (pin) g.DrawEllipse(pen, r.X - grow, r.Y - grow, 2 * grow, 2 * grow);
                 else g.DrawRectangle(pen, r.X - grow, r.Y - grow, r.Width + 2 * grow, r.Height + 2 * grow);
@@ -3928,7 +4276,7 @@ namespace KnightSight
         // placed it stays where the person drags it until the mark moves.
         void PlaceEditor()
         {
-            var r = OnScreen(marks[0].Box);
+            var r = OnScreen(anchorBox);
             if (!editor.Visible) editor.Show();
             if (r == editorAnchor) return;
             editorAnchor = r;
@@ -3952,6 +4300,11 @@ namespace KnightSight
             if (e.Button != MouseButtons.Left) return;
             var p = new Point(area.X + e.X, area.Y + e.Y);
             adding = editing && (Control.ModifierKeys & Keys.Shift) != 0;
+            if (tool == Tool.Pen)
+            {
+                Ink(p);
+                return;
+            }
             if (adding)
             {
                 int own = MarkAt(marks, p, true);
@@ -3962,10 +4315,8 @@ namespace KnightSight
                 }
                 if (Note.RemoveMark(marks, own)) marksChanged = true;
                 else System.Media.SystemSounds.Beep.Play();
-                editorAnchor = Rectangle.Empty;
-                editor.Where = Mark.Describe(marks);
-                Render();
-                editor.Begin(false);
+                Anchor();
+                Changed();
                 return;
             }
             if (editing && (editor.Dirty || marksChanged))
@@ -3982,6 +4333,18 @@ namespace KnightSight
         {
             var p = new Point(area.X + e.X, area.Y + e.Y);
             pointer = p;
+            if (ink != null)
+            {
+                p.X = Math.Max(area.Left, Math.Min(p.X, area.Right - 1));
+                p.Y = Math.Max(area.Top, Math.Min(p.Y, area.Bottom - 1));
+                var at = Spot.ToShare(p, area, density);
+                var last = ink.Points[ink.Points.Count - 1];
+                float dx = (at.X - last.X) * density, dy = (at.Y - last.Y) * density;
+                if (dx * dx + dy * dy < 2 * k * k) return;
+                ink.Points.Add(at);
+                Render();
+                return;
+            }
             if (down.HasValue)
             {
                 if (!Drags) return;
@@ -4003,6 +4366,17 @@ namespace KnightSight
 
         void Released(MouseEventArgs e)
         {
+            if (e.Button == MouseButtons.Left && ink != null)
+            {
+                ink = null;
+                if (editing) Changed();
+                else
+                {
+                    editor.Open(null, Author);
+                    Opened();
+                }
+                return;
+            }
             if (e.Button != MouseButtons.Left || !down.HasValue) return;
             var start = down.Value;
             var box = draft;
@@ -4018,9 +4392,7 @@ namespace KnightSight
             {
                 if (Note.AddMark(marks, mark)) marksChanged = true;
                 else System.Media.SystemSounds.Beep.Play();
-                editor.Where = Mark.Describe(marks);
-                Render();
-                editor.Begin(false);
+                Changed();
                 return;
             }
             marks = new List<Mark> { mark };
@@ -4043,9 +4415,75 @@ namespace KnightSight
             return new Mark(InShare(Rectangle.Intersect(parts[part].Box, area)), ControlTree.Describe(parts, part));
         }
 
+        // The pen draws into the drawing of the note being written, with Shift into a new one
+        // beside its other marks, or else starts a note of its own. A press on a badge still
+        // opens that note, and unsaved words keep the card open as they do for the other tools.
+        void Ink(Point p)
+        {
+            var drawing = editing ? marks.FindLast(m => m.Drawing) : null;
+            if (drawing == null && editing && adding)
+            {
+                drawing = new Mark(new List<Stroke>());
+                if (!Note.AddMark(marks, drawing))
+                {
+                    System.Media.SystemSounds.Beep.Play();
+                    return;
+                }
+            }
+            if (drawing == null)
+            {
+                if (editing && (editor.Dirty || marksChanged))
+                {
+                    editor.Begin(false);
+                    return;
+                }
+                var at = NoteAt(p);
+                if (at != null)
+                {
+                    Open(at);
+                    return;
+                }
+                if (editing) CloseNote();
+                drawing = new Mark(new List<Stroke>());
+                marks = new List<Mark> { drawing };
+                marksChanged = false;
+            }
+            ink = new Stroke(bar.Ink, new List<PointF> { Spot.ToShare(p, area, density) });
+            drawing.Strokes.Add(ink);
+            Render();
+        }
+
+        void StrokeBack()
+        {
+            if (!Note.StrokeBack(marks)) return;
+            Changed();
+        }
+
+        // After the marks of the open note changed: the card says so, and gets the focus back.
+        void Changed()
+        {
+            marksChanged = true;
+            editor.Where = Mark.Describe(marks);
+            Reflect();
+            Sync();
+            Render();
+            editor.Begin(false);
+        }
+
+        void Reflect()
+        {
+            editor.Drawn(marks.Exists(m => m.Drawing), marks.Exists(m => m.Drawing && m.Strokes.Count > 0), Note.Inked(marks));
+        }
+
+        void Anchor()
+        {
+            anchorBox = marks[0].Box;
+            editorAnchor = Rectangle.Empty;
+        }
+
         void Open(Note note)
         {
-            marks = new List<Mark>(note.Marks);
+            marks = Note.Copy(note.Marks);
             marksChanged = false;
             editor.Open(note, Author);
             Opened();
@@ -4054,8 +4492,9 @@ namespace KnightSight
         void Opened()
         {
             editing = true;
-            editorAnchor = Rectangle.Empty;
+            Anchor();
             editor.Where = Mark.Describe(marks);
+            Reflect();
             PlaceEditor();
             editor.Begin(editor.Note != null);
             Sync();
@@ -4073,8 +4512,8 @@ namespace KnightSight
         void Save()
         {
             Author = editor.Author;
-            if (editor.Note == null) board.Add(marks, editor.Kind, editor.NoteText, editor.Author);
-            else board.Update(editor.Note, marks, editor.Kind, editor.NoteText, editor.Author);
+            if (editor.Note == null) board.Add(marks, editor.NoteText, editor.Author);
+            else board.Update(editor.Note, marks, editor.NoteText, editor.Author);
             CloseNote();
         }
 
@@ -4092,6 +4531,7 @@ namespace KnightSight
         void CloseNote()
         {
             editing = false;
+            ink = null;
             marks = new List<Mark>();
             marksChanged = false;
             editor.Hide();

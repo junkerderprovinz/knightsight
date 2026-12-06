@@ -54,7 +54,7 @@ namespace KnightSight
         {
             var board = new Board();
             board.Toggle(true);
-            foreach (var mark in marks) board.Add(Marks(mark), NoteKind.Wish, "note at " + mark.Location, "Tester");
+            foreach (var mark in marks) board.Add(Marks(mark), "note at " + mark.Location, "Tester");
             return board;
         }
 
@@ -164,7 +164,7 @@ namespace KnightSight
             Same(0, board.Notes.Count);
             True(!board.Open, "sending closes the pinboard");
             board.Toggle(true);
-            Same(3, board.Add(Marks(new RectangleF(3, 3, 0, 0)), NoteKind.Bug, "third", "").Number);
+            Same(3, board.Add(Marks(new RectangleF(3, 3, 0, 0)), "third", "").Number);
         }
 
         static void NothingSentYetAnswersRoundZero()
@@ -194,7 +194,7 @@ namespace KnightSight
 
         static Dictionary<string, object> SendTo(Board board, bool approved = false, string text = "Cut off")
         {
-            board.Add(Marks(new RectangleF(10, 10, 20, 20)), NoteKind.Bug, text, "Junker");
+            board.Add(Marks(new RectangleF(10, 10, 20, 20)), text, "Junker");
             Round round;
             using (var bmp = new Bitmap(100, 100)) round = board.Seal(bmp, 1, "t", DateTime.UtcNow, approved);
             board.Send(round);
@@ -311,12 +311,11 @@ namespace KnightSight
             InFolder(folder =>
             {
                 var element = new Target { Type = "button", Name = "Save", Path = "window \"Notes\" > button \"Save\"", Shown = "Schaltfläche „Save“", Own = "Schaltfläche „Save“" };
-                new Board(folder).Add(new[] { new Mark(new RectangleF(10.5f, 20, 30, 40), element), new Mark(new RectangleF(5, 6, 0, 0)) }, NoteKind.Question, "Why two?", "Junker");
+                new Board(folder).Add(new[] { new Mark(new RectangleF(10.5f, 20, 30, 40), element), new Mark(new RectangleF(5, 6, 0, 0)) }, "Why two?", "Junker");
                 var notes = new Board(folder).Notes;
                 Same(1, notes.Count);
                 var note = notes[0];
                 Same(1, note.Number);
-                Same(NoteKind.Question, note.Kind);
                 Same("Why two?", note.Text);
                 Same("Junker", note.Author);
                 Same(new RectangleF(10.5f, 20, 30, 40), note.Marks[0].Box);
@@ -331,11 +330,10 @@ namespace KnightSight
             InFolder(folder =>
             {
                 var board = new Board(folder);
-                var note = board.Add(Marks(new RectangleF(1, 2, 3, 4)), NoteKind.Wish, "first", "");
-                board.Update(note, Marks(new RectangleF(5, 6, 7, 8)), NoteKind.Bug, "second", "Junker");
+                var note = board.Add(Marks(new RectangleF(1, 2, 3, 4)), "first", "");
+                board.Update(note, Marks(new RectangleF(5, 6, 7, 8)), "second", "Junker");
                 var back = new Board(folder).Notes[0];
                 Same("second", back.Text);
-                Same(NoteKind.Bug, back.Kind);
                 Same("Junker", back.Author);
                 Same(new RectangleF(5, 6, 7, 8), back.Marks[0].Box);
             });
@@ -346,8 +344,8 @@ namespace KnightSight
             InFolder(folder =>
             {
                 var board = new Board(folder);
-                var gone = board.Add(Marks(new RectangleF(1, 2, 3, 4)), NoteKind.Wish, "gone", "");
-                board.Add(Marks(new RectangleF(1, 2, 3, 4)), NoteKind.Wish, "kept", "");
+                var gone = board.Add(Marks(new RectangleF(1, 2, 3, 4)), "gone", "");
+                board.Add(Marks(new RectangleF(1, 2, 3, 4)), "kept", "");
                 board.Remove(gone);
                 var notes = new Board(folder).Notes;
                 Same(1, notes.Count);
@@ -369,8 +367,8 @@ namespace KnightSight
             InFolder(folder =>
             {
                 var board = new Board(folder);
-                board.Add(Marks(new RectangleF(1, 2, 3, 4)), NoteKind.Wish, "one", "");
-                board.Add(Marks(new RectangleF(1, 2, 3, 4)), NoteKind.Wish, "two", "");
+                board.Add(Marks(new RectangleF(1, 2, 3, 4)), "one", "");
+                board.Add(Marks(new RectangleF(1, 2, 3, 4)), "two", "");
                 Same(3, new Board(folder).Next);
             });
         }
@@ -379,7 +377,7 @@ namespace KnightSight
         {
             InFolder(folder =>
             {
-                new Board(folder).Add(Marks(new RectangleF(1, 2, 3, 4)), NoteKind.Wish, "from last time", "");
+                new Board(folder).Add(Marks(new RectangleF(1, 2, 3, 4)), "from last time", "");
                 var board = new Board(folder);
                 True(board.Restored, "the panel can tell they are from last time");
                 board.Forget();
@@ -433,8 +431,8 @@ namespace KnightSight
         static void RoundDescribesEachNoteInPictureCoordinates()
         {
             var board = BoardWith();
-            board.Add(Marks(new RectangleF(100, 50, 40, 30)), NoteKind.Bug, "Cut off", "Junker");
-            board.Add(Marks(new RectangleF(300, 200, 0, 0)), NoteKind.Question, "Why?", "Junker");
+            board.Add(Marks(new RectangleF(100, 50, 40, 30)), "Cut off", "Junker");
+            board.Add(Marks(new RectangleF(300, 200, 0, 0)), "Why?", "Junker");
             var round = RoundOf(board, new Size(800, 600), 1);
             Same(1, round["round"]);
             Same("2026-11-15T13:03:12Z", round["sent"]);
@@ -443,7 +441,7 @@ namespace KnightSight
             Same(600, round["height"]);
             var bug = Field(round, 0);
             Same(1, bug["number"]);
-            Same("bug", bug["kind"]);
+            True(!bug.ContainsKey("kind"), "a note has no kind");
             Same("Cut off", bug["text"]);
             Same("Junker", bug["author"]);
             True(!bug.ContainsKey("x"), "the place belongs to the marks");
@@ -455,7 +453,6 @@ namespace KnightSight
             Same(30, box["height"]);
             True(!box.ContainsKey("pin"), "a box is no pin");
             var question = Field(round, 1);
-            Same("question", question["kind"]);
             var pin = MarkOf(question, 0);
             Same("2", pin["label"]);
             Same(true, pin["pin"]);
@@ -490,13 +487,13 @@ namespace KnightSight
         {
             var board = BoardWith(new RectangleF(10, 10, 20, 20));
             var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(RoundOf(board, new Size(100, 100), 1));
-            True(json.Contains("\"kind\":\"wish\""), json.Substring(0, Math.Min(200, json.Length)));
+            True(json.Contains("\"label\":\"1\""), json.Substring(0, Math.Min(200, json.Length)));
         }
 
         static void SavedPageShowsTheNotesEscaped()
         {
             var board = BoardWith();
-            board.Add(Marks(new RectangleF(10, 10, 20, 20)), NoteKind.Bug, "<b>Too</b> & wide", "Junker");
+            board.Add(Marks(new RectangleF(10, 10, 20, 20)), "<b>Too</b> & wide", "Junker");
             string page;
             using (var bmp = new Bitmap(100, 100)) page = Board.Page(board.Seal(bmp, 1, "A <window>", DateTime.UtcNow));
             True(page.Contains("&lt;b&gt;Too&lt;/b&gt; &amp; wide"), "the note text is escaped");
@@ -539,7 +536,7 @@ namespace KnightSight
         static void RoundGivesEachMarkItsOwnLabelAndCrop()
         {
             var board = BoardWith();
-            board.Add(Marks(new RectangleF(100, 50, 40, 30), new RectangleF(300, 200, 0, 0)), NoteKind.Bug, "Two spots", "Junker");
+            board.Add(Marks(new RectangleF(100, 50, 40, 30), new RectangleF(300, 200, 0, 0)), "Two spots", "Junker");
             var note = Field(RoundOf(board, new Size(800, 600), 1), 0);
             Same(2, ((IList)note["marks"]).Count);
             var box = MarkOf(note, 0);
@@ -555,7 +552,7 @@ namespace KnightSight
         static void SavedPageShowsEveryCropWithItsLabel()
         {
             var board = BoardWith();
-            board.Add(Marks(new RectangleF(10, 10, 20, 20), new RectangleF(60, 60, 0, 0)), NoteKind.Wish, "Both", "");
+            board.Add(Marks(new RectangleF(10, 10, 20, 20), new RectangleF(60, 60, 0, 0)), "Both", "");
             string page;
             using (var bmp = new Bitmap(100, 100)) page = Board.Page(board.Seal(bmp, 1, "t", DateTime.UtcNow));
             True(page.Contains(">1a<") && page.Contains(">1b<"), "both labels are on the page");
@@ -688,7 +685,7 @@ namespace KnightSight
         static void RoundNamesTheElementAMarkSitsOn()
         {
             var board = BoardWith();
-            board.Add(new[] { new Mark(new RectangleF(100, 50, 40, 30), SaveButton()), new Mark(new RectangleF(300, 200, 60, 20)) }, NoteKind.Bug, "Does nothing", "Junker");
+            board.Add(new[] { new Mark(new RectangleF(100, 50, 40, 30), SaveButton()), new Mark(new RectangleF(300, 200, 60, 20)) }, "Does nothing", "Junker");
             var note = Field(RoundOf(board, new Size(800, 600), 1), 0);
             var element = (Dictionary<string, object>)MarkOf(note, 0)["element"];
             Same("button", element["type"]);
@@ -701,7 +698,7 @@ namespace KnightSight
         static void ElementOfAMarkSurvivesTheJsonSerializer()
         {
             var board = BoardWith();
-            board.Add(new[] { new Mark(new RectangleF(10, 10, 20, 20), SaveButton()) }, NoteKind.Wish, "Bigger", "");
+            board.Add(new[] { new Mark(new RectangleF(10, 10, 20, 20), SaveButton()) }, "Bigger", "");
             var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(RoundOf(board, new Size(100, 100), 1));
             True(json.Contains("\"element\":{\"type\":\"button\",\"name\":\"Save\",\"path\":"), json.Substring(json.IndexOf("\"marks\""), 200));
         }
@@ -709,8 +706,8 @@ namespace KnightSight
         static void SavedPageSaysWhichElementEachMarkSitsOn()
         {
             var board = BoardWith();
-            board.Add(new[] { new Mark(new RectangleF(10, 10, 20, 20), SaveButton()), new Mark(new RectangleF(60, 60, 0, 0)) }, NoteKind.Bug, "Does nothing", "");
-            board.Add(new[] { new Mark(new RectangleF(40, 40, 10, 10), SaveButton()) }, NoteKind.Wish, "Bigger", "");
+            board.Add(new[] { new Mark(new RectangleF(10, 10, 20, 20), SaveButton()), new Mark(new RectangleF(60, 60, 0, 0)) }, "Does nothing", "");
+            board.Add(new[] { new Mark(new RectangleF(40, 40, 10, 10), SaveButton()) }, "Bigger", "");
             string page;
             using (var bmp = new Bitmap(100, 100)) page = Board.Page(board.Seal(bmp, 1, "t", DateTime.UtcNow));
             True(page.Contains("<figcaption>1a, button &quot;Save&quot; in Quest Log</figcaption>"), "the label carries the element");
@@ -950,6 +947,179 @@ namespace KnightSight
             var board = BoardWith(new RectangleF(1, 1, 5, 5), new RectangleF(2, 2, 0, 0));
             Same(2, new Pinboard(board, 1).Bar.Count);
             Same(0, new Pinboard(new Board(), 1).Bar.Count);
+        }
+
+        static Stroke Line(float width, params float[] xy)
+        {
+            var points = new List<PointF>();
+            for (int i = 0; i < xy.Length; i += 2) points.Add(new PointF(xy[i], xy[i + 1]));
+            return new Stroke(width, points);
+        }
+
+        static Mark Drawing(params Stroke[] strokes) { return new Mark(new List<Stroke>(strokes)); }
+
+        static void SPicksThePen()
+        {
+            var pinboard = new Pinboard(new Board(), 1);
+            True(pinboard.Key(Keys.S), "S is taken");
+            Same(Tool.Pen, pinboard.Bar.Tool);
+            pinboard.Key(Keys.S);
+            Same(Tool.None, pinboard.Bar.Tool);
+        }
+
+        static void PenWidthStaysBetweenOneAndTwentyFourPixels()
+        {
+            Same(1f, PenWidth.Fit(0));
+            Same(24f, PenWidth.Fit(80));
+            Same(7f, PenWidth.Fit(7.4f));
+            Same(12f, PenWidth.Parse("12"));
+            Same(PenWidth.Default, PenWidth.Parse(""));
+            Same(PenWidth.Default, PenWidth.Parse("thick"));
+            Same(PenWidth.Default, PenWidth.Parse("99"));
+        }
+
+        static void DrawingSpansItsStrokesAndHalfTheWidestLine()
+        {
+            var drawing = Drawing(Line(4, 10, 20, 50, 60), Line(10, 30, 40, 35, 45));
+            Same(new RectangleF(5, 15, 50, 50), drawing.Box);
+            True(drawing.Drawing && !drawing.Pin, "a drawing is neither a pin nor a box");
+            True(!new Mark(new RectangleF(1, 1, 5, 5)).Drawing, "a box is no drawing");
+        }
+
+        static void EachSortOfMarkWearsItsOwnColour()
+        {
+            Same(Theme.Accent, Pins.Of(new Mark(new RectangleF(1, 1, 5, 5), SaveButton())));
+            Same(Color.FromArgb(255, 131, 43), Pins.Of(new Mark(new RectangleF(1, 1, 0, 0))));
+            Same(Color.FromArgb(165, 110, 255), Pins.Of(new Mark(new RectangleF(1, 1, 5, 5))));
+            Same(Color.FromArgb(238, 83, 150), Pins.Of(Drawing(Line(4, 1, 1, 9, 9))));
+        }
+
+        static void NoteCardCountsTheStrokesOfADrawing()
+        {
+            Same(Say.DrawingSpot(2), Mark.Describe(new[] { Drawing(Line(4, 1, 1, 9, 9), Line(4, 2, 2, 8, 8)) }));
+            Same(Say.DrawingSpot(1), Drawing(Line(4, 1, 1, 9, 9)).Own);
+        }
+
+        static void StrokeBackTakesTheLastStrokeOfTheDrawing()
+        {
+            var marks = new List<Mark> { new Mark(new RectangleF(1, 1, 0, 0)), Drawing(Line(4, 1, 1, 9, 9), Line(6, 2, 2, 8, 8)) };
+            True(Note.StrokeBack(marks), "the second stroke goes");
+            Same(1, marks[1].Strokes.Count);
+            Same(4f, marks[1].Strokes[0].Width);
+            True(Note.Inked(marks), "a drawing with a stroke left can be saved");
+            True(Note.StrokeBack(marks), "the first one goes too");
+            True(!Note.Inked(marks), "an empty drawing cannot be saved");
+            True(!Note.StrokeBack(marks), "nothing is left to take back");
+        }
+
+        static void NoteWithoutADrawingHasNoStrokeToTakeBack()
+        {
+            var marks = new List<Mark>(Marks(new RectangleF(1, 1, 5, 5)));
+            True(!Note.StrokeBack(marks), "no stroke to take back");
+            True(Note.Inked(marks), "a note without a drawing is ready to save");
+        }
+
+        static void TakingBackAStrokeLeavesTheSavedNoteAlone()
+        {
+            var board = BoardWith();
+            var note = board.Add(new[] { Drawing(Line(4, 1, 1, 9, 9), Line(6, 2, 2, 8, 8)) }, "Here", "");
+            var editing = Note.Copy(note.Marks);
+            Note.StrokeBack(editing);
+            Same(2, note.Marks[0].Strokes.Count);
+        }
+
+        static void DrawingIsBackAfterARestartWithEveryStrokeAndWidth()
+        {
+            InFolder(folder =>
+            {
+                new Board(folder).Add(new[] { Drawing(Line(3, 10, 10, 20, 15, 30, 10), Line(12.5f, 5, 40, 60, 40)) }, "Circled", "Junker");
+                var mark = new Board(folder).Notes[0].Marks[0];
+                True(mark.Drawing, "the drawing comes back as a drawing");
+                Same(2, mark.Strokes.Count);
+                Same(3f, mark.Strokes[0].Width);
+                Same(12.5f, mark.Strokes[1].Width);
+                Same(3, mark.Strokes[0].Points.Count);
+                Same(new PointF(20, 15), mark.Strokes[0].Points[1]);
+            });
+        }
+
+        static void NotesAreStoredWithoutAKind()
+        {
+            InFolder(folder =>
+            {
+                new Board(folder).Add(Marks(new RectangleF(1, 2, 3, 4)), "plain", "");
+                True(!File.ReadAllText(Path.Combine(folder, "notes.json")).Contains("kind"), "no kind on disk");
+            });
+        }
+
+        static void NotesKeptWithAKindStillComeBack()
+        {
+            InFolder(folder =>
+            {
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "notes.json"),
+                    "{\"notes\":[{\"number\":4,\"kind\":\"bug\",\"text\":\"old\",\"author\":\"\",\"marks\":[{\"x\":1,\"y\":2,\"width\":3,\"height\":4}]}]}");
+                var board = new Board(folder);
+                Same(1, board.Notes.Count);
+                Same("old", board.Notes[0].Text);
+                Same(5, board.Next);
+            });
+        }
+
+        static void RoundCarriesEveryStrokeOfADrawingInPictureCoordinates()
+        {
+            var board = BoardWith();
+            board.Add(new[] { Drawing(Line(4, 100, 50, 140, 80), Line(8, 120, 60, 130, 70)) }, "Round this", "Junker");
+            var note = Field(RoundOf(board, new Size(1200, 900), 1.5f), 0);
+            var mark = MarkOf(note, 0);
+            Same(true, mark["drawing"]);
+            Same(144, mark["x"]);
+            Same(69, mark["y"]);
+            Same(72, mark["width"]);
+            Same(57, mark["height"]);
+            var strokes = (IList)mark["strokes"];
+            Same(2, strokes.Count);
+            var first = (Dictionary<string, object>)strokes[0];
+            Same(6.0, first["width"]);
+            var points = (IList)first["points"];
+            Same(2, points.Count);
+            Same(150, ((IList)points[0])[0]);
+            Same(75, ((IList)points[0])[1]);
+            Same(210, ((IList)points[1])[0]);
+            Same(12.0, ((Dictionary<string, object>)strokes[1])["width"]);
+            True(!note.ContainsKey("kind"), "a note has no kind");
+        }
+
+        static void DrawingSurvivesTheJsonSerializer()
+        {
+            var board = BoardWith();
+            board.Add(new[] { Drawing(Line(5, 10, 10, 30, 30)) }, "Here", "");
+            var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(RoundOf(board, new Size(100, 100), 1));
+            True(json.Contains("\"strokes\":[{\"width\":5,\"points\":[[10,10],[30,30]]}]"), json.Substring(Math.Max(0, json.IndexOf("\"strokes\""))));
+        }
+
+        static void SavedPageNamesTheWidthOfEveryStrokeAndNoKind()
+        {
+            var board = BoardWith();
+            board.Add(new[] { Drawing(Line(4, 10, 10, 30, 30), Line(12, 20, 10, 20, 40)) }, "Here", "");
+            string page;
+            using (var bmp = new Bitmap(100, 100)) page = Board.Page(board.Seal(bmp, 1, "t", DateTime.UtcNow));
+            True(page.Contains(WebUtility.HtmlEncode(Say.Strokes(new[] { 4.0, 12.0 }))), "the widths are on the page");
+            True(!page.Contains("class=\"kind\""), "no kind badge");
+        }
+
+        static void PenAndNoteGlyphsLeaveInk()
+        {
+            foreach (var glyph in new[] { Glyph.Pen, Glyph.Mark })
+                using (var bmp = new Bitmap(28, 28))
+                {
+                    using (var g = Graphics.FromImage(bmp)) Glyphs.Draw(g, glyph, new RectangleF(0, 0, 28, 28), Color.Black, 1);
+                    int inked = 0;
+                    for (int x = 0; x < 28; x++)
+                        for (int y = 0; y < 28; y++)
+                            if (bmp.GetPixel(x, y).A > 128) inked++;
+                    True(inked > 150, glyph + " is filled, " + inked + " pixels");
+                }
         }
 
         static Element Found(string role, string name, int x, int y, int width, int height)

@@ -111,8 +111,9 @@ const tools = [
   {
     name: 'pinboard',
     description:
-      'Reads the notes the person pinned onto the share in KnightSight\'s pinboard and sent: each with its kind ' +
-      '(bug, wish or question), text, author and the places of its marks (one or more boxes or pins, labelled 3 or 3a, 3b), ' +
+      'Reads the notes the person pinned onto the share in KnightSight\'s pinboard and sent: each with its text, author ' +
+      'and the places of its marks (one or more boxes, pins or freehand drawings, labelled 3 or 3a, 3b, a drawing with ' +
+      'the width and points of every stroke), ' +
       'a picture of the share with every mark labelled and a picture of each marked spot. A mark made on an element of the ' +
       'window also names it and the way to it, such as window "Notes" > button "Save". A round sent with All good says ' +
       'that the person approves the preview, with or without notes. Places use the coordinates of the ' +
@@ -325,7 +326,6 @@ async function steps(args) {
 const HOW_TO_PIN =
   'While sharing, the person opens the pinboard with Ctrl+Shift+A (Cmd+Shift+A on a Mac) or the pin button ' +
   'in the KnightSight window, pins notes onto the share and sends them.';
-const KINDS = { bug: 'Bug', wish: 'Wish', question: 'Question' };
 
 // KnightSight keeps the notes on its pinboard and every round sent on disk until this server
 // confirms it has read the round, so nothing is lost while it cannot be reached.
@@ -337,14 +337,20 @@ function unreachable(reply) {
 }
 
 function place(mark) {
-  const at = mark.pin ? `a pin at ${mark.x}, ${mark.y}` : `${mark.x}, ${mark.y}, ${mark.width} x ${mark.height}`;
+  const box = `${mark.x}, ${mark.y}, ${mark.width} x ${mark.height}`;
+  if (mark.drawing) {
+    const count = `${mark.strokes.length} ${mark.strokes.length === 1 ? 'stroke' : 'strokes'}`;
+    const strokes = mark.strokes.map((s, i) => `      stroke ${i + 1}, ${s.width} px: ${s.points.map((p) => p.join(',')).join(' ')}`);
+    return [`   ${mark.label}: a drawing at ${box}, ${count}`, ...strokes].join('\n');
+  }
+  const at = mark.pin ? `a pin at ${mark.x}, ${mark.y}` : box;
   const on = mark.element ? `, on ${mark.element.path}` : '';
   return `   ${mark.label}: ${at}${on}`;
 }
 
 function describe(note) {
-  const by = note.author ? `, from ${note.author}` : '';
-  return [`${note.number}. ${KINDS[note.kind] ?? note.kind}${by}: ${note.text}`, ...note.marks.map(place)].join('\n');
+  const by = note.author ? `From ${note.author}: ` : '';
+  return [`${note.number}. ${by}${note.text}`, ...note.marks.map(place)].join('\n');
 }
 
 function round(reply) {

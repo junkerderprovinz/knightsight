@@ -45,16 +45,23 @@ const PNG = 'iVBORw0KGgo=';
 const ROUND = {
   ok: true, round: 2, sent: '2026-11-15T13:03:12Z', title: 'notes.txt - Notepad', width: 1180, height: 720, image: PNG,
   notes: [
-    { number: 3, kind: 'bug', text: 'The button is cut off.', author: 'Junker', marks: [{ label: '3', x: 120, y: 80, width: 160, height: 40, image: PNG }] },
+    { number: 3, text: 'The button is cut off.', author: 'Junker', marks: [{ label: '3', x: 120, y: 80, width: 160, height: 40, image: PNG }] },
     {
-      number: 4, kind: 'question', text: 'Why two scrollbars?', author: 'Junker',
+      number: 4, text: 'Why two scrollbars?', author: 'Junker',
       marks: [{ label: '4a', x: 400, y: 300, pin: true, image: PNG }, { label: '4b', x: 10, y: 20, width: 30, height: 40, image: PNG }],
     },
     {
-      number: 5, kind: 'wish', text: 'Call it Open.', author: '',
+      number: 5, text: 'Call it Open.', author: '',
       marks: [{
         label: '5', x: 50, y: 30, width: 40, height: 24, image: PNG,
         element: { type: 'menu item', name: 'Edit', path: 'window "notes.txt - Notepad" > menu bar "Application" > menu item "Edit"' },
+      }],
+    },
+    {
+      number: 6, text: 'Round this off.', author: 'Junker',
+      marks: [{
+        label: '6', x: 144, y: 69, width: 72, height: 57, drawing: true, image: PNG,
+        strokes: [{ width: 6, points: [[150, 75], [180, 100], [210, 120]] }, { width: 12.5, points: [[180, 90], [195, 105]] }],
       }],
     },
   ],
@@ -94,21 +101,37 @@ test('returns each note with the places of its marks, the marked picture and a c
   await session(() => ROUND, async (c) => {
     const { result } = await c.call('tools/call', { name: 'pinboard', arguments: {} });
     const [summary, frame, ...spots] = result.content;
-    assert.equal(result.content.length, 10);
+    assert.equal(result.content.length, 12);
     assert.match(summary.text, /^Round 2, sent 2026-11-15T13:03:12Z on "notes.txt - Notepad"/);
     assert.match(summary.text, /1180 x 720/);
-    assert.match(summary.text, /^3\. Bug, from Junker: The button is cut off\.\n {3}3: 120, 80, 160 x 40$/m);
-    assert.match(summary.text, /^4\. Question, from Junker: Why two scrollbars\?\n {3}4a: a pin at 400, 300\n {3}4b: 10, 20, 30 x 40$/m);
+    assert.match(summary.text, /^3\. From Junker: The button is cut off\.\n {3}3: 120, 80, 160 x 40$/m);
+    assert.match(summary.text, /^4\. From Junker: Why two scrollbars\?\n {3}4a: a pin at 400, 300\n {3}4b: 10, 20, 30 x 40$/m);
     assert.deepEqual(frame, { type: 'image', data: PNG, mimeType: 'image/png' });
-    assert.deepEqual(spots.filter((part) => part.type === 'text').map((part) => part.text), ['Spot 3:', 'Spot 4a:', 'Spot 4b:', 'Spot 5:']);
-    assert.equal(spots.filter((part) => part.type === 'image').length, 4);
+    assert.deepEqual(spots.filter((part) => part.type === 'text').map((part) => part.text), ['Spot 3:', 'Spot 4a:', 'Spot 4b:', 'Spot 5:', 'Spot 6:']);
+    assert.equal(spots.filter((part) => part.type === 'image').length, 5);
   });
 });
 
 test('names the element a mark sits on and the way to it', async () => {
   await session(() => ROUND, async (c) => {
     const { result } = await c.call('tools/call', { name: 'pinboard', arguments: {} });
-    assert.match(result.content[0].text, /^5\. Wish: Call it Open\.\n {3}5: 50, 30, 40 x 24, on window "notes\.txt - Notepad" > menu bar "Application" > menu item "Edit"$/m);
+    assert.match(result.content[0].text, /^5\. Call it Open\.\n {3}5: 50, 30, 40 x 24, on window "notes\.txt - Notepad" > menu bar "Application" > menu item "Edit"$/m);
+  });
+});
+
+test('gives a drawing with its box and every stroke with its width', async () => {
+  await session(() => ROUND, async (c) => {
+    const { result } = await c.call('tools/call', { name: 'pinboard', arguments: {} });
+    assert.match(result.content[0].text, /^6\. From Junker: Round this off\.\n {3}6: a drawing at 144, 69, 72 x 57, 2 strokes\n {6}stroke 1, 6 px: 150,75 180,100 210,120\n {6}stroke 2, 12\.5 px: 180,90 195,105$/m);
+  });
+});
+
+test('leaves out the kind an older KnightSight still sends', async () => {
+  const older = { ...ROUND, notes: [{ ...ROUND.notes[0], kind: 'bug' }] };
+  await session(() => older, async (c) => {
+    const { result } = await c.call('tools/call', { name: 'pinboard', arguments: {} });
+    assert.match(result.content[0].text, /^3\. From Junker: The button is cut off\.$/m);
+    assert.doesNotMatch(result.content[0].text, /Bug/);
   });
 });
 
@@ -122,7 +145,7 @@ test('puts an approval at the top, also without notes', async () => {
   await session(() => ({ ...ROUND, approved: true }), async (c) => {
     const { result } = await c.call('tools/call', { name: 'pinboard', arguments: {} });
     assert.match(result.content[0].text, /^Approved: everything fits\. The person looked at the preview and signed it off, with the notes below\./);
-    assert.match(result.content[0].text, /^3\. Bug, from Junker/m);
+    assert.match(result.content[0].text, /^3\. From Junker/m);
   });
 });
 
