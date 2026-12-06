@@ -125,7 +125,7 @@ A few things work a little differently there.
 - **Linux on X11:** the frame, the label and pictures of covered windows work as on Windows. For a click or a key, KnightSight waits until you have rested for about a second, brings the shared window forward for a moment and then hands your window and pointer back.
 - **Linux on Wayland:** your desktop asks which window or screen to share and shows its own sharing indicator. KnightSight can't draw on top of other apps there, so the frame goes around its own card instead. Clicks move your real pointer and land on whatever is visible at that spot, so keep the shared window uncovered. Keys go where the keyboard focus is.
 - **A minimized window on Linux** comes back behind the others on X11, as on Windows. On Wayland it stays out of reach.
-- **The pinboard's tool bar** is on Windows for now. On macOS and Linux you drag a box around a spot or click to set a pin.
+- **The pinboard's tool bar** is on Windows for now. On macOS and Linux you drag a box around a spot, click to set a pin or press S to draw with the pen, which sits beside the notes there.
 - **The pinboard on Linux** lies over the share on X11, as on Windows, when the desktop runs a compositor. On Wayland, and on X11 without one, it opens as a window of its own with a picture of the share, and you pin your notes onto that picture. **Take a new picture** brings it up to date.
 
 <br>
