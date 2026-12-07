@@ -70,6 +70,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.1.5" date="2026-12-07">
+      <description>
+        <p>The pinboard has a pen for freehand drawing with any stroke width from 1 to 24 px, and notes no longer ask for a kind.</p>
+      </description>
+      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.1.5</url>
+    </release>
     <release version="1.1.4" date="2026-11-29">
       <description>
         <p>On Windows the assistant can click with the real pointer, which a page's file button needs, and its keys reach the file picker that opens.</p>
