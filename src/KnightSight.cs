@@ -497,7 +497,8 @@ namespace KnightSight
             cache.Add(AutomationElement.BoundingRectangleProperty);
             cache.Add(AutomationElement.IsOffscreenProperty);
             cache.Add(AutomationElement.IsPasswordProperty);
-            var tree = TreeWalker.ControlViewWalker;
+            cache.Add(AutomationElement.IsControlElementProperty);
+            var tree = TreeWalker.RawViewWalker;
             var pending = new Queue<Waiting>();
             for (int layer = 0; layer < windows.Count; layer++)
             {
@@ -530,11 +531,18 @@ namespace KnightSight
             public int Parent, Layer;
         }
 
+        // Chromium leaves the cards and sections of a page out of the control view, though they
+        // are what a person points at. Text outside it is the words on a link or button.
+        public static bool Markable(bool control, ControlType type)
+        {
+            return control || type != ControlType.Text;
+        }
+
         static int Add(List<Part> found, AutomationElement e, int parent, int layer)
         {
             var c = e.Cached;
             var r = c.BoundingRectangle;
-            if (r.IsEmpty || c.IsOffscreen) return -1;
+            if (r.IsEmpty || c.IsOffscreen || !Markable(c.IsControlElement, c.ControlType)) return -1;
             var box = Rectangle.FromLTRB((int)Math.Floor(r.Left), (int)Math.Floor(r.Top), (int)Math.Ceiling(r.Right), (int)Math.Ceiling(r.Bottom));
             if (box.Width <= 0 || box.Height <= 0) return -1;
             var part = new Part { Type = TypeName(c.ControlType), Local = c.LocalizedControlType ?? "", Name = Clean(c.Name, c.IsPassword), Box = box, Parent = parent, Layer = layer };
@@ -5218,14 +5226,8 @@ namespace KnightSight
             if (top) return handles;
             if (active) Win.SinkPopups(s.Window);
 
-            int seen = 0;
-            var w = Win.Above(s.Window);
-            while (w != IntPtr.Zero && (handles.Contains(w) || pointer.Visible && w == pointer.Handle || Win.IsOwnedBy(w, s.Window)))
-            {
-                if (handles.Contains(w)) seen++;
-                w = Win.Above(w);
-            }
-            if (seen == handles.Count) return handles;
+            IntPtr w;
+            if (Settled(s.Window, handles, out w)) return handles;
             foreach (var h in handles)
             {
                 if (w != IntPtr.Zero && !Win.IsTopmost(w))
@@ -5239,6 +5241,20 @@ namespace KnightSight
                 Native.SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, Win.KeepPlace);
             }
             return handles;
+        }
+
+        // Whether every mark lies above the share with no other program's window between, and
+        // the first such window above the share, which the marks belong under.
+        internal static bool Settled(IntPtr share, ICollection<IntPtr> marks, out IntPtr next)
+        {
+            int seen = 0;
+            next = Win.Above(share);
+            while (next != IntPtr.Zero && (marks.Contains(next) || Win.IsOwn(next) || Win.IsOwnedBy(next, share)))
+            {
+                if (marks.Contains(next)) seen++;
+                next = Win.Above(next);
+            }
+            return seen == marks.Count;
         }
 
         // Above the top right corner of the frame, or inside it when the share reaches the top of its screen.

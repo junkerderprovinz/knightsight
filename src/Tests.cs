@@ -589,6 +589,19 @@ namespace KnightSight
             Same(8, ControlTree.At(parts, new Point(790, 60)));
         }
 
+        // Chromium reports the cards and sections of a page only in the raw view of UI Automation.
+        static void CardsLeftOutOfTheControlViewCanBeMarked()
+        {
+            True(ControlTree.Markable(false, ControlType.Group), "a card");
+            True(ControlTree.Markable(true, ControlType.Button), "a button");
+            True(ControlTree.Markable(true, ControlType.Text), "a text the control view shows");
+        }
+
+        static void LabelInsideAControlIsLeftToTheControl()
+        {
+            True(!ControlTree.Markable(false, ControlType.Text), "the words on a link");
+        }
+
         static void OpenMenuComesBeforeTheWindowUnderIt()
         {
             Same(1, ControlTree.At(Notepad(), new Point(100, 90)));
@@ -1278,6 +1291,26 @@ namespace KnightSight
                 True(!share.Gone, "the window is still there");
                 form.Dispose();
                 True(share.Gone, "the window has closed");
+            }
+        }
+
+        // A form kept off the taskbar gets a hidden owner window from WinForms, and that owner
+        // may lie between the share and the marks above it.
+        static void MarksRightAboveTheShareStayPutOverTheirHiddenOwners()
+        {
+            using (var share = new Form { ShowInTaskbar = true, StartPosition = FormStartPosition.Manual, Location = new Point(40, 40), Size = new Size(300, 200) })
+            using (var mark = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(60, 60), Size = new Size(100, 80) })
+            {
+                share.Show();
+                mark.Show();
+                var owner = Native.GetWindow(mark.Handle, 4);
+                True(owner != IntPtr.Zero && !Native.IsWindowVisible(owner), "the mark has a hidden owner");
+                Native.SetWindowPos(mark.Handle, IntPtr.Zero, 0, 0, 0, 0, Win.KeepPlace);
+                Native.SetWindowPos(owner, mark.Handle, 0, 0, 0, 0, Win.KeepPlace);
+                Native.SetWindowPos(share.Handle, owner, 0, 0, 0, 0, Win.KeepPlace);
+                Same(owner, Win.Above(share.Handle));
+                IntPtr next;
+                True(Panel.Settled(share.Handle, new List<IntPtr> { mark.Handle }, out next), "the mark lies right above the share");
             }
         }
 
