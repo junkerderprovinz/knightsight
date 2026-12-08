@@ -31,7 +31,7 @@ namespace KnightSight
     // against the tag.
     static class About
     {
-        public const string Version = "1.1.5";
+        public const string Version = "1.1.6";
     }
 
     static class Native

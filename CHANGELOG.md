@@ -4,6 +4,19 @@ Every release is written by hand. The full notes for each release are in
 [`.github/release-notes/`](.github/release-notes/) and on the
 [releases page](https://github.com/junkerderprovinz/knightsight/releases).
 
+## v1.1.6 (2026-12-08)
+
+Notes you pin while clicking through an app each keep the screen they were pinned on. On Windows the pinboard holds still over desktop apps, and Mark reaches the cards and sections of a page inside a WebView2 window.
+
+## ✨ Added
+
+- **Every note keeps its own screen.** Pin one note on a dialog and the next on the settings page behind it, and each note's marks sit on a picture of the screen you pinned it on. Until now they all landed on the one picture taken when you sent the notes. Your assistant gets one picture per screen and is told which notes are on which, and the saved HTML page shows each picture with its notes. On Windows and on Linux with X11, notes in a shared screen region still go on the picture taken when you send them.
+
+## 🐛 Fixed
+
+- **The pinboard flickered over desktop apps (Windows).** Selecting something in a shared app window made the pinboard and the note card flicker, because KnightSight took one of its own hidden windows for another program's and kept restacking the marks. The marks stay put over the share.
+- **Cards and sections in WebView2 and Chromium windows can be marked (Windows).** Windows leaves these parts of a page out of its list of controls, so Mark could only reach the buttons, links and text inside them.
+
 ## v1.1.5 (2026-12-07)
 
 The pinboard has a pen now: circle a spot or strike something out on the share, and your assistant gets every stroke. Notes no longer ask whether they are a bug, a wish or a question.
