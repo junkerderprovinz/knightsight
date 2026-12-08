@@ -52,6 +52,11 @@ def png(surface):
     return base64.b64encode(out.getvalue()).decode("ascii")
 
 
+def load(data):
+    """The picture png gave as PNG base64."""
+    return cairo.ImageSurface.create_from_png(io.BytesIO(base64.b64decode(data)))
+
+
 def encode(source):
     """The reply fields for look."""
     out = scaled(source)

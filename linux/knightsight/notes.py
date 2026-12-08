@@ -92,6 +92,9 @@ class Note:
     text: str
     author: str
     marks: list
+    # The share as it looked when the note was begun, as PNG base64. Without one the note
+    # goes on the picture taken when the notes are sent.
+    shot: str = None
 
     def label(self, index):
         """The number for a note's only mark, with a letter in the order they were made for several."""
@@ -158,8 +161,8 @@ class Board:
         self.next = max((n.number for n in self.notes), default=0) + 1
         self.restored = bool(self.notes)
 
-    def add(self, text, author, marks):
-        note = Note(self.next, text, author, copy.deepcopy(list(marks)))
+    def add(self, text, author, marks, shot=None):
+        note = Note(self.next, text, author, copy.deepcopy(list(marks)), shot)
         self.next += 1
         self.notes.append(note)
         self._keep()
@@ -187,9 +190,18 @@ class Board:
         self._keep()
 
     def _keep(self):
-        if self.file is not None:
-            _write(self.file, {"notes": [{"number": n.number, "text": n.text, "author": n.author,
-                                          "marks": [_pack(m) for m in n.marks]} for n in self.notes]})
+        """Notes pinned on the same screen have the same picture, which is kept once."""
+        if self.file is None:
+            return
+        kept, shots = [], []
+        for n in self.notes:
+            entry = {"number": n.number, "text": n.text, "author": n.author, "marks": [_pack(m) for m in n.marks]}
+            if n.shot is not None:
+                if n.shot not in shots:
+                    shots.append(n.shot)
+                entry["shot"] = shots.index(n.shot)
+            kept.append(entry)
+        _write(self.file, {"notes": kept, "shots": shots})
 
 
 def _pack(m):
@@ -211,8 +223,11 @@ def _pinned(file):
         return []
     try:
         with open(file, encoding="utf-8") as f:
-            return [Note(int(n["number"]), str(n["text"]), str(n["author"]), [_unpack(m) for m in n["marks"]])
-                    for n in json.load(f)["notes"]]
+            saved = json.load(f)
+        shots = saved["shots"] if "shots" in saved else []
+        return [Note(int(n["number"]), str(n["text"]), str(n["author"]), [_unpack(m) for m in n["marks"]],
+                     str(shots[n["shot"]]) if "shot" in n else None)
+                for n in saved["notes"]]
     except (OSError, ValueError, KeyError, TypeError, IndexError):
         return []
 
@@ -417,22 +432,47 @@ def sent_now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def assemble(title, width, height, notes, picture, crop, sent):
-    """The fields of a round from a share of width x height. picture is the marked frame as
-    PNG base64, crop(note, box) gives the crop around one of its marks the same way."""
-    scale = protocol.scale(width, height)
+def assemble(title, pinned, shot, render, sent):
+    """The fields of a round. pinned pairs each note with the picture it was pinned on, shot is
+    the one taken when the notes are sent, and render(picture, box, notes) gives the part box of
+    a picture with the marks of notes drawn in as PNG base64. Pictures are cairo surfaces.
+
+    Notes on the same picture share its overview. A round with more than one lists them all,
+    and each note says which one it is on.
+    """
+    pictures = []
+    for _note, p in pinned:
+        if all(p is not q for q in pictures):
+            pictures.append(p)
+    pictures = pictures or [shot]
+    overviews = []
+    for p in pictures:
+        on = [note for note, q in pinned if q is p]
+        w, h = p.get_width(), p.get_height()
+        pw, ph = protocol.picture_size(w, h)
+        overviews.append({"image": render(p, (0, 0, w, h), on), "width": pw, "height": ph,
+                          "notes": [n.number for n in on]})
     entries = []
-    for note in notes:
+    for note, p in pinned:
+        w, h = p.get_width(), p.get_height()
+        scale = protocol.scale(w, h)
         spots = []
         for i, m in enumerate(note.marks):
             spot = {"label": note.label(i), **place(m, scale)}
-            box = crop_box(m, width, height)
+            box = crop_box(m, w, h)
             if box:
-                spot["image"] = crop(note, box)
+                spot["image"] = render(p, box, [note])
             spots.append(spot)
-        entries.append({"number": note.number, "text": note.text, "author": note.author, "marks": spots})
-    pw, ph = protocol.picture_size(width, height)
-    return {"sent": sent, "title": title, "width": pw, "height": ph, "image": picture, "notes": entries}
+        entry = {"number": note.number, "text": note.text, "author": note.author, "marks": spots}
+        if len(pictures) > 1:
+            entry["picture"] = next(i for i, q in enumerate(pictures, 1) if q is p)
+        entries.append(entry)
+    first = overviews[0]
+    fields = {"sent": sent, "title": title, "width": first["width"], "height": first["height"],
+              "image": first["image"], "notes": entries}
+    if len(overviews) > 1:
+        fields["pictures"] = overviews
+    return fields
 
 
 class Rounds:
@@ -570,13 +610,14 @@ img {{ display: block; max-width: 100%; height: auto; border-radius: 6px; }}
   box-shadow: 0 0 0 2px #fff; }}
 .note p {{ margin: 0; white-space: pre-wrap; }}
 .crop {{ grid-column: 2; margin: 8px 0 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }}
+.picture {{ margin: 16px 0 0; display: flex; flex-direction: column; gap: 8px; }}
 </style>
 </head>
 <body>
 <main>
 <h1>{heading}</h1>
 <div class="muted">{round} &middot; {sent}</div>
-<div class="card"><img src="data:image/png;base64,{image}" alt="{title}"></div>
+{pictures}
 {notes}
 </main>
 </body>
@@ -587,6 +628,11 @@ NOTE = """<div class="card note">
 <div class="badge" style="background: {colour}">{number}</div>
 <div>{author}<p>{text}</p></div>
 {crops}</div>"""
+
+SHOT = """<div class="card"><img src="data:image/png;base64,{image}" alt="{title}"></div>"""
+
+PICTURE = """<figure class="card picture"><img src="data:image/png;base64,{image}" alt="{caption}">
+<figcaption class="muted">{caption}</figcaption></figure>"""
 
 CROP = """<figure class="crop"><div class="badge" style="background: {colour}">{label}</div>
 <img src="data:image/png;base64,{image}" alt="{label}">{caption}</figure>"""
@@ -617,7 +663,12 @@ def page(fields, number):
                           for m in n["marks"] if "image" in m)
         parts.append(NOTE.format(colour=_web(_shown(n["marks"][0])), number=n["number"], author=author,
                                  text=html.escape(n["text"]), crops=crops))
+    if "pictures" in fields:
+        pictures = "\n".join(PICTURE.format(image=p["image"], caption=html.escape(say.picture_of(i, p["notes"])))
+                             for i, p in enumerate(fields["pictures"], 1))
+    else:
+        pictures = SHOT.format(image=fields["image"], title=html.escape(fields["title"]))
     sent = fields["sent"].replace("T", " ").replace("Z", " UTC")
     return PAGE.format(lang="de" if say.GERMAN else "en", heading=html.escape(say.file_heading(fields["title"])),
-                       round=html.escape(say.round_label(number)), sent=sent, image=fields["image"],
-                       title=html.escape(fields["title"]), ink=_web(INK), notes="\n".join(parts))
+                       round=html.escape(say.round_label(number)), sent=sent, pictures=pictures, ink=_web(INK),
+                       notes="\n".join(parts))

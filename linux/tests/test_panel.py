@@ -15,7 +15,8 @@ for name, version in (("Gtk", "4.0"), ("Gdk", "4.0"), ("PangoCairo", "1.0")):
 
 from gi.repository import Gdk  # noqa: E402
 
-from knightsight import glyphs, panel, pinboard, theme  # noqa: E402
+from knightsight import glyphs, panel, picture, pinboard, theme  # noqa: E402
+from knightsight.notes import Board, Mark  # noqa: E402
 
 
 class Ticks(unittest.TestCase):
@@ -81,6 +82,84 @@ class Pen(unittest.TestCase):
         surface.flush()
         inked = sum(1 for a in bytes(surface.get_data())[3::4] if a > 128)
         self.assertGreater(inked, 150)
+
+
+def filled(rgb, width=200, height=100):
+    surface = cairo.ImageSurface(cairo.FORMAT_RGB24, width, height)
+    ctx = cairo.Context(surface)
+    ctx.set_source_rgb(*rgb)
+    ctx.paint()
+    return surface
+
+
+RED, BLUE, GREEN = (1, 0, 0), (0, 0, 1), (0, 1, 0)
+
+
+def corner(data):
+    """The colour of a picture of the round at 1, 1, which no mark at 20, 20 reaches."""
+    surface = picture.load(data)
+    surface.flush()
+    blue, green, red = bytes(surface.get_data())[surface.get_stride() + 4:][:3]
+    return red / 255, green / 255, blue / 255
+
+
+class Pictures(unittest.TestCase):
+    def column(self, board, taken=None):
+        """A column as far as the round and a new note need one."""
+        view = types.SimpleNamespace(redraw=lambda *_: None,
+                                     snapshot=lambda: taken.append(filled(RED)) or taken[-1])
+        column = types.SimpleNamespace(
+            board=board, view=view, author="", open=None, draft=None, ink=None, shot=None, marks_changed=False,
+            panel=types.SimpleNamespace(desk=types.SimpleNamespace(title=lambda _share: "t"), chosen=None),
+            editor=types.SimpleNamespace(set_visible=lambda _on: None), shown=[],
+            author_entry=types.SimpleNamespace(get_text=lambda: ""), typed=lambda: "Here", ready=lambda: True,
+            show_notes=lambda: None)
+        column.show_editor = column.shown.append
+        for name in ("begin", "new_note", "edit", "close_editor", "save"):
+            setattr(column, name, types.MethodType(getattr(pinboard.Column, name), column))
+        return column
+
+    def test_notes_pinned_on_different_screens_keep_their_own_pictures(self):
+        board = Board()
+        board.add("On the welcome dialog", "", [Mark(20, 20, 40, 40)], picture.png(filled(RED)))
+        board.add("In the settings", "", [Mark(20, 20, 40, 40)], picture.png(filled(BLUE)))
+        fields = pinboard.Column.round(self.column(board), filled(GREEN))
+        self.assertEqual([corner(n["marks"][0]["image"]) for n in fields["notes"]], [RED, BLUE])
+        self.assertEqual([corner(p["image"]) for p in fields["pictures"]], [RED, BLUE])
+        self.assertEqual([n["picture"] for n in fields["notes"]], [1, 2])
+        self.assertEqual(corner(fields["image"]), RED)
+
+    def test_notes_pinned_on_the_same_screen_share_one_picture(self):
+        board = Board()
+        board.add("One", "", [Mark(20, 20, 40, 40)], picture.png(filled(RED)))
+        board.add("Two", "", [Mark(80, 20, 40, 40)], picture.png(filled(RED)))
+        fields = pinboard.Column.round(self.column(board), filled(GREEN))
+        self.assertNotIn("pictures", fields)
+        self.assertNotIn("picture", fields["notes"][0])
+        self.assertEqual(corner(fields["image"]), RED)
+
+    def test_a_note_without_a_picture_of_its_own_uses_the_one_taken_when_sent(self):
+        board = Board()
+        board.add("Here", "", [Mark(20, 20, 40, 40)])
+        fields = pinboard.Column.round(self.column(board), filled(GREEN))
+        self.assertEqual(corner(fields["notes"][0]["marks"][0]["image"]), GREEN)
+        self.assertEqual(corner(fields["image"]), GREEN)
+
+    def test_a_new_note_takes_a_picture_of_the_share_as_it_is_pinned(self):
+        taken = []
+        column = self.column(Board(), taken)
+        column.new_note(Mark(50, 50))
+        self.assertEqual(len(taken), 1)
+        column.save()
+        self.assertEqual(column.board.notes[0].shot, picture.png(taken[0]))
+        column.edit(column.board.notes[0])
+        self.assertEqual(len(taken), 1)
+
+    def test_a_note_closed_without_saving_lets_its_picture_go(self):
+        column = self.column(Board(), [])
+        column.new_note(Mark(50, 50))
+        column.close_editor()
+        self.assertIsNone(column.shot)
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ from gi.repository import GdkX11  # noqa: E402
 
 from . import marks, notes, xlib  # noqa: E402
 from .pinboard import GAP, SIDE, Window  # noqa: E402
-from .protocol import Rect  # noqa: E402
+from .protocol import Rect, Refused  # noqa: E402
 
 # Black at 8 percent, as alpha of the premultiplied pixels the window keeps.
 VEIL = 20
@@ -218,6 +218,17 @@ class Overlay(Window):
     def picture(self, then):
         """A fresh picture of the share for a file, since the marks lie on the share itself."""
         self.capture(lambda shot: then(shot or self.shot))
+
+    def snapshot(self):
+        """The shared window as it looks, taken on its own without the veil. A region is copied
+        off the screen with the veil on it, so it gets no picture here."""
+        share = self.panel.chosen
+        if share.region is not None:
+            return None
+        try:
+            return self.panel.desk.still(share)
+        except Refused:
+            return None
 
     def xid(self):
         return GdkX11.X11Surface.get_xid(self.get_surface())

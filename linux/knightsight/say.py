@@ -154,6 +154,12 @@ def round_label(number):
     return pick(f"Round {number}", f"Runde {number}")
 
 
+def picture_of(number, notes):
+    """The caption of one of a round's pictures, naming the notes pinned on it."""
+    which = pick("note", "Notiz") if len(notes) == 1 else pick("notes", "Notizen")
+    return f"{pick('Picture', 'Bild')} {number}: {which} {', '.join(str(n) for n in notes)}"
+
+
 def from_author(author):
     return pick(f"from {author}", f"von {author}")
 

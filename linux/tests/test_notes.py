@@ -28,6 +28,31 @@ def line(width, *xy):
     return Stroke(width, list(zip(xy[::2], xy[1::2])))
 
 
+class Shot:
+    """A picture of the share by name, standing in for a cairo surface."""
+
+    def __init__(self, width, height, name="FRAME"):
+        self.width, self.height, self.name = width, height, name
+
+    def get_width(self):
+        return self.width
+
+    def get_height(self):
+        return self.height
+
+
+def drawn(shot, box, shown):
+    """Names the picture, the part of it unless it is all of it, and the notes drawn in."""
+    part = "" if box == (0, 0, shot.width, shot.height) else f" {box}"
+    marked = " with " + " ".join(str(n.number) for n in shown) if shown else ""
+    return f"{shot.name}{part}{marked}"
+
+
+def assemble(title, shot, shown, sent=""):
+    """The round of notes all pinned before the picture shot was taken."""
+    return notes.assemble(title, [(n, shot) for n in shown], shot, drawn, sent)
+
+
 class Numbers(unittest.TestCase):
     def test_numbers_count_on_across_rounds(self):
         board = Board()
@@ -319,49 +344,44 @@ class Crops(unittest.TestCase):
 
 class Sending(unittest.TestCase):
     def test_places_are_scaled_into_the_picture(self):
-        crops = []
-        fields = notes.assemble("Editor", 3136, 1000, [box(3, 200, 100, 400, 60), pin(4, 1001, 500)],
-                                "FRAME", lambda note, b: crops.append((note.number, b)) or f"CROP{note.number}",
-                                "2026-11-15T13:03:12Z")
+        fields = assemble("Editor", Shot(3136, 1000), [box(3, 200, 100, 400, 60), pin(4, 1001, 500)],
+                          "2026-11-15T13:03:12Z")
         self.assertEqual(fields["width"], 1568)
         self.assertEqual(fields["height"], 500)
-        self.assertEqual(fields["image"], "FRAME")
+        self.assertEqual(fields["image"], "FRAME with 3 4")
         self.assertEqual(fields["notes"], [
             {"number": 3, "text": "text", "author": "Junker",
-             "marks": [{"label": "3", "x": 100, "y": 50, "width": 200, "height": 30, "image": "CROP3"}]},
+             "marks": [{"label": "3", "x": 100, "y": 50, "width": 200, "height": 30,
+                        "image": "FRAME (176, 76, 448, 108) with 3"}]},
             {"number": 4, "text": "text", "author": "Junker",
-             "marks": [{"label": "4", "x": 500, "y": 250, "pin": True, "image": "CROP4"}]},
+             "marks": [{"label": "4", "x": 500, "y": 250, "pin": True, "image": "FRAME (881, 380, 240, 240) with 4"}]},
         ])
-        self.assertEqual(crops, [(3, (176, 76, 448, 108)), (4, (881, 380, 240, 240))])
 
     def test_every_mark_of_a_note_gets_its_label_and_crop(self):
-        crops = []
         note = spots(3, Mark(120, 80, 160, 40), Mark(400, 300))
-        fields = notes.assemble("Editor", 1000, 800, [note], "FRAME",
-                                lambda n, b: crops.append(b) or f"CROP{len(crops)}", "")
+        fields = assemble("Editor", Shot(1000, 800), [note])
         self.assertEqual(fields["notes"], [
             {"number": 3, "text": "text", "author": "Junker", "marks": [
-                {"label": "3a", "x": 120, "y": 80, "width": 160, "height": 40, "image": "CROP1"},
-                {"label": "3b", "x": 400, "y": 300, "pin": True, "image": "CROP2"}]},
+                {"label": "3a", "x": 120, "y": 80, "width": 160, "height": 40, "image": "FRAME (96, 56, 208, 88) with 3"},
+                {"label": "3b", "x": 400, "y": 300, "pin": True, "image": "FRAME (280, 180, 240, 240) with 3"}]},
         ])
-        self.assertEqual(crops, [(96, 56, 208, 88), (280, 180, 240, 240)])
 
     def test_a_mark_off_the_share_comes_without_a_crop(self):
         note = spots(1, Mark(10, 10, 20, 20), Mark(500, 500, 10, 10))
-        fields = notes.assemble("Editor", 400, 300, [note], "", lambda *_: "CROP", "")
-        self.assertEqual(fields["notes"][0]["marks"][0]["image"], "CROP")
+        fields = assemble("Editor", Shot(400, 300), [note])
+        self.assertIn("image", fields["notes"][0]["marks"][0])
         self.assertNotIn("image", fields["notes"][0]["marks"][1])
 
     def test_a_drawing_carries_every_stroke_in_picture_pixels(self):
         drawing = Drawing([line(4, 200, 100, 280, 160), line(8, 240, 120, 260, 140)])
-        fields = notes.assemble("Editor", 3136, 1000, [spots(1, drawing)], "", lambda *_: "CROP", "")
+        fields = assemble("Editor", Shot(3136, 1000), [spots(1, drawing)])
         note = fields["notes"][0]
         self.assertNotIn("kind", note)
         self.assertEqual(note["marks"], [{
             "label": "1", "x": 98, "y": 48, "width": 44, "height": 34, "drawing": True,
             "strokes": [{"width": 2.0, "points": [[100, 50], [140, 80]]},
                         {"width": 4.0, "points": [[120, 60], [130, 70]]}],
-            "image": "CROP"}])
+            "image": "FRAME (172, 72, 136, 116) with 1"}])
 
     def test_a_drawing_is_cropped_on_whole_pixels(self):
         drawing = Drawing([line(5, 100, 100, 140, 120)])
@@ -388,6 +408,60 @@ class Sending(unittest.TestCase):
         self.assertEqual(rounds.answer(True), {"ok": True, "round": 1})
         rounds.send({"title": "second"})
         self.assertEqual(rounds.answer(True)["title"], "second")
+
+
+class Pictures(unittest.TestCase):
+    def setUp(self):
+        self.welcome, self.settings = Shot(200, 100, "WELCOME"), Shot(400, 300, "SETTINGS")
+        self.sent = Shot(200, 100, "SENT")
+
+    def test_notes_pinned_on_different_screens_keep_their_own_pictures(self):
+        pinned = [(box(1, 20, 20, 40, 40), self.welcome), (box(2, 20, 20, 40, 40), self.settings)]
+        fields = notes.assemble("t", pinned, self.sent, drawn, "")
+        self.assertEqual(fields["pictures"], [
+            {"image": "WELCOME with 1", "width": 200, "height": 100, "notes": [1]},
+            {"image": "SETTINGS with 2", "width": 400, "height": 300, "notes": [2]},
+        ])
+        self.assertEqual([n["picture"] for n in fields["notes"]], [1, 2])
+        self.assertEqual([n["marks"][0]["image"] for n in fields["notes"]],
+                         ["WELCOME (0, 0, 84, 84) with 1", "SETTINGS (0, 0, 84, 84) with 2"])
+        self.assertEqual((fields["image"], fields["width"], fields["height"]), ("WELCOME with 1", 200, 100))
+
+    def test_pictures_come_in_the_order_of_the_first_note_on_each(self):
+        pinned = [(pin(1, 50, 50), self.settings), (pin(2, 50, 50), self.welcome), (pin(3, 90, 50), self.settings)]
+        fields = notes.assemble("t", pinned, self.sent, drawn, "")
+        self.assertEqual([p["notes"] for p in fields["pictures"]], [[1, 3], [2]])
+        self.assertEqual(fields["pictures"][0]["image"], "SETTINGS with 1 3")
+        self.assertEqual([n["picture"] for n in fields["notes"]], [1, 2, 1])
+
+    def test_notes_pinned_on_the_same_screen_share_one_picture(self):
+        pinned = [(box(1, 20, 20, 40, 40), self.welcome), (box(2, 80, 20, 40, 40), self.welcome)]
+        fields = notes.assemble("t", pinned, self.sent, drawn, "")
+        self.assertNotIn("pictures", fields)
+        self.assertNotIn("picture", fields["notes"][0])
+        self.assertEqual(fields["image"], "WELCOME with 1 2")
+
+    def test_a_round_without_notes_shows_the_picture_taken_when_sent(self):
+        fields = notes.assemble("t", [], self.sent, drawn, "")
+        self.assertEqual((fields["image"], fields["width"], fields["height"]), ("SENT", 200, 100))
+        self.assertNotIn("pictures", fields)
+
+    def test_the_saved_page_shows_every_picture_with_its_notes(self):
+        pinned = [(box(1, 20, 20, 40, 40), self.welcome), (box(2, 20, 20, 40, 40), self.settings),
+                  (box(3, 80, 20, 40, 40), self.settings)]
+        page = notes.page(notes.assemble("t", pinned, self.sent, drawn, ""), 1)
+        for data in ("WELCOME with 1", "SETTINGS with 2 3"):
+            self.assertIn(f"data:image/png;base64,{data}", page)
+        self.assertIn(say.picture_of(1, [1]), page)
+        self.assertIn(say.picture_of(2, [2, 3]), page)
+
+    def test_a_page_of_one_picture_has_no_caption(self):
+        page = notes.page(assemble("t", self.sent, [box(1, 20, 20, 40, 40)]), 1)
+        self.assertNotIn(say.picture_of(1, [1]), page)
+
+    def test_a_picture_names_the_notes_on_it(self):
+        self.assertEqual(say.picture_of(1, [4]), "Bild 1: Notiz 4" if say.GERMAN else "Picture 1: note 4")
+        self.assertEqual(say.picture_of(2, [2, 3]), "Bild 2: Notizen 2, 3" if say.GERMAN else "Picture 2: notes 2, 3")
 
 
 class Waiting(unittest.TestCase):
@@ -519,6 +593,33 @@ class Pinned(unittest.TestCase):
         board.forget()
         self.assertEqual(Board(self.file).notes, [])
 
+    def test_a_note_picture_is_back_after_a_restart(self):
+        Board(self.file).add("Here", "", [Mark(20, 20, 40, 40)], "WELCOME")
+        self.assertEqual(Board(self.file).notes[0].shot, "WELCOME")
+
+    def test_each_picture_is_kept_once_and_its_notes_point_to_it(self):
+        board = Board(self.file)
+        board.add("one", "", [Mark(1, 2)], "WELCOME")
+        board.add("two", "", [Mark(1, 2)], "".join(["WEL", "COME"]))
+        board.add("three", "", [Mark(1, 2)])
+        board.add("four", "", [Mark(1, 2)], "SETTINGS")
+        with open(self.file) as f:
+            kept = json.load(f)
+        self.assertEqual(kept["shots"], ["WELCOME", "SETTINGS"])
+        self.assertEqual([n.get("shot") for n in kept["notes"]], [0, 0, None, 1])
+
+    def test_an_edited_note_keeps_its_picture(self):
+        board = Board(self.file)
+        note = board.add("first", "", [Mark(1, 2)], "WELCOME")
+        board.update(note, "second", "", [Mark(5, 6)])
+        self.assertEqual(Board(self.file).notes[0].shot, "WELCOME")
+
+    def test_notes_kept_without_pictures_come_back_without_one(self):
+        os.makedirs(os.path.dirname(self.file))
+        with open(self.file, "w") as f:
+            f.write('{"notes": [{"number": 2, "text": "old", "author": "", "marks": [{"x": 1, "y": 2, "width": 0, "height": 0}]}]}')
+        self.assertIsNone(Board(self.file).notes[0].shot)
+
     def test_an_unreadable_file_starts_an_empty_pinboard(self):
         os.makedirs(os.path.dirname(self.file))
         broken = ("{not json", '{"notes": [{"number": "x"}]}',
@@ -560,12 +661,12 @@ class Author(unittest.TestCase):
 class Page(unittest.TestCase):
     def fields(self):
         shown = [box(1, 10, 10, 50, 50), spots(2, Mark(300, 300), Mark(500, 100, 40, 40))]
-        return notes.assemble("<Editor>", 800, 600, shown, "FRAME", lambda note, b: f"CROP{note.number}x{b[0]}",
-                              "2026-11-15T13:03:12Z")
+        return assemble("<Editor>", Shot(800, 600), shown, "2026-11-15T13:03:12Z")
 
     def test_the_page_holds_its_pictures(self):
         page = notes.page(self.fields(), 3)
-        for data in ("FRAME", "CROP1x0", "CROP2x180", "CROP2x476"):
+        for data in ("FRAME with 1 2", "FRAME (0, 0, 84, 84) with 1", "FRAME (180, 180, 240, 240) with 2",
+                     "FRAME (476, 76, 88, 88) with 2"):
             self.assertIn(f"data:image/png;base64,{data}", page)
         self.assertIn("Round 3", page)
         self.assertIn("2026-11-15 13:03:12 UTC", page)
@@ -575,7 +676,7 @@ class Page(unittest.TestCase):
 
     def test_the_page_names_the_width_of_every_stroke_and_no_kind(self):
         drawing = Drawing([line(4, 10, 10, 30, 30), line(12, 20, 10, 20, 40)])
-        page = notes.page(notes.assemble("t", 100, 100, [spots(1, drawing)], "", lambda *_: "CROP", ""), 1)
+        page = notes.page(assemble("t", Shot(100, 100), [spots(1, drawing)]), 1)
         self.assertIn("Drawing, 2 strokes: 4 px, 12 px", page)
         self.assertIn("#ee5396", page)
         for kind in ("Bug", "Wish", "Question"):

@@ -12,7 +12,7 @@ import time
 import cairo
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
-from . import glyphs, marks, notes, say, theme
+from . import glyphs, marks, notes, picture, say, theme
 from .protocol import Refused
 from .widgets import bar_button, button
 
@@ -39,6 +39,8 @@ class Column(Gtk.Box):
         self.hot = None
         self.open = None
         self.draft = None
+        # The share as it looked when the new note in the editor was begun, or None.
+        self.shot = None
         self.marks_changed = False
         self.pen = False
         # The stroke the pen draws while the button is held.
@@ -245,8 +247,7 @@ class Column(Gtk.Box):
         if action == "add":
             self.draft.marks.append(drawing)
         elif action == "new":
-            self.close_editor()
-            self.draft = notes.Note(self.board.next, "", self.author, [drawing])
+            self.begin(drawing)
         self.ink = notes.Stroke(self.width, [fit.to_share(*at, width, height)])
         drawing.strokes.append(self.ink)
         self.view.redraw(self.draft)
@@ -309,9 +310,15 @@ class Column(Gtk.Box):
         self.view.redraw(*changed)
         return True
 
-    def new_note(self, mark):
-        self.open = None
+    def begin(self, mark):
+        """A new note on mark. The window may show another screen by the time the notes go out,
+        so the note keeps the share as it looks when begun."""
+        self.close_editor()
         self.draft = notes.Note(self.board.next, "", self.author, [mark])
+        self.shot = self.view.snapshot()
+
+    def new_note(self, mark):
+        self.begin(mark)
         self.show_editor(say.NEW_NOTE)
 
     def edit(self, note):
@@ -333,7 +340,7 @@ class Column(Gtk.Box):
         self.view.redraw()
 
     def close_editor(self):
-        self.open = self.draft = self.ink = None
+        self.open = self.draft = self.ink = self.shot = None
         self.marks_changed = False
         self.editor.set_visible(False)
         self.view.redraw()
@@ -364,7 +371,7 @@ class Column(Gtk.Box):
         if self.open is not None:
             self.board.update(self.open, text, author, self.draft.marks)
         else:
-            self.board.add(text, author, self.draft.marks)
+            self.board.add(text, author, self.draft.marks, None if self.shot is None else picture.png(self.shot))
         self.close_editor()
         self.show_notes()
 
@@ -426,11 +433,10 @@ class Column(Gtk.Box):
         return True
 
     def round(self, shot):
-        w, h = shot.get_width(), shot.get_height()
-        shown = self.board.notes
-        return notes.assemble(self.panel.desk.title(self.panel.chosen), w, h, shown,
-                              marks.render(shot, (0, 0, w, h), shown),
-                              lambda note, box: marks.render(shot, box, [note]), notes.sent_now())
+        """The notes each on the picture it was pinned on, and on shot without one."""
+        own = {data: picture.load(data) for data in {n.shot for n in self.board.notes} - {None}}
+        pinned = [(n, own.get(n.shot, shot)) for n in self.board.notes]
+        return notes.assemble(self.panel.desk.title(self.panel.chosen), pinned, shot, marks.render, notes.sent_now())
 
     def keep_open_note(self):
         """Saves the note open in the editor, so typed text goes along."""
@@ -629,6 +635,10 @@ class Pinboard(Window):
     def picture(self, then):
         """A file holds the picture the marks were made on."""
         then(self.shot)
+
+    def snapshot(self):
+        """A new note lies on the picture shown when it was begun."""
+        return self.shot
 
     def show_picture(self, shot):
         """Shows shot as large as it is, or smaller where the screen has less room."""
