@@ -332,9 +332,8 @@ final class ResponderTests: XCTestCase {
     }
 
     func send(_ notes: [Note], round number: Int = 1) {
-        let round = Round(number: number, sent: Date(timeIntervalSince1970: 0), title: "notes.txt", share: desk.share!, image: Data([7]), notes: notes) { _, _, box in
-            Data("\(box)".utf8)
-        }
+        let round = Round(number: number, sent: Date(timeIntervalSince1970: 0), title: "notes.txt", share: desk.share!, shot: filled(1, 1, 1), notes: notes,
+                          overview: { _, _ in Data([7]) }) { _, _, _, box in Data("\(box)".utf8) }
         desk.board.send(round)
     }
 
@@ -360,13 +359,14 @@ final class ResponderTests: XCTestCase {
         XCTAssertEqual(r["width"] as? Int, 1568)
         XCTAssertEqual(r["height"] as? Int, 1200)
         XCTAssertEqual(r["image"] as? String, "Bw==")
+        XCTAssertNil(r["pictures"])
         let notes = try XCTUnwrap(r["notes"] as? [[String: Any]])
         XCTAssertEqual(notes.map { $0["number"] as? Int }, [3, 4])
 
         let bug = notes[0]
         XCTAssertEqual(bug["text"] as? String, "The button is cut off.")
         XCTAssertEqual(bug["author"] as? String, "Junker")
-        for gone in ["x", "y", "width", "height", "pin", "image", "kind"] { XCTAssertNil(bug[gone]) }
+        for gone in ["x", "y", "width", "height", "pin", "image", "kind", "picture"] { XCTAssertNil(bug[gone]) }
         let box = try XCTUnwrap((bug["marks"] as? [[String: Any]])?.first)
         XCTAssertEqual(box["label"] as? String, "3")
         XCTAssertEqual([box["x"], box["y"], box["width"], box["height"]].map { $0 as? Int }, [120, 80, 160, 40])
@@ -380,6 +380,26 @@ final class ResponderTests: XCTestCase {
         XCTAssertEqual(pin["pin"] as? Bool, true)
         XCTAssertNil(pin["width"])
         XCTAssertNil(pin["height"])
+    }
+
+    func testNotesPinnedOnSeveralScreensComeWithAPictureEach() throws {
+        let welcome = filled(1, 0, 0), settings = filled(0, 0, 1), spot = Mark(CGRect(x: 10, y: 10, width: 20, height: 20))
+        let notes = [
+            Note(number: 1, text: "Welcome", author: "", marks: [spot], shot: welcome),
+            Note(number: 2, text: "Settings", author: "", marks: [spot], shot: settings),
+            Note(number: 3, text: "Welcome again", author: "", marks: [spot], shot: welcome),
+        ]
+        desk.board.send(Round(number: 1, sent: Date(timeIntervalSince1970: 0), title: "notes.txt", share: desk.share!, shot: filled(0, 1, 0), notes: notes,
+                              overview: { shot, _ in Data([shot === welcome ? 1 : 2]) }) { _, _, _, _ in Data() })
+        let r = try ask(["cmd": "notes"])
+        XCTAssertEqual(r["image"] as? String, "AQ==")
+        let pictures = try XCTUnwrap(r["pictures"] as? [[String: Any]])
+        XCTAssertEqual(pictures.map { $0["image"] as? String }, ["AQ==", "Ag=="])
+        XCTAssertEqual(pictures.map { $0["notes"] as? [Int] }, [[1, 3], [2]])
+        XCTAssertEqual(pictures.map { $0["width"] as? Int }, [1568, 1568])
+        XCTAssertEqual(pictures.map { $0["height"] as? Int }, [1200, 1200])
+        let sent = try XCTUnwrap(r["notes"] as? [[String: Any]])
+        XCTAssertEqual(sent.map { $0["picture"] as? Int }, [1, 2, 1])
     }
 
     func testANoteBringsItsMarksInOrderWithTheirLabels() throws {

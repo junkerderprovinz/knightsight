@@ -3,8 +3,18 @@ import Foundation
 import XCTest
 @testable import KnightSightCore
 
+/// A picture of the share in a single colour, made the way a capture is.
+func filled(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> Shot {
+    let context = CGContext(data: nil, width: 20, height: 10, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.setFillColor(CGColor(srgbRed: red, green: green, blue: blue, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 20, height: 10))
+    return Shot(context.makeImage()!)
+}
+
 final class PinboardTests: XCTestCase {
     let share = Share(area: CGRect(x: 100, y: 200, width: 800, height: 600), pixelsPerPoint: 2, reachable: true)
+    let blank = filled(1, 1, 1)
     let pin = Mark(CGRect(x: 400, y: 300, width: 0, height: 0))
     let box = Mark(CGRect(x: 10, y: 10, width: 20, height: 20))
     let dot = Mark(.zero)
@@ -22,7 +32,16 @@ final class PinboardTests: XCTestCase {
     }
 
     func round(_ notes: [Note], number: Int = 1) -> Round {
-        Round(number: number, sent: Date(timeIntervalSince1970: 0), title: "notes.txt", share: share, image: Data([7]), notes: notes) { _, _, _ in Data([9]) }
+        Round(number: number, sent: Date(timeIntervalSince1970: 0), title: "notes.txt", share: share, shot: blank, notes: notes,
+              overview: { _, _ in Data([7]) }) { _, _, _, _ in Data([9]) }
+    }
+
+    /// A round whose pictures name the shot they were drawn from and the notes on them, and
+    /// whose crops name their shot.
+    func pictured(_ notes: [Note], sent: Shot, _ names: [(shot: Shot, name: String)]) -> Round {
+        func name(_ shot: Shot) -> String { names.first { $0.shot === shot }!.name }
+        return Round(number: 1, sent: Date(timeIntervalSince1970: 0), title: "t", share: share, shot: sent, notes: notes,
+                     overview: { shot, on in Data("\(name(shot)) \(on.map(\.number))".utf8) }) { shot, _, _, _ in Data("crop of \(name(shot))".utf8) }
     }
 
     func testNumbersCountOnAcrossRoundsAndClearing() {
@@ -265,8 +284,8 @@ final class PinboardTests: XCTestCase {
 
     func testEveryMarkOfANoteGetsItsOwnCrop() {
         var cropped: [String] = []
-        let sent = Round(number: 1, sent: Date(timeIntervalSince1970: 0), title: "notes.txt", share: share, image: Data([7]),
-                         notes: [note(box, Mark(CGRect(x: 820, y: 10, width: 30, height: 30)), pin, number: 5)]) { note, i, area in
+        let sent = Round(number: 1, sent: Date(timeIntervalSince1970: 0), title: "notes.txt", share: share, shot: blank,
+                         notes: [note(box, Mark(CGRect(x: 820, y: 10, width: 30, height: 30)), pin, number: 5)], overview: { _, _ in Data([7]) }) { _, note, i, area in
             cropped.append("\(note.label(i)) \(area)")
             return Data([UInt8(i)])
         }
@@ -350,6 +369,76 @@ final class PinboardTests: XCTestCase {
     func testTheFileLeavesOutAnEmptyAuthor() {
         let page = round([note(box)]).page(Say(german: false))
         XCTAssertFalse(page.contains("class=\"from\""))
+    }
+
+    func testNotesPinnedOnDifferentScreensKeepTheirOwnPictures() {
+        let board = Board()
+        let welcome = filled(1, 0, 0), settings = filled(0, 0, 1), sent = filled(0, 1, 0)
+        board.add("On the welcome dialog", author: "", marks: [box], shot: welcome)
+        board.add("In the settings", author: "", marks: [box], shot: settings)
+        let round = pictured(board.notes, sent: sent, [(welcome, "welcome"), (settings, "settings"), (sent, "sent")])
+        XCTAssertEqual(round.entries.map { $0.marks[0].image }, [Data("crop of welcome".utf8), Data("crop of settings".utf8)])
+        XCTAssertEqual(round.pictures?.map(\.image), [Data("welcome [1]".utf8), Data("settings [2]".utf8)])
+        XCTAssertEqual(round.pictures?.map(\.notes), [[1], [2]])
+        XCTAssertEqual(round.pictures?.map(\.width), [1568, 1568])
+        XCTAssertEqual(round.entries.map(\.picture), [1, 2])
+        XCTAssertEqual(round.image, Data("welcome [1]".utf8))
+    }
+
+    func testNotesPinnedOnTheSameScreenShareOnePicture() {
+        let board = Board()
+        let first = filled(1, 0, 0), again = filled(1, 0, 0), sent = filled(0, 1, 0)
+        board.add("One", author: "", marks: [box], shot: first)
+        board.add("Two", author: "", marks: [pin], shot: again)
+        let round = pictured(board.notes, sent: sent, [(first, "first"), (again, "again"), (sent, "sent")])
+        XCTAssertNil(round.pictures)
+        XCTAssertEqual(round.entries.map(\.picture), [nil, nil])
+        XCTAssertEqual(round.image, Data("first [1, 2]".utf8))
+    }
+
+    func testANoteWithoutAPictureOfItsOwnUsesTheOneTakenWhenSent() {
+        let sent = filled(0, 1, 0)
+        let round = pictured([note(box)], sent: sent, [(sent, "sent")])
+        XCTAssertEqual(round.entries[0].marks[0].image, Data("crop of sent".utf8))
+        XCTAssertEqual(round.image, Data("sent [1]".utf8))
+        XCTAssertNil(round.pictures)
+    }
+
+    func testANotePictureIsBackAfterARestart() throws {
+        let folder = tempFolder()
+        let welcome = filled(1, 0, 0)
+        let board = Board(folder: folder)
+        board.add("Here", author: "", marks: [box], shot: welcome)
+        board.add("Also here", author: "", marks: [pin], shot: filled(1, 0, 0))
+        let notes = Board(folder: folder).notes
+        let shot = try XCTUnwrap(notes.first?.shot)
+        XCTAssertTrue(shot.looksLike(welcome))
+        XCTAssertFalse(shot.looksLike(filled(0, 0, 1)))
+        XCTAssertTrue(notes[1].shot === shot)
+    }
+
+    func testEachPictureIsKeptOnceInTheNotesFile() throws {
+        let folder = tempFolder()
+        let board = Board(folder: folder)
+        board.add("One", author: "", marks: [box], shot: filled(1, 0, 0))
+        board.add("Two", author: "", marks: [box], shot: filled(1, 0, 0))
+        board.add("Three", author: "", marks: [box], shot: filled(0, 0, 1))
+        board.add("Four", author: "", marks: [box])
+        let kept = try json(folder.appendingPathComponent("notes.json"))
+        XCTAssertEqual((kept["shots"] as? [String])?.count, 2)
+        let notes = try XCTUnwrap(kept["notes"] as? [[String: Any]])
+        XCTAssertEqual(notes.map { $0["shot"] as? Int }, [0, 0, 1, nil])
+    }
+
+    func testTheFileShowsEveryPictureWithItsNotes() {
+        let board = Board()
+        let welcome = filled(1, 0, 0), settings = filled(0, 0, 1), sent = filled(0, 1, 0)
+        board.add("One", author: "", marks: [box], shot: welcome)
+        board.add("Two", author: "", marks: [box], shot: settings)
+        board.add("Three", author: "", marks: [pin], shot: settings)
+        let page = pictured(board.notes, sent: sent, [(welcome, "welcome"), (settings, "settings"), (sent, "sent")]).page(Say(german: false))
+        XCTAssertTrue(page.contains("<figcaption>Picture 1: note 1</figcaption>"), page)
+        XCTAssertTrue(page.contains("<figcaption>Picture 2: notes 2, 3</figcaption>"), page)
     }
 
     func json(_ file: URL) throws -> [String: Any] {
@@ -456,8 +545,8 @@ final class PinboardTests: XCTestCase {
 
     func testARoundCarriesTheStrokesOfADrawingInPictureCoordinates() {
         let even = Share(area: CGRect(x: 0, y: 0, width: 800, height: 600), pixelsPerPoint: 1.5, reachable: true)
-        let sent = Round(number: 1, sent: Date(timeIntervalSince1970: 0), title: "t", share: even, image: Data(),
-                         notes: [note(drawing(line(4, 100, 50, 140, 80), line(8, 120, 60, 130, 70)))]) { _, _, _ in Data() }
+        let sent = Round(number: 1, sent: Date(timeIntervalSince1970: 0), title: "t", share: even, shot: blank,
+                         notes: [note(drawing(line(4, 100, 50, 140, 80), line(8, 120, 60, 130, 70)))], overview: { _, _ in Data() }) { _, _, _, _ in Data() }
         let mark = sent.entries[0].marks[0]
         XCTAssertEqual(mark.place, CGRect(x: 144, y: 69, width: 72, height: 57))
         XCTAssertEqual(mark.strokes, [line(6, 150, 75, 210, 120), line(12, 180, 90, 195, 105)])
@@ -465,8 +554,8 @@ final class PinboardTests: XCTestCase {
 
     func testTheFileNamesTheWidthOfEveryStroke() {
         let plain = Share(area: CGRect(x: 0, y: 0, width: 800, height: 600), pixelsPerPoint: 1, reachable: true)
-        let sent = Round(number: 1, sent: Date(timeIntervalSince1970: 0), title: "t", share: plain, image: Data([7]),
-                         notes: [note(drawing(line(4, 10, 10, 30, 30), line(12, 20, 10, 20, 40)))]) { _, _, _ in Data([9]) }
+        let sent = Round(number: 1, sent: Date(timeIntervalSince1970: 0), title: "t", share: plain, shot: blank,
+                         notes: [note(drawing(line(4, 10, 10, 30, 30), line(12, 20, 10, 20, 40)))], overview: { _, _ in Data([7]) }) { _, _, _, _ in Data([9]) }
         let page = sent.page(Say(german: false))
         XCTAssertTrue(page.contains("<p class=\"where\">Drawing, 2 strokes: 4 px, 12 px</p>"))
         XCTAssertTrue(page.contains("background: #ee5396"))
