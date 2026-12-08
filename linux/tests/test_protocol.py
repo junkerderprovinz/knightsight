@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import types
 import unittest
 from unittest import mock
 
@@ -246,7 +247,10 @@ class Notes(unittest.TestCase):
     def test_a_note_arrives_with_its_marks(self):
         panel = Panel(shared=False)
         note = notes.Note(3, "Too tight", "Junker", [notes.Mark(120, 80, 160, 40), notes.Mark(400, 300)])
-        panel.rounds.send(notes.assemble("Editor", 1000, 800, [note], "FRAME", lambda *_: "CROP", "2026-11-15T13:03:12Z"))
+        shot = types.SimpleNamespace(get_width=lambda: 1000, get_height=lambda: 800)
+        panel.rounds.send(notes.assemble("Editor", [(note, shot)], shot,
+                                         lambda _p, box, _n: "FRAME" if box == (0, 0, 1000, 800) else "CROP",
+                                         "2026-11-15T13:03:12Z"))
         reply = ask(panel, cmd="notes")
         self.assertEqual(reply["notes"], [{
             "number": 3, "text": "Too tight", "author": "Junker", "marks": [
