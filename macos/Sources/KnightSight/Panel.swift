@@ -69,6 +69,7 @@ final class Panel: NSObject, NSWindowDelegate {
         pinboard.onClose = { [weak self] in self?.togglePinboard() }
         pinboard.onDone = { [weak self] in self?.sendNotes() }
         pinboard.onSaveFile = { [weak self] in self?.saveNotes() }
+        pinboard.picture = { [weak self] use in self?.picture(then: use) }
         session.marks = Set((frame.edges + [badge.window, cursor.window] + pinboard.windows).map { CGWindowID($0.windowNumber) })
 
         hotkey = Hotkey(stop: { [weak self] in self?.stop() }, pinboard: { [weak self] in self?.togglePinboard() })
@@ -269,15 +270,28 @@ final class Panel: NSObject, NSWindowDelegate {
         let number = board.nextRound
         pinboard.sending = true
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            // Crops keep the screen's own density, so the share is pictured at that and scaled down after.
-            let full = CGSize(width: (share.area.width * share.pixelsPerPoint).rounded(), height: (share.area.height * share.pixelsPerPoint).rounded())
-            let shot = try? desk.picture(size: full)
+            let shot = try? desk.picture(size: Panel.full(share))
             DispatchQueue.main.async { [self] in
                 pinboard.sending = false
                 guard let shot else { return NSSound.beep() }
                 use(RoundPictures.round(number, notes: notes, share: share, shot: shot.image, title: shot.title))
             }
         }
+    }
+
+    /// Pictures the share for a note just begun. A window and a region are both captured
+    /// without KnightSight's own windows, so the pinboard stays out of it.
+    private func picture(then use: @escaping (Shot?) -> Void) {
+        guard let share = desk.currentShare() else { return use(nil) }
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            let shot = try? desk.picture(size: Panel.full(share))
+            DispatchQueue.main.async { use(shot.map { Shot($0.image) }) }
+        }
+    }
+
+    // Crops keep the screen's own density, so the share is pictured at that and scaled down after.
+    private static func full(_ share: Share) -> CGSize {
+        CGSize(width: (share.area.width * share.pixelsPerPoint).rounded(), height: (share.area.height * share.pixelsPerPoint).rounded())
     }
 
     @objc private func tick() {

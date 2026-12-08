@@ -8,6 +8,9 @@ final class Pinboard {
     var onClose: () -> Void = {}
     var onDone: () -> Void = {}
     var onSaveFile: () -> Void = {}
+    /// Takes a picture of the share as it looks, without the pinboard, and hands it over on the
+    /// main thread, or nil where it cannot be taken.
+    var picture: (@escaping (Shot?) -> Void) -> Void = { $0(nil) }
     var sending = false { didSet { refresh() } }
     private(set) var isOpen = false
 
@@ -23,6 +26,10 @@ final class Pinboard {
     /// that grows under it does not push it around. Nil while no card is open.
     private var anchor: CGRect?
     private var marksChanged = false
+    /// The share as it looked when the new note in the editor was begun, once the picture is in.
+    private var shot: Shot?
+    /// Counts the pictures asked for, so one that arrives after its note was closed is let go.
+    private var asked = 0
     private var pen = false
     private var area = CGRect.zero
 
@@ -169,6 +176,13 @@ final class Pinboard {
     }
 
     private func openNew() {
+        shot = nil
+        asked += 1
+        let mine = asked
+        picture { [weak self] shot in
+            guard let self, asked == mine else { return }
+            self.shot = shot
+        }
         editor.load(title: say.newNote, text: "", author: UserDefaults.standard.string(forKey: "author") ?? "", existing: false)
         showEditor()
     }
@@ -271,6 +285,8 @@ final class Pinboard {
         editing = nil
         anchor = nil
         marksChanged = false
+        shot = nil
+        asked += 1
         conceal(editorCard)
         refresh()
     }
@@ -284,7 +300,7 @@ final class Pinboard {
         if let number = editing.number {
             board.update(number, text: text, author: author, marks: editing.marks)
         } else {
-            board.add(text, author: author, marks: editing.marks)
+            board.add(text, author: author, marks: editing.marks, shot: shot)
         }
         closeEditor()
     }
@@ -631,16 +647,18 @@ enum Markers {
     }
 }
 
-/// The pictures of a round, all cut from one capture of the share at the screen's own density.
+/// The pictures of a round, cut from captures of the share at the screen's own density: the
+/// one taken as the notes are sent and those taken as each note was begun.
 enum RoundPictures {
     typealias Drawn = (mark: Mark, label: String)
 
     static func round(_ number: Int, notes: [Note], share: Share, shot: CGImage, title: String) -> Round {
         let whole = CGRect(origin: .zero, size: share.area.size)
-        let every = notes.flatMap { note in note.marks.indices.map { drawn(note, $0) } }
-        let image = picture(shot, of: share, box: whole, scale: share.scale, marks: every)
-        return Round(number: number, sent: Date(), title: title, share: share, image: image, notes: notes) { note, i, box in
-            picture(shot, of: share, box: box, scale: share.cropScale(box), marks: [drawn(note, i)])
+        return Round(number: number, sent: Date(), title: title, share: share, shot: Shot(shot), notes: notes, overview: { shot, pinned in
+            let every = pinned.flatMap { note in note.marks.indices.map { drawn(note, $0) } }
+            return picture(shot.image, of: share, box: whole, scale: share.scale, marks: every)
+        }) { shot, note, i, box in
+            picture(shot.image, of: share, box: box, scale: share.cropScale(box), marks: [drawn(note, i)])
         }
     }
 

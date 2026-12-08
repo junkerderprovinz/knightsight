@@ -200,6 +200,7 @@ public final class Responder {
         reply.width = round.width
         reply.height = round.height
         reply.image = round.image.base64EncodedString()
+        reply.pictures = round.pictures?.map(PictureReply.init)
         reply.notes = round.entries.map { NoteReply($0) }
         return reply
     }
@@ -218,19 +219,36 @@ struct Reply: Encodable {
     var elements: [Element]?
     var round: Int?
     var sent: String?
+    var pictures: [PictureReply]?
     var notes: [NoteReply]?
+}
+
+struct PictureReply: Encodable {
+    let image: String
+    let width: Int
+    let height: Int
+    let notes: [Int]
+
+    init(_ picture: Round.Picture) {
+        image = picture.image.base64EncodedString()
+        width = picture.width
+        height = picture.height
+        notes = picture.notes
+    }
 }
 
 struct NoteReply: Encodable {
     let number: Int
     let text: String
     let author: String
+    let picture: Int?
     let marks: [MarkReply]
 
     init(_ entry: Round.Entry) {
         number = entry.note.number
         text = entry.note.text
         author = entry.note.author
+        picture = entry.picture
         marks = entry.marks.map(MarkReply.init)
     }
 }

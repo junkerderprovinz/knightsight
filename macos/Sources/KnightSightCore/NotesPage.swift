@@ -37,9 +37,16 @@ extension Round {
         <main>
         <h1>\(heading)</h1>
         <p class="meta">\(escaped(say.roundLabel(number))), \(escaped(date.string(from: sent)))</p>
-        <img src="data:image/png;base64,\(image.base64EncodedString())" alt="">
 
         """
+        if let pictures {
+            for (i, picture) in pictures.enumerated() {
+                page += "<figure><figcaption>\(escaped(say.pictureOf(i + 1, notes: picture.notes)))</figcaption>"
+                page += "<img src=\"data:image/png;base64,\(picture.image.base64EncodedString())\" alt=\"\"></figure>\n"
+            }
+        } else {
+            page += "<img src=\"data:image/png;base64,\(image.base64EncodedString())\" alt=\"\">\n"
+        }
         for entry in entries {
             let note = entry.note
             let color = hex(note.marks.first?.color ?? KnightSightCore.Mark.boxColor)

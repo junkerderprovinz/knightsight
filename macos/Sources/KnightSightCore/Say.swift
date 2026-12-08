@@ -120,6 +120,14 @@ public struct Say {
     public func roundLabel(_ number: Int) -> String { pick("Round \(number)", "Runde \(number)") }
     public func from(_ author: String) -> String { pick("from \(author)", "von \(author)") }
 
+    /// The caption of one of a round's pictures, with the notes pinned on it.
+    public func pictureOf(_ number: Int, notes: [Int]) -> String {
+        let list = notes.map(String.init).joined(separator: ", ")
+        return notes.count == 1
+            ? pick("Picture \(number): note \(list)", "Bild \(number): Notiz \(list)")
+            : pick("Picture \(number): notes \(list)", "Bild \(number): Notizen \(list)")
+    }
+
     /// A whole screen as the title of its share, numbered from 1 in the system's order.
     public func screen(_ number: Int, width: Int, height: Int) -> String {
         pick("Screen \(number) (\(width) x \(height))", "Bildschirm \(number) (\(width) x \(height))")

@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 
 /// One line drawn with the pen, its width and points in points from the share's top left.
 public struct Stroke: Equatable {
@@ -110,6 +111,49 @@ public enum PenWidth {
     }
 }
 
+/// A picture of the share as it was when a note was begun, since the window may show another
+/// screen by the time the notes go out. Notes pinned on the same screen hold the same one.
+public final class Shot {
+    public let image: CGImage
+
+    public init(_ image: CGImage) {
+        self.image = image
+    }
+
+    init?(png: Data) {
+        guard let source = CGImageSourceCreateWithData(png as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        self.image = image
+        self.png = png
+    }
+
+    private(set) lazy var png: Data = {
+        let data = NSMutableData()
+        let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, image, nil)
+        CGImageDestinationFinalize(destination)
+        return data as Data
+    }()
+
+    /// Every pixel in one format, so a picture read back from disk compares like a new capture.
+    private lazy var pixels: Data = {
+        let width = image.width, height = image.height
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return Data(bytes: context.data!, count: width * height * 4)
+    }()
+
+    /// Pixel for pixel the same.
+    func looksLike(_ other: Shot) -> Bool {
+        self === other || (image.width == other.image.width && image.height == other.image.height && pixels == other.pixels)
+    }
+}
+
+extension Shot: Equatable {
+    public static func == (a: Shot, b: Shot) -> Bool { a === b }
+}
+
 /// A note on the pinboard with one mark or more, in the order they were made.
 public struct Note: Equatable, Codable {
     static let letters = Array("abcdefghijklmnopqrstuvwxyz")
@@ -119,12 +163,18 @@ public struct Note: Equatable, Codable {
     public var text: String
     public var author: String
     public var marks: [Mark]
+    /// Nil where the note was pinned before a picture could be taken, so it is drawn on the one
+    /// taken when it is sent.
+    public var shot: Shot?
 
-    public init(number: Int, text: String, author: String, marks: [Mark]) {
+    private enum CodingKeys: String, CodingKey { case number, text, author, marks }
+
+    public init(number: Int, text: String, author: String, marks: [Mark], shot: Shot? = nil) {
         self.number = number
         self.text = text
         self.author = author
         self.marks = marks
+        self.shot = shot
     }
 
     /// The number alone for a note with one mark, with a letter in mark order for several.
@@ -191,12 +241,23 @@ public struct Draft: Equatable {
     }
 }
 
-/// What Done sends: the share as look pictures it with every mark drawn on it, and per mark
-/// its place in that picture and a crop around it.
+/// What Done sends: the share as look pictures it with every mark drawn on it, one picture for
+/// each screen the notes were pinned on, and per mark its place in that picture and a crop
+/// around it.
 public struct Round: Codable {
     public struct Entry: Codable {
         public let note: Note
+        /// The note's picture in pictures, counted from 1. Nil while there is one picture.
+        public let picture: Int?
         public let marks: [Mark]
+    }
+
+    /// The share as one or more notes were pinned on it, with only their marks drawn.
+    public struct Picture: Codable {
+        public let image: Data
+        public let width: Int
+        public let height: Int
+        public let notes: [Int]
     }
 
     public struct Mark: Codable {
@@ -214,24 +275,40 @@ public struct Round: Codable {
     public let title: String
     public let width: Int
     public let height: Int
+    /// The first picture.
     public let image: Data
+    /// Every picture, nil when all notes were pinned on one.
+    public let pictures: [Picture]?
     public let entries: [Entry]
 
-    /// Crop gets a note, the index of one of its marks and the box that mark's crop shows, in
-    /// points from the share's top left.
-    public init(number: Int, sent: Date, title: String, share: Share, image: Data, notes: [Note], crop: (Note, Int, CGRect) -> Data) {
+    /// Shot is the share as it was when the notes were sent, the picture of every note without
+    /// one of its own. Overview draws a shot with the marks of the notes pinned on it. Crop gets
+    /// a note's shot, the note, the index of one of its marks and the box that mark's crop
+    /// shows, in points from the share's top left.
+    public init(number: Int, sent: Date, title: String, share: Share, shot: Shot, notes: [Note],
+                overview: (Shot, [Note]) -> Data, crop: (Shot, Note, Int, CGRect) -> Data) {
         self.number = number
         self.sent = sent
         self.title = title
         let size = share.pictureSize
         width = Int(size.width)
         height = Int(size.height)
-        self.image = image
-        entries = notes.sorted { $0.number < $1.number }.map { note in
-            Entry(note: note, marks: note.marks.indices.map { i in
+        let notes = notes.sorted { $0.number < $1.number }
+        func on(_ note: Note) -> Shot { note.shot ?? shot }
+        var shots: [Shot] = []
+        for note in notes where !shots.contains(on(note)) { shots.append(on(note)) }
+        if shots.isEmpty { shots = [shot] }
+        let pictures = shots.map { shot in
+            let pinned = notes.filter { on($0) == shot }
+            return Picture(image: overview(shot, pinned), width: Int(size.width), height: Int(size.height), notes: pinned.map(\.number))
+        }
+        image = pictures[0].image
+        self.pictures = shots.count > 1 ? pictures : nil
+        entries = notes.map { note in
+            Entry(note: note, picture: shots.count > 1 ? shots.firstIndex(of: on(note)).map { $0 + 1 } : nil, marks: note.marks.indices.map { i in
                 let mark = note.marks[i]
                 return Mark(label: note.label(i), place: share.picture(mark.box), strokes: mark.strokes?.map { share.picture($0) },
-                            image: share.cropBox(for: mark.box).map { crop(note, i, $0) })
+                            image: share.cropBox(for: mark.box).map { crop(on(note), note, i, $0) })
             })
         }
     }
@@ -278,8 +355,19 @@ extension Share {
 /// come back onto the pinboard, and a round waits there until the assistant confirms it has
 /// read it. An assistant that does not confirm gets a round once.
 public final class Board {
+    /// Each picture is kept once, and a note names its place in shots.
     private struct Pinned: Codable {
-        let notes: [Note]
+        struct Kept: Codable {
+            let number: Int
+            let text: String
+            let author: String
+            let marks: [Mark]
+            let shot: Int?
+        }
+
+        let notes: [Kept]
+        /// As PNG. Files from before pictures were kept have none.
+        let shots: [Data]?
     }
 
     private let lock = NSLock()
@@ -296,7 +384,11 @@ public final class Board {
         guard let folder else { return }
         if let data = try? Data(contentsOf: folder.appendingPathComponent("notes.json")),
            let pinned = try? JSONDecoder().decode(Pinned.self, from: data) {
-            stored = pinned.notes
+            let shots = (pinned.shots ?? []).map(Shot.init(png:))
+            stored = pinned.notes.map { kept in
+                Note(number: kept.number, text: kept.text, author: kept.author, marks: kept.marks,
+                     shot: kept.shot.flatMap { shots.indices.contains($0) ? shots[$0] : nil })
+            }
             lastNumber = stored.map(\.number).max() ?? 0
             cameBack = !stored.isEmpty
         }
@@ -326,7 +418,13 @@ public final class Board {
 
     private func keepNotes() {
         guard let folder else { return }
-        Board.write(Pinned(notes: stored), to: folder.appendingPathComponent("notes.json"))
+        var shots: [Shot] = []
+        let notes = stored.map { note -> Pinned.Kept in
+            if let shot = note.shot, !shots.contains(shot) { shots.append(shot) }
+            return Pinned.Kept(number: note.number, text: note.text, author: note.author, marks: note.marks,
+                               shot: note.shot.flatMap { shots.firstIndex(of: $0) })
+        }
+        Board.write(Pinned(notes: notes, shots: shots.map(\.png)), to: folder.appendingPathComponent("notes.json"))
     }
 
     private func locked<T>(_ body: () -> T) -> T {
@@ -341,12 +439,14 @@ public final class Board {
     /// Notes from the last run that no share has taken over yet.
     public var restored: Bool { locked { cameBack } }
 
-    /// Numbers count on for as long as the app runs, across rounds.
+    /// Numbers count on for as long as the app runs, across rounds. A note pinned on the same
+    /// screen as one before it shares that note's shot.
     @discardableResult
-    public func add(_ text: String, author: String, marks: [Mark]) -> Note {
+    public func add(_ text: String, author: String, marks: [Mark], shot: Shot? = nil) -> Note {
         locked {
             lastNumber += 1
-            let note = Note(number: lastNumber, text: text, author: author, marks: marks)
+            let kept = shot.map { shot in stored.lazy.compactMap(\.shot).first { $0.looksLike(shot) } ?? shot }
+            let note = Note(number: lastNumber, text: text, author: author, marks: marks, shot: kept)
             stored.append(note)
             keepNotes()
             return note
