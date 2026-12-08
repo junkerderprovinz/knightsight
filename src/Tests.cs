@@ -853,6 +853,24 @@ namespace KnightSight
             Same(Tool.Pin, pinboard.Bar.Tool);
         }
 
+        static void NewNoteTakesAPictureOfTheShareAsItIsPinned()
+        {
+            var board = new Board();
+            board.Toggle(true);
+            var pinboard = new Pinboard(board, 1);
+            int taken = 0;
+            pinboard.Picture = () => { taken++; return Filled(Color.Red); };
+            try
+            {
+                pinboard.Follow(new Rectangle(0, 0, 400, 300), 1);
+                pinboard.Key(Keys.P);
+                pinboard.Pressed(new MouseEventArgs(MouseButtons.Left, 1, 50, 50, 0));
+                pinboard.Released(new MouseEventArgs(MouseButtons.Left, 1, 50, 50, 0));
+                Same(1, taken);
+            }
+            finally { pinboard.Hide(); }
+        }
+
         static void ArrowsWalkOnlyWhileAnElementIsLit()
         {
             True(!new Pinboard(new Board(), 1).Key(Keys.Up), "nothing to walk from");
@@ -1101,6 +1119,105 @@ namespace KnightSight
             Same(210, ((IList)points[1])[0]);
             Same(12.0, ((Dictionary<string, object>)strokes[1])["width"]);
             True(!note.ContainsKey("kind"), "a note has no kind");
+        }
+
+        static Bitmap Filled(Color color)
+        {
+            var bmp = new Bitmap(200, 100);
+            using (var g = Graphics.FromImage(bmp)) g.Clear(color);
+            return bmp;
+        }
+
+        // A corner of a picture, which no mark at 20, 20 reaches.
+        static int Corner(object png)
+        {
+            using (var ms = new MemoryStream(Convert.FromBase64String((string)png)))
+            using (var bmp = new Bitmap(ms))
+                return bmp.GetPixel(1, 1).ToArgb();
+        }
+
+        static void NotesPinnedOnDifferentScreensKeepTheirOwnPictures()
+        {
+            var board = BoardWith();
+            using (var welcome = Filled(Color.Red))
+            using (var settings = Filled(Color.Blue))
+            using (var sent = Filled(Color.Green))
+            {
+                board.Add(Marks(new RectangleF(20, 20, 40, 40)), "On the welcome dialog", "", welcome);
+                board.Add(Marks(new RectangleF(20, 20, 40, 40)), "In the settings", "", settings);
+                var round = board.Seal(sent, 1, "t", DateTime.UtcNow).Fields;
+                Same(Color.Red.ToArgb(), Corner(MarkOf(Field(round, 0), 0)["image"]));
+                Same(Color.Blue.ToArgb(), Corner(MarkOf(Field(round, 1), 0)["image"]));
+                var pictures = (IList)round["pictures"];
+                Same(2, pictures.Count);
+                Same(Color.Red.ToArgb(), Corner(((Dictionary<string, object>)pictures[0])["image"]));
+                Same(Color.Blue.ToArgb(), Corner(((Dictionary<string, object>)pictures[1])["image"]));
+                Same(1, Field(round, 0)["picture"]);
+                Same(2, Field(round, 1)["picture"]);
+                Same(Color.Red.ToArgb(), Corner(round["image"]));
+            }
+        }
+
+        static void NotesPinnedOnTheSameScreenShareOnePicture()
+        {
+            var board = BoardWith();
+            using (var first = Filled(Color.Red))
+            using (var again = Filled(Color.Red))
+            using (var sent = Filled(Color.Green))
+            {
+                board.Add(Marks(new RectangleF(20, 20, 40, 40)), "One", "", first);
+                board.Add(Marks(new RectangleF(80, 20, 40, 40)), "Two", "", again);
+                var round = board.Seal(sent, 1, "t", DateTime.UtcNow).Fields;
+                True(!round.ContainsKey("pictures"), "one picture needs no list");
+                True(!Field(round, 0).ContainsKey("picture"), "nor a number on the note");
+                Same(Color.Red.ToArgb(), Corner(round["image"]));
+            }
+        }
+
+        static void NoteWithoutAPictureOfItsOwnUsesTheOneTakenWhenSent()
+        {
+            var board = BoardWith(new RectangleF(20, 20, 40, 40));
+            using (var sent = Filled(Color.Green))
+            {
+                var round = board.Seal(sent, 1, "t", DateTime.UtcNow).Fields;
+                Same(Color.Green.ToArgb(), Corner(MarkOf(Field(round, 0), 0)["image"]));
+                Same(Color.Green.ToArgb(), Corner(round["image"]));
+            }
+        }
+
+        static void SavedPageShowsEveryPictureWithItsNotes()
+        {
+            var board = BoardWith();
+            string page;
+            using (var welcome = Filled(Color.Red))
+            using (var settings = Filled(Color.Blue))
+            using (var sent = Filled(Color.Green))
+            {
+                board.Add(Marks(new RectangleF(20, 20, 40, 40)), "One", "", welcome);
+                board.Add(Marks(new RectangleF(20, 20, 40, 40)), "Two", "", settings);
+                board.Add(Marks(new RectangleF(80, 20, 40, 40)), "Three", "", settings);
+                page = Board.Page(board.Seal(sent, 1, "t", DateTime.UtcNow));
+            }
+            True(page.Contains(Say.PictureOf(1, new List<int> { 1 })), page);
+            True(page.Contains(Say.PictureOf(2, new List<int> { 2, 3 })), page);
+        }
+
+        static void PictureNamesTheNotesOnIt()
+        {
+            bool german = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de";
+            Same(german ? "Bild 1: Notiz 4" : "Picture 1: note 4", Say.PictureOf(1, new List<int> { 4 }));
+            Same(german ? "Bild 2: Notizen 2, 3" : "Picture 2: notes 2, 3", Say.PictureOf(2, new List<int> { 2, 3 }));
+        }
+
+        static void NotePictureIsBackAfterARestart()
+        {
+            InFolder(folder =>
+            {
+                using (var welcome = Filled(Color.Red)) new Board(folder).Add(Marks(new RectangleF(20, 20, 40, 40)), "Here", "", welcome);
+                var note = new Board(folder).Notes[0];
+                True(note.Shot != null, "the picture comes back");
+                Same(Color.Red.ToArgb(), note.Shot.GetPixel(1, 1).ToArgb());
+            });
         }
 
         static void DrawingSurvivesTheJsonSerializer()

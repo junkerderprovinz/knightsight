@@ -126,6 +126,24 @@ test('gives a drawing with its box and every stroke with its width', async () =>
   });
 });
 
+test('shows every picture the notes were pinned on and which note sits on which', async () => {
+  const screens = {
+    ...ROUND,
+    pictures: [{ image: PNG, width: 1180, height: 720, notes: [3, 4] }, { image: PNG, width: 1180, height: 700, notes: [5, 6] }],
+    notes: ROUND.notes.map((note, i) => ({ ...note, picture: i < 2 ? 1 : 2 })),
+  };
+  await session(() => screens, async (c) => {
+    const { result } = await c.call('tools/call', { name: 'pinboard', arguments: {} });
+    const texts = result.content.filter((part) => part.type === 'text').map((part) => part.text);
+    assert.match(texts[0], /pinned on 2 pictures/);
+    assert.match(texts[0], /^3\. From Junker: The button is cut off\. \(picture 1\)$/m);
+    assert.match(texts[0], /^5\. Call it Open\. \(picture 2\)$/m);
+    assert.ok(texts.includes('Picture 1, 1180 x 720, notes 3, 4:'), texts.join('\n'));
+    assert.ok(texts.includes('Picture 2, 1180 x 700, notes 5, 6:'), texts.join('\n'));
+    assert.equal(result.content.filter((part) => part.type === 'image').length, 7);
+  });
+});
+
 test('leaves out the kind an older KnightSight still sends', async () => {
   const older = { ...ROUND, notes: [{ ...ROUND.notes[0], kind: 'bug' }] };
   await session(() => older, async (c) => {

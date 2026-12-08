@@ -216,6 +216,10 @@ namespace KnightSight
         public static string ScreenTitle(int number, Size size) { return Pick("Screen ", "Bildschirm ") + number + " (" + size.Width + " x " + size.Height + ")"; }
         public static string NoteTitle(int number) { return Pick("Note ", "Notiz ") + number; }
         public static string Round(int number) { return Pick("Round ", "Runde ") + number; }
+        public static string PictureOf(int number, IList<int> notes)
+        {
+            return Pick("Picture ", "Bild ") + number + ": " + (notes.Count == 1 ? Pick("note ", "Notiz ") : Pick("notes ", "Notizen ")) + string.Join(", ", notes);
+        }
         public static string From(string author) { return Pick("from ", "von ") + author; }
         public static string NotesOn(string title) { return Pick("Pinboard notes on ", "Pinnwand-Notizen zu ") + title; }
         public static string Pixels(double width) { return width.ToString("0.#", CultureInfo.CurrentCulture) + " px"; }
@@ -2349,6 +2353,7 @@ namespace KnightSight
         public int Number;
         public string Text, Author;
         public List<Mark> Marks = new List<Mark>();
+        public Bitmap Shot;
 
         public string Label(int mark) { return Label(Number, mark, Marks.Count); }
 
@@ -2647,10 +2652,18 @@ namespace KnightSight
             try
             {
                 var saved = Json().Deserialize<Dictionary<string, object>>(File.ReadAllText(NotesFile));
+                var shots = new List<Bitmap>();
+                object kept, at;
+                if (saved.TryGetValue("shots", out kept))
+                    foreach (string png in (System.Collections.IEnumerable)kept)
+                        using (var ms = new MemoryStream(Convert.FromBase64String(png)))
+                        using (var read = new Bitmap(ms))
+                            shots.Add(new Bitmap(read));
                 var notes = new List<Note>();
                 foreach (Dictionary<string, object> n in (System.Collections.IEnumerable)saved["notes"])
                 {
                     var note = new Note { Number = (int)n["number"], Text = (string)n["text"], Author = (string)n["author"] };
+                    if (n.TryGetValue("shot", out at)) note.Shot = shots[(int)at];
                     foreach (Dictionary<string, object> m in (System.Collections.IEnumerable)n["marks"]) note.Marks.Add(Unpack(m));
                     notes.Add(note);
                 }
@@ -2707,13 +2720,22 @@ namespace KnightSight
         {
             if (folder == null) return;
             var notes = new List<object>();
+            var shots = new List<Bitmap>();
             foreach (var note in Notes)
-                notes.Add(new Dictionary<string, object>
+            {
+                var n = new Dictionary<string, object>
                 {
                     { "number", note.Number }, { "text", note.Text }, { "author", note.Author },
                     { "marks", note.Marks.ConvertAll(m => (object)Pack(m)) },
-                });
-            Write(NotesFile, Json().Serialize(new Dictionary<string, object> { { "notes", notes } }));
+                };
+                if (note.Shot != null)
+                {
+                    if (!shots.Contains(note.Shot)) shots.Add(note.Shot);
+                    n["shot"] = shots.IndexOf(note.Shot);
+                }
+                notes.Add(n);
+            }
+            Write(NotesFile, Json().Serialize(new Dictionary<string, object> { { "notes", notes }, { "shots", shots.ConvertAll(s => (object)Png(s)) } }));
         }
 
         static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; }
@@ -2764,12 +2786,48 @@ namespace KnightSight
             Store();
         }
 
-        public Note Add(IList<Mark> marks, string text, string author)
+        // The shot is the share as it was when the note was pinned, since the window may show
+        // another screen by the time the notes go out.
+        public Note Add(IList<Mark> marks, string text, string author, Bitmap shot = null)
         {
-            var note = new Note { Number = next++, Text = text, Author = author, Marks = Note.Copy(marks) };
+            var note = new Note { Number = next++, Text = text, Author = author, Marks = Note.Copy(marks), Shot = Keep(shot) };
             Notes.Add(note);
             Store();
             return note;
+        }
+
+        // Notes pinned on the same screen share one picture.
+        Bitmap Keep(Bitmap shot)
+        {
+            if (shot == null) return null;
+            foreach (var note in Notes)
+                if (note.Shot != null && Alike(note.Shot, shot)) return note.Shot;
+            return new Bitmap(shot);
+        }
+
+        static bool Alike(Bitmap a, Bitmap b)
+        {
+            if (a.Size != b.Size) return false;
+            var all = new Rectangle(Point.Empty, a.Size);
+            var da = a.LockBits(all, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            var db = b.LockBits(all, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try
+            {
+                var row = new byte[da.Stride];
+                var other = new byte[db.Stride];
+                for (int y = 0; y < a.Height; y++)
+                {
+                    Marshal.Copy(da.Scan0 + y * da.Stride, row, 0, row.Length);
+                    Marshal.Copy(db.Scan0 + y * db.Stride, other, 0, other.Length);
+                    for (int i = 0; i < row.Length; i++) if (row[i] != other[i]) return false;
+                }
+                return true;
+            }
+            finally
+            {
+                a.UnlockBits(da);
+                b.UnlockBits(db);
+            }
         }
 
         public void Update(Note note, IList<Mark> marks, string text, string author)
@@ -2791,10 +2849,39 @@ namespace KnightSight
         // may leave the notes on the pinboard out of it.
         public Round Seal(Bitmap shot, float density, string title, DateTime when, bool approved = false, bool withNotes = true)
         {
+            var going = withNotes ? Notes : new List<Note>();
+            Func<Note, Bitmap> of = note => note.Shot ?? shot;
+            var shots = new List<Bitmap>();
+            foreach (var note in going) if (!shots.Contains(of(note))) shots.Add(of(note));
+            if (shots.Count == 0) shots.Add(shot);
+            var pictures = shots.ConvertAll(s => Overview(s, going.FindAll(note => of(note) == s), density));
+            var notes = new List<object>();
+            foreach (var note in going)
+            {
+                var d = Describe(note, of(note), density, Panel.Scale(of(note).Size));
+                if (shots.Count > 1) d["picture"] = shots.IndexOf(of(note)) + 1;
+                notes.Add(d);
+            }
+            var fields = new Dictionary<string, object>
+            {
+                { "round", rounds + 1 },
+                { "sent", when.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) },
+                { "title", title }, { "width", pictures[0]["width"] }, { "height", pictures[0]["height"] }, { "image", pictures[0]["image"] }, { "notes", notes },
+            };
+            if (shots.Count > 1) fields["pictures"] = pictures.ConvertAll(p => (object)p);
+            if (approved) fields["approved"] = true;
+            var round = new Round { Number = rounds + 1, Fields = fields, KeepsNotes = !withNotes };
+            foreach (var note in going)
+                for (int i = 0; i < note.Marks.Count; i++)
+                    if (note.Marks[i].Element != null) round.Places[note.Label(i)] = note.Marks[i].Element.Shown;
+            return round;
+        }
+
+        // One picture of the share with the marks of the notes pinned on it.
+        static Dictionary<string, object> Overview(Bitmap shot, List<Note> on, float density)
+        {
             double scale = Panel.Scale(shot.Size);
             int w = Math.Max(1, (int)Math.Round(shot.Width * scale)), h = Math.Max(1, (int)Math.Round(shot.Height * scale));
-            var notes = new List<object>();
-            var going = withNotes ? Notes : new List<Note>();
             using (var frame = new Bitmap(w, h))
             {
                 using (var g = Graphics.FromImage(frame))
@@ -2803,23 +2890,14 @@ namespace KnightSight
                     g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                     g.DrawImage(shot, 0, 0, w, h);
                     float k = Math.Max(1, (float)scale * density);
-                    foreach (var note in going)
+                    foreach (var note in on)
                         for (int i = 0; i < note.Marks.Count; i++)
                             Pins.Draw(g, note.Marks[i], note.Label(i), PointF.Empty, (float)(density * scale), k, false);
                 }
-                foreach (var note in going) notes.Add(Describe(note, shot, density, scale));
-                var fields = new Dictionary<string, object>
+                return new Dictionary<string, object>
                 {
-                    { "round", rounds + 1 },
-                    { "sent", when.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) },
-                    { "title", title }, { "width", w }, { "height", h }, { "image", Png(frame) }, { "notes", notes },
+                    { "image", Png(frame) }, { "width", w }, { "height", h }, { "notes", on.ConvertAll(n => (object)n.Number) },
                 };
-                if (approved) fields["approved"] = true;
-                var round = new Round { Number = rounds + 1, Fields = fields, KeepsNotes = !withNotes };
-                foreach (var note in going)
-                    for (int i = 0; i < note.Marks.Count; i++)
-                        if (note.Marks[i].Element != null) round.Places[note.Label(i)] = note.Marks[i].Element.Shown;
-                return round;
             }
         }
 
@@ -2952,7 +3030,19 @@ namespace KnightSight
                 .Append("</style>\n<h1>").Append(e(Say.NotesOn((string)f["title"]))).Append("</h1>\n<p class=\"meta\">")
                 .Append(e(Say.Round(round.Number) + ", " + sent.ToString("g", CultureInfo.CurrentCulture))).Append("</p>\n");
             if (f.ContainsKey("approved")) page.Append("<p class=\"approved\">").Append(e(Say.Approval)).Append("</p>\n");
-            page.Append("<img src=\"data:image/png;base64,").Append(f["image"]).Append("\" alt=\"\">\n");
+            object pictures;
+            if (!f.TryGetValue("pictures", out pictures)) page.Append("<img src=\"data:image/png;base64,").Append(f["image"]).Append("\" alt=\"\">\n");
+            else
+            {
+                int number = 0;
+                foreach (Dictionary<string, object> p in (System.Collections.IEnumerable)pictures)
+                {
+                    var on = new List<int>();
+                    foreach (var n in (System.Collections.IEnumerable)p["notes"]) on.Add(Convert.ToInt32(n, CultureInfo.InvariantCulture));
+                    page.Append("<figure><img src=\"data:image/png;base64,").Append(p["image"]).Append("\" alt=\"\"><figcaption>")
+                        .Append(e(Say.PictureOf(++number, on))).Append("</figcaption></figure>\n");
+                }
+            }
             foreach (Dictionary<string, object> note in (IEnumerable<object>)f["notes"])
             {
                 page.Append("<article>\n<h2>").Append(e(Say.NoteTitle((int)note["number"]))).Append("</h2>\n<p>")
@@ -3919,6 +4009,8 @@ namespace KnightSight
         List<Mark> marks = new List<Mark>();
         // The stroke the pen is drawing while the button is held.
         Stroke ink;
+        // The share as it looked when the note in the editor was begun.
+        Bitmap shot;
         bool marksChanged, adding;
         Note hover, flash;
         DateTime flashStart;
@@ -3933,6 +4025,8 @@ namespace KnightSight
         public Action Finish, Approve, SaveFile, Closed;
         // The windows whose elements can be marked, topmost first, or null for none.
         public Func<List<IntPtr>> Readable;
+        // The share as it looks, for a note just begun, or null where the pinboard would be on it.
+        public Func<Bitmap> Picture;
 
         public Pinboard(Board board, float k)
         {
@@ -4303,7 +4397,7 @@ namespace KnightSight
             editor.Location = at;
         }
 
-        void Pressed(MouseEventArgs e)
+        internal void Pressed(MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left) return;
             var p = new Point(area.X + e.X, area.Y + e.Y);
@@ -4372,7 +4466,7 @@ namespace KnightSight
             Render();
         }
 
-        void Released(MouseEventArgs e)
+        internal void Released(MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left && ink != null)
             {
@@ -4499,6 +4593,11 @@ namespace KnightSight
 
         void Opened()
         {
+            if (editor.Note == null && Picture != null)
+            {
+                if (shot != null) shot.Dispose();
+                shot = Picture();
+            }
             editing = true;
             Anchor();
             editor.Where = Mark.Describe(marks);
@@ -4520,7 +4619,7 @@ namespace KnightSight
         void Save()
         {
             Author = editor.Author;
-            if (editor.Note == null) board.Add(marks, editor.NoteText, editor.Author);
+            if (editor.Note == null) board.Add(marks, editor.NoteText, editor.Author, shot);
             else board.Update(editor.Note, marks, editor.NoteText, editor.Author);
             CloseNote();
         }
@@ -4540,6 +4639,8 @@ namespace KnightSight
         {
             editing = false;
             ink = null;
+            if (shot != null) shot.Dispose();
+            shot = null;
             marks = new List<Mark>();
             marksChanged = false;
             editor.Hide();
@@ -4679,6 +4780,13 @@ namespace KnightSight
             Controls.AddRange(new Control[] { pickWindow, pickRegion, pickScreen, pin, toggle, info, minimise, close });
             pinboard = new Pinboard(board, k) { Finish = FinishPinboard, Approve = ApprovePinboard, SaveFile = SavePinboard, Closed = ClosePinboard };
             // Readable lists the share's own window first, the pinboard wants its menus on top.
+            pinboard.Picture = () =>
+            {
+                var c = chosen;
+                if (c == null || c.Window == IntPtr.Zero) return null;
+                try { return CaptureWindow(c.Window); }
+                catch (Refused) { return null; }
+            };
             pinboard.Readable = () =>
             {
                 var windows = Readable(chosen);

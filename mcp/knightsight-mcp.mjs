@@ -114,7 +114,8 @@ const tools = [
       'Reads the notes the person pinned onto the share in KnightSight\'s pinboard and sent: each with its text, author ' +
       'and the places of its marks (one or more boxes, pins or freehand drawings, labelled 3 or 3a, 3b, a drawing with ' +
       'the width and points of every stroke), ' +
-      'a picture of the share with every mark labelled and a picture of each marked spot. A mark made on an element of the ' +
+      'a picture of the share with every mark labelled, one for each screen the window showed while the notes were pinned, ' +
+      'and a picture of each marked spot. A mark made on an element of the ' +
       'window also names it and the way to it, such as window "Notes" > button "Save". A round sent with All good says ' +
       'that the person approves the preview, with or without notes. Places use the coordinates of the ' +
       'picture, which match look and click as long as the share keeps its size. ' +
@@ -350,18 +351,28 @@ function place(mark) {
 
 function describe(note) {
   const by = note.author ? `From ${note.author}: ` : '';
-  return [`${note.number}. ${by}${note.text}`, ...note.marks.map(place)].join('\n');
+  const on = note.picture ? ` (picture ${note.picture})` : '';
+  return [`${note.number}. ${by}${note.text}${on}`, ...note.marks.map(place)].join('\n');
 }
 
+// A window that showed another screen for each note comes as one picture per screen, and the
+// places of a note are in the picture it was pinned on.
 function round(reply) {
-  const head = `Round ${reply.round}, sent ${reply.sent} on "${reply.title}". The picture is ${reply.width} x ${reply.height}.`;
+  const pictures = reply.pictures ?? [{ image: reply.image, width: reply.width, height: reply.height }];
+  const size = reply.pictures
+    ? `The notes were pinned on ${pictures.length} pictures of the share, and each note's places are in its own picture.`
+    : `The picture is ${reply.width} x ${reply.height}.`;
+  const head = `Round ${reply.round}, sent ${reply.sent} on "${reply.title}". ${size}`;
   const verdict = reply.approved
     ? [`Approved: everything fits. The person looked at the preview and signed it off${reply.notes.length ? ', with the notes below' : ''}.`]
     : [];
   return {
     content: [
       { type: 'text', text: [...verdict, head, ...reply.notes.map(describe)].join('\n') },
-      { type: 'image', data: reply.image, mimeType: 'image/png' },
+      ...pictures.flatMap((p, i) => [
+        ...(reply.pictures ? [{ type: 'text', text: `Picture ${i + 1}, ${p.width} x ${p.height}, ${p.notes.length === 1 ? 'note' : 'notes'} ${p.notes.join(', ')}:` }] : []),
+        { type: 'image', data: p.image, mimeType: 'image/png' },
+      ]),
       ...reply.notes.flatMap((note) => note.marks.flatMap((mark) => [
         { type: 'text', text: `Spot ${mark.label}:` },
         { type: 'image', data: mark.image, mimeType: 'image/png' },
