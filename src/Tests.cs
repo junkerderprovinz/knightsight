@@ -602,6 +602,117 @@ namespace KnightSight
             True(!ControlTree.Markable(false, ControlType.Text), "the words on a link");
         }
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClassW(ref WindowClass c);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string cls, string title, uint style, int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
+        [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr hWnd);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandleW(string name);
+        [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr module, string name);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct WindowClass
+        {
+            public uint Style;
+            public IntPtr Proc;
+            public int ClassExtra, WindowExtra;
+            public IntPtr Instance, Icon, Cursor, Background;
+            public string Menu, Name;
+        }
+
+        // A window of the class Chromium draws a page into, with a button on the page. The class
+        // stays registered for the rest of the run, so a second call finds it there.
+        static IntPtr ChromiumPage(IntPtr parent)
+        {
+            var c = new WindowClass { Proc = GetProcAddress(GetModuleHandleW("user32.dll"), "DefWindowProcW"), Instance = GetModuleHandleW(null), Name = "Chrome_RenderWidgetHostHWND" };
+            RegisterClassW(ref c);
+            const uint childShown = 0x50000000;
+            var page = CreateWindowExW(0, c.Name, "Chrome Legacy Window", childShown, 0, 0, 260, 160, parent, IntPtr.Zero, c.Instance, IntPtr.Zero);
+            CreateWindowExW(0, "BUTTON", "Back up now", childShown, 20, 20, 120, 30, page, IntPtr.Zero, c.Instance, IntPtr.Zero);
+            return page;
+        }
+
+        static Form WindowWithAPage(out IntPtr page)
+        {
+            var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(80, 80), Size = new Size(340, 240) };
+            var frame = new System.Windows.Forms.Panel { Dock = DockStyle.Fill };
+            form.Controls.Add(frame);
+            form.Show();
+            page = ChromiumPage(frame.Handle);
+            return form;
+        }
+
+        // UI Automation asks the test's own windows for their parts, which takes a thread that
+        // keeps their messages moving.
+        static T Pumped<T>(Func<T> walk)
+        {
+            T result = default(T);
+            var walker = new System.Threading.Thread(() => result = walk());
+            walker.Start();
+            while (!walker.Join(10)) Application.DoEvents();
+            return result;
+        }
+
+        static void PageOfAChromiumWindowIsFoundBelowItsFrame()
+        {
+            IntPtr page;
+            using (var form = WindowWithAPage(out page))
+            {
+                var pages = Win.Pages(form.Handle);
+                Same(1, pages.Count);
+                Same(page, pages[0]);
+            }
+        }
+
+        static void ElementOnAPageItsWindowHidesCanBeMarked()
+        {
+            IntPtr page;
+            using (var form = WindowWithAPage(out page))
+            {
+                var parts = Pumped(() => ControlTree.Parts(new List<IntPtr> { form.Handle }));
+                Same(1, parts.FindAll(p => p.Name == "Back up now").Count);
+            }
+        }
+
+        static void ElementOnAPageItsWindowHidesIsLookedAt()
+        {
+            IntPtr page;
+            using (var form = WindowWithAPage(out page))
+            {
+                var found = Pumped(() => ControlTree.Read(new List<IntPtr> { form.Handle }, form.Bounds, 1));
+                Same(1, found.FindAll(e => e.Name == "Back up now").Count);
+            }
+        }
+
+        // A plain window shows its children to UI Automation, so its page is reached twice.
+        static IntPtr PlainWindowWithAPage()
+        {
+            const uint shown = 0x10000000;
+            var window = CreateWindowExW(0, "STATIC", "Plain", shown, 440, 80, 340, 240, IntPtr.Zero, IntPtr.Zero, GetModuleHandleW(null), IntPtr.Zero);
+            ChromiumPage(window);
+            return window;
+        }
+
+        static void ElementReachedThroughTheWindowAndItsPageIsMarkedOnce()
+        {
+            var window = PlainWindowWithAPage();
+            try
+            {
+                var parts = Pumped(() => ControlTree.Parts(new List<IntPtr> { window }));
+                Same(1, parts.FindAll(p => p.Name == "Back up now").Count);
+            }
+            finally { DestroyWindow(window); }
+        }
+
+        static void ElementReachedThroughTheWindowAndItsPageIsLookedAtOnce()
+        {
+            var window = PlainWindowWithAPage();
+            try
+            {
+                var found = Pumped(() => ControlTree.Read(new List<IntPtr> { window }, new Rectangle(440, 80, 340, 240), 1));
+                Same(1, found.FindAll(e => e.Name == "Back up now").Count);
+            }
+            finally { DestroyWindow(window); }
+        }
+
         static void OpenMenuComesBeforeTheWindowUnderIt()
         {
             Same(1, ControlTree.At(Notepad(), new Point(100, 90)));

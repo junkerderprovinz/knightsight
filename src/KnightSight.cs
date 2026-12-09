@@ -77,6 +77,7 @@ namespace KnightSight
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc proc, IntPtr param);
+        [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc proc, IntPtr param);
         [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
         [DllImport("dwmapi.dll")] public static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS margins);
         [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, out RECT r, int size);
@@ -502,14 +503,27 @@ namespace KnightSight
             cache.Add(AutomationElement.IsOffscreenProperty);
             cache.Add(AutomationElement.IsPasswordProperty);
             cache.Add(AutomationElement.IsControlElementProperty);
+            cache.Add(AutomationElement.RuntimeIdProperty);
             var tree = TreeWalker.RawViewWalker;
             var pending = new Queue<Waiting>();
+            var met = new HashSet<string>();
             for (int layer = 0; layer < windows.Count; layer++)
             {
                 AutomationElement top;
                 try { top = AutomationElement.FromHandle(windows[layer]).GetUpdatedCache(cache); }
                 catch (ElementNotAvailableException) { continue; }
-                pending.Enqueue(new Waiting { Element = top, Parent = Add(found, top, -1, layer), Layer = layer });
+                Met(met, top);
+                int own = Add(found, top, -1, layer);
+                pending.Enqueue(new Waiting { Element = top, Parent = own, Layer = layer });
+                foreach (var page in Win.Pages(windows[layer]))
+                {
+                    try
+                    {
+                        var e = AutomationElement.FromHandle(page).GetUpdatedCache(cache);
+                        if (!Met(met, e)) pending.Enqueue(new Waiting { Element = e, Parent = own, Layer = layer });
+                    }
+                    catch (ElementNotAvailableException) { }
+                }
             }
             while (pending.Count > 0 && clock.Elapsed < Budget && found.Count < MostParts)
             {
@@ -519,12 +533,23 @@ namespace KnightSight
                 catch (ElementNotAvailableException) { continue; }
                 while (child != null && clock.Elapsed < Budget && found.Count < MostParts)
                 {
-                    int own = Add(found, child, next.Parent, next.Layer);
-                    pending.Enqueue(new Waiting { Element = child, Parent = own < 0 ? next.Parent : own, Layer = next.Layer });
+                    if (!Met(met, child))
+                    {
+                        int own = Add(found, child, next.Parent, next.Layer);
+                        pending.Enqueue(new Waiting { Element = child, Parent = own < 0 ? next.Parent : own, Layer = next.Layer });
+                    }
                     try { child = tree.GetNextSibling(child, cache); }
                     catch (ElementNotAvailableException) { child = null; }
                 }
             }
+        }
+
+        // True for an element walked before, which then is passed over with everything below it.
+        // A Chromium page is reached from its window and from its own window as well.
+        static bool Met(HashSet<string> met, AutomationElement e)
+        {
+            var id = e.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) as int[];
+            return id != null && !met.Add(string.Join(".", id));
         }
 
         // An element still to be walked, with the index its children hang from: its own, or the
@@ -615,12 +640,23 @@ namespace KnightSight
             cache.Add(AutomationElement.IsOffscreenProperty);
             cache.Add(AutomationElement.IsEnabledProperty);
             cache.Add(AutomationElement.IsPasswordProperty);
+            cache.Add(AutomationElement.RuntimeIdProperty);
             var tree = TreeWalker.ControlViewWalker;
             var pending = new Queue<AutomationElement>();
+            var met = new HashSet<string>();
             foreach (var h in windows)
             {
-                try { pending.Enqueue(AutomationElement.FromHandle(h)); }
-                catch (ElementNotAvailableException) { }
+                var tops = Win.Pages(h);
+                tops.Insert(0, h);
+                foreach (var top in tops)
+                {
+                    try
+                    {
+                        var e = AutomationElement.FromHandle(top).GetUpdatedCache(cache);
+                        if (!Met(met, e)) pending.Enqueue(e);
+                    }
+                    catch (ElementNotAvailableException) { }
+                }
             }
             while (pending.Count > 0 && clock.Elapsed < Budget)
             {
@@ -629,13 +665,16 @@ namespace KnightSight
                 catch (ElementNotAvailableException) { continue; }
                 while (child != null && clock.Elapsed < Budget)
                 {
-                    var c = child.Cached;
-                    var r = c.BoundingRectangle;
-                    var e = r.IsEmpty ? null : Pick(c.ControlType, c.Name,
-                        Rectangle.FromLTRB((int)Math.Floor(r.Left), (int)Math.Floor(r.Top), (int)Math.Ceiling(r.Right), (int)Math.Ceiling(r.Bottom)),
-                        c.IsOffscreen, c.IsEnabled, c.IsPassword);
-                    if (e != null) lock (found) found.Add(e);
-                    pending.Enqueue(child);
+                    if (!Met(met, child))
+                    {
+                        var c = child.Cached;
+                        var r = c.BoundingRectangle;
+                        var e = r.IsEmpty ? null : Pick(c.ControlType, c.Name,
+                            Rectangle.FromLTRB((int)Math.Floor(r.Left), (int)Math.Floor(r.Top), (int)Math.Ceiling(r.Right), (int)Math.Ceiling(r.Bottom)),
+                            c.IsOffscreen, c.IsEnabled, c.IsPassword);
+                        if (e != null) lock (found) found.Add(e);
+                        pending.Enqueue(child);
+                    }
                     try { child = tree.GetNextSibling(child, cache); }
                     catch (ElementNotAvailableException) { child = null; }
                 }
@@ -773,6 +812,19 @@ namespace KnightSight
             Native.EnumWindows((h, p) =>
             {
                 if (Native.IsWindowVisible(h) && !IsCloaked(h) && IsOwnedBy(h, root)) found.Add(h);
+                return true;
+            }, IntPtr.Zero);
+            return found;
+        }
+
+        // The windows Chromium draws a page into. UI Automation reaches the page from the window
+        // above it only while Chromium keeps its accessibility switched on, from this one always.
+        public static List<IntPtr> Pages(IntPtr root)
+        {
+            var found = new List<IntPtr>();
+            Native.EnumChildWindows(root, (h, p) =>
+            {
+                if (Native.IsWindowVisible(h) && Class(h) == "Chrome_RenderWidgetHostHWND") found.Add(h);
                 return true;
             }, IntPtr.Zero);
             return found;
