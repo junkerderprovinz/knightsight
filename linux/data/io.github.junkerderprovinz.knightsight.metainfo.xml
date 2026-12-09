@@ -70,6 +70,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.1.7" date="2026-12-09">
+      <description>
+        <p>Marking in WebView2 and Chromium windows works again on Windows. The Linux build has no changes.</p>
+      </description>
+      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.1.7</url>
+    </release>
     <release version="1.1.6" date="2026-12-08">
       <description>
         <p>Each pinned note keeps a picture of the screen it was pinned on, so notes from different screens of an app each come with their own.</p>

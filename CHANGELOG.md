@@ -4,6 +4,14 @@ Every release is written by hand. The full notes for each release are in
 [`.github/release-notes/`](.github/release-notes/) and on the
 [releases page](https://github.com/junkerderprovinz/knightsight/releases).
 
+## v1.1.7 (2026-12-09)
+
+On Windows, Mark reaches the page inside WebView2 and Chromium windows again, even after Chromium has switched its accessibility off.
+
+## 🐛 Fixed
+
+- **Mark and look reach the page in WebView2 and Chromium windows (Windows).** Chromium links a page into its window's list of controls only while its accessibility is on, and it turns that off again after a while. From then on, Mark found the window but nothing on the page. KnightSight also reads the page from the window Chromium draws it into, so you can mark its cards, buttons and links, and your assistant sees them in a look.
+
 ## v1.1.6 (2026-12-08)
 
 Notes you pin while clicking through an app each keep the screen they were pinned on. On Windows the pinboard holds still over desktop apps, and Mark reaches the cards and sections of a page inside a WebView2 window.
