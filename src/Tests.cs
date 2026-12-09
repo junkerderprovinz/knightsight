@@ -604,7 +604,6 @@ namespace KnightSight
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClassW(ref WindowClass c);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string cls, string title, uint style, int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
-        [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr hWnd);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandleW(string name);
         [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr module, string name);
 
@@ -630,56 +629,14 @@ namespace KnightSight
             return page;
         }
 
-        static Form WindowWithAPage(out IntPtr page)
+        static IntPtr WindowWithAPage()
         {
             var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(80, 80), Size = new Size(340, 240) };
             var frame = new System.Windows.Forms.Panel { Dock = DockStyle.Fill };
             form.Controls.Add(frame);
             form.Show();
-            page = ChromiumPage(frame.Handle);
-            return form;
-        }
-
-        // UI Automation asks the test's own windows for their parts, which takes a thread that
-        // keeps their messages moving.
-        static T Pumped<T>(Func<T> walk)
-        {
-            T result = default(T);
-            var walker = new System.Threading.Thread(() => result = walk());
-            walker.Start();
-            while (!walker.Join(10)) Application.DoEvents();
-            return result;
-        }
-
-        static void PageOfAChromiumWindowIsFoundBelowItsFrame()
-        {
-            IntPtr page;
-            using (var form = WindowWithAPage(out page))
-            {
-                var pages = Win.Pages(form.Handle);
-                Same(1, pages.Count);
-                Same(page, pages[0]);
-            }
-        }
-
-        static void ElementOnAPageItsWindowHidesCanBeMarked()
-        {
-            IntPtr page;
-            using (var form = WindowWithAPage(out page))
-            {
-                var parts = Pumped(() => ControlTree.Parts(new List<IntPtr> { form.Handle }));
-                Same(1, parts.FindAll(p => p.Name == "Back up now").Count);
-            }
-        }
-
-        static void ElementOnAPageItsWindowHidesIsLookedAt()
-        {
-            IntPtr page;
-            using (var form = WindowWithAPage(out page))
-            {
-                var found = Pumped(() => ControlTree.Read(new List<IntPtr> { form.Handle }, form.Bounds, 1));
-                Same(1, found.FindAll(e => e.Name == "Back up now").Count);
-            }
+            ChromiumPage(frame.Handle);
+            return form.Handle;
         }
 
         // A plain window shows its children to UI Automation, so its page is reached twice.
@@ -691,26 +648,79 @@ namespace KnightSight
             return window;
         }
 
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] static extern bool PostThreadMessage(uint thread, uint msg, IntPtr w, IntPtr l);
+
+        // UI Automation asks a window for its parts on the window's own thread, so the window
+        // gets one that keeps its messages moving, as another program's would.
+        static void Beside(Func<IntPtr> make, Action<IntPtr> test)
+        {
+            var ready = new System.Threading.ManualResetEvent(false);
+            var window = IntPtr.Zero;
+            uint thread = 0;
+            var ui = new System.Threading.Thread(() =>
+            {
+                thread = GetCurrentThreadId();
+                window = make();
+                ready.Set();
+                Application.Run();
+            });
+            ui.SetApartmentState(System.Threading.ApartmentState.STA);
+            ui.Start();
+            ready.WaitOne();
+            try { test(window); }
+            finally
+            {
+                const uint quit = 0x0012;
+                PostThreadMessage(thread, quit, IntPtr.Zero, IntPtr.Zero);
+                ui.Join();
+            }
+        }
+
+        static void PageOfAChromiumWindowIsFoundBelowItsFrame()
+        {
+            Beside(WindowWithAPage, window =>
+            {
+                var pages = Win.Pages(window);
+                Same(1, pages.Count);
+                Same("Chrome_RenderWidgetHostHWND", Win.Class(pages[0]));
+            });
+        }
+
+        static void ElementOnAPageItsWindowHidesCanBeMarked()
+        {
+            Beside(WindowWithAPage, window =>
+            {
+                var parts = ControlTree.Parts(new List<IntPtr> { window });
+                Same(1, parts.FindAll(p => p.Name == "Back up now").Count);
+            });
+        }
+
+        static void ElementOnAPageItsWindowHidesIsLookedAt()
+        {
+            Beside(WindowWithAPage, window =>
+            {
+                var found = ControlTree.Read(new List<IntPtr> { window }, Win.Bounds(window), 1);
+                Same(1, found.FindAll(e => e.Name == "Back up now").Count);
+            });
+        }
+
         static void ElementReachedThroughTheWindowAndItsPageIsMarkedOnce()
         {
-            var window = PlainWindowWithAPage();
-            try
+            Beside(PlainWindowWithAPage, window =>
             {
-                var parts = Pumped(() => ControlTree.Parts(new List<IntPtr> { window }));
+                var parts = ControlTree.Parts(new List<IntPtr> { window });
                 Same(1, parts.FindAll(p => p.Name == "Back up now").Count);
-            }
-            finally { DestroyWindow(window); }
+            });
         }
 
         static void ElementReachedThroughTheWindowAndItsPageIsLookedAtOnce()
         {
-            var window = PlainWindowWithAPage();
-            try
+            Beside(PlainWindowWithAPage, window =>
             {
-                var found = Pumped(() => ControlTree.Read(new List<IntPtr> { window }, new Rectangle(440, 80, 340, 240), 1));
+                var found = ControlTree.Read(new List<IntPtr> { window }, Win.Bounds(window), 1);
                 Same(1, found.FindAll(e => e.Name == "Back up now").Count);
-            }
-            finally { DestroyWindow(window); }
+            });
         }
 
         static void OpenMenuComesBeforeTheWindowUnderIt()
