@@ -7,3 +7,4 @@ __pycache__/
 /linux/flatpak/.repo/
 *.flatpak
 knightsight-linux-*.zip
+/target/

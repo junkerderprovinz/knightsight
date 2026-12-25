@@ -1,0 +1,157 @@
+//! The line protocol between the KnightSight panel and its MCP server: one JSON request per
+//! line, answered by one JSON reply per line, over the named pipe on Windows or the loopback
+//! port elsewhere.
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "cmd", rename_all = "lowercase")]
+pub enum Request {
+    Look,
+    Click(Point),
+    Scroll {
+        #[serde(flatten)]
+        at: Target,
+        amount: f64,
+    },
+    Type {
+        text: String,
+    },
+    Key {
+        keys: String,
+    },
+    Notes(Notes),
+}
+
+/// Where a pointer action lands and how.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Point {
+    #[serde(flatten)]
+    pub at: Target,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub right: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub double: bool,
+    /// Bring the window forward and send real input when posted messages are not enough.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub foreground: bool,
+}
+
+/// A control from the last look, or a spot in window coordinates.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "TargetWire", into = "TargetWire")]
+pub enum Target {
+    Element(String),
+    Spot { x: f64, y: f64 },
+}
+
+#[derive(Serialize, Deserialize)]
+struct TargetWire {
+    #[serde(rename = "ref", default, skip_serializing_if = "Option::is_none")]
+    element: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    x: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    y: Option<f64>,
+}
+
+impl TryFrom<TargetWire> for Target {
+    type Error = &'static str;
+
+    fn try_from(wire: TargetWire) -> Result<Self, Self::Error> {
+        match wire {
+            TargetWire { element: Some(element), .. } => Ok(Target::Element(element)),
+            TargetWire { x: Some(x), y: Some(y), .. } => Ok(Target::Spot { x, y }),
+            _ => Err("needs a ref or both x and y"),
+        }
+    }
+}
+
+impl From<Target> for TargetWire {
+    fn from(target: Target) -> Self {
+        match target {
+            Target::Element(element) => TargetWire { element: Some(element), x: None, y: None },
+            Target::Spot { x, y } => TargetWire { element: None, x: Some(x), y: Some(y) },
+        }
+    }
+}
+
+/// Pinboard notes: mark the first `read` as handled, or fetch them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Notes {
+    Confirm {
+        read: u64,
+    },
+    Fetch {
+        #[serde(default, skip_serializing_if = "is_false")]
+        unread: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        confirm: bool,
+    },
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Reply {
+    pub ok: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// Set on a failed action whose input may still have reached the window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivered: Option<Delivered>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// The shared window as a base64 PNG.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub elements: Vec<Element>,
+    /// Fields only some replies carry, such as the pinboard's round and notes.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Delivered {
+    Maybe,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Element {
+    pub r#ref: String,
+    pub role: String,
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// One message as a single line, newline included.
+pub fn encode<T: Serialize>(message: &T) -> String {
+    let mut line = serde_json::to_string(message).expect("protocol types always serialize");
+    line.push('\n');
+    line
+}
+
+pub fn decode<T: DeserializeOwned>(line: &str) -> serde_json::Result<T> {
+    serde_json::from_str(line.trim_end())
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
+}
+
+#[cfg(test)]
+mod tests;
