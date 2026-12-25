@@ -1,0 +1,20 @@
+[package]
+name = "knightsight-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+knightsight-protocol = { path = "../protocol" }
+futures = "0.3"
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io"] }
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[[test]]
+name = "desk"
+harness = false

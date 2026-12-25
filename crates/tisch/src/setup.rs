@@ -1,0 +1,117 @@
+//! The plain decisions around the desk: how the helper is started and told what to do, what
+//! Firefox needs there, and where the host window goes.
+
+use crate::wire::Sid;
+use std::path::{Path, PathBuf};
+
+/// The logon task that starts the helper in every session of the user.
+pub const TASK_NAME: &str = "KnightSight desk";
+
+/// What the helper binary was started to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Mode {
+    /// Inside the child session: answer the main process on the pipe.
+    Serve,
+    /// Elevated: switch child sessions on and register the logon task for this user.
+    Enable(Sid),
+    /// Elevated: switch child sessions off and remove the logon task.
+    Disable,
+}
+
+impl Mode {
+    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Mode, String> {
+        let args: Vec<String> = args.into_iter().collect();
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        match args.as_slice() {
+            [] | ["serve"] => Ok(Mode::Serve),
+            ["enable", sid] => Sid::parse(sid).map(Mode::Enable).ok_or_else(|| format!("not a SID: {sid}")),
+            ["disable"] => Ok(Mode::Disable),
+            _ => Err("usage: knightsight-desk-helper [serve | enable <sid> | disable]".to_owned()),
+        }
+    }
+}
+
+pub fn logon_task_xml(sid: &Sid, helper: &str) -> String {
+    let helper = xml_escape(helper);
+    format!(
+        concat!(
+            r#"<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">"#,
+            "<RegistrationInfo><Description>Lets KnightSight start programs on its own desk.</Description></RegistrationInfo>",
+            "<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{sid}</UserId></LogonTrigger></Triggers>",
+            r#"<Principals><Principal id="Author">"#,
+            "<UserId>{sid}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel>",
+            "</Principal></Principals>",
+            "<Settings>",
+            "<MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>",
+            "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>",
+            "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>",
+            "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>",
+            "</Settings>",
+            r#"<Actions Context="Author"><Exec><Command>{helper}</Command><Arguments>serve</Arguments></Exec></Actions>"#,
+            "</Task>",
+        ),
+        sid = sid,
+        helper = helper,
+    )
+}
+
+fn xml_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// A second Firefox for the same user refuses to start next to the first one unless it has a
+/// profile of its own and is kept from handing the request over to the running instance.
+pub fn firefox_args(profile: &Path, url: &str) -> Vec<String> {
+    vec!["-no-remote".into(), "-profile".into(), profile.display().to_string(), url.into()]
+}
+
+pub fn firefox_candidates(local_app_data: Option<&Path>, program_files: Option<&Path>) -> Vec<PathBuf> {
+    [local_app_data, program_files].into_iter().flatten().map(|base| base.join("Mozilla Firefox").join("firefox.exe")).collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Size {
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Default for Size {
+    fn default() -> Self {
+        Size { width: 1280, height: 800 }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rect {
+    pub left: i32,
+    pub top: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Off to the right of every screen but still shown, because input sent inside the child
+/// session only arrives while the host window is neither minimized nor hidden.
+pub fn park(screens: Rect, size: Size) -> Rect {
+    let right = screens.left + screens.width as i32;
+    let bottom = screens.top + screens.height as i32;
+    Rect { left: right, top: bottom - size.height as i32, width: size.width, height: size.height }
+}
+
+pub fn centre(screen: Size, size: Size) -> Rect {
+    let offset = |outer: u32, inner: u32| (outer.saturating_sub(inner) / 2) as i32;
+    Rect { left: offset(screen.width, size.width), top: offset(screen.height, size.height), width: size.width, height: size.height }
+}
+
+#[cfg(test)]
+mod tests;

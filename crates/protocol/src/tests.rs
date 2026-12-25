@@ -60,3 +60,60 @@ fn one_line_holds_one_message() {
     assert!(line.ends_with('\n') && !line[..line.len() - 1].contains('\n'));
     assert_eq!(decode::<Request>(&line).unwrap(), Request::Look);
 }
+
+#[test]
+fn a_reply_with_only_a_round_number_brings_no_notes() {
+    let reply: Reply = serde_json::from_value(json!({"ok": true, "round": 1})).unwrap();
+    assert_eq!(reply.round().unwrap(), None);
+}
+
+#[test]
+fn a_round_reads_boxes_pins_drawings_and_marked_elements() {
+    let reply: Reply = serde_json::from_value(json!({
+        "ok": true, "round": 2, "sent": "2026-11-15T13:03:12Z", "title": "Notepad", "width": 1180, "height": 720, "image": "iVBOR",
+        "notes": [
+            {"number": 3, "text": "Cut off.", "author": "Junker", "marks": [
+                {"label": "3a", "x": 120, "y": 80, "width": 160, "height": 40, "image": "A"},
+                {"label": "3b", "x": 400, "y": 300, "pin": true, "image": "B"},
+                {"label": "3c", "x": 50, "y": 30, "width": 40, "height": 24, "image": "C",
+                 "element": {"type": "menu item", "name": "Edit", "path": "window \"Notepad\" > menu item \"Edit\""}},
+                {"label": "3d", "x": 144, "y": 69, "width": 72, "height": 57, "drawing": true, "image": "D",
+                 "strokes": [{"width": 12.5, "points": [[150, 75], [180, 100]]}]}
+            ]}
+        ]
+    }))
+    .unwrap();
+    let round = reply.round().unwrap().unwrap();
+    assert_eq!((round.round, round.sent.as_str(), round.title.as_str(), round.width, round.height), (2, "2026-11-15T13:03:12Z", "Notepad", 1180, 720));
+    assert!(!round.approved && round.pictures.is_none());
+    let marks = &round.notes[0].marks;
+    assert_eq!((marks[0].x, marks[0].width), (120.0, 160.0));
+    assert!(marks[1].pin && !marks[1].drawing);
+    assert_eq!(marks[2].element.as_ref().unwrap().path, "window \"Notepad\" > menu item \"Edit\"");
+    assert_eq!(marks[3].strokes, vec![Stroke { width: 12.5, points: vec![[150.0, 75.0], [180.0, 100.0]] }]);
+}
+
+#[test]
+fn a_round_from_several_screens_says_which_notes_sit_on_which_picture() {
+    let reply: Reply = serde_json::from_value(json!({
+        "ok": true, "round": 4, "sent": "2026-11-15T13:09:40Z", "title": "Preview", "approved": true,
+        "pictures": [{"image": "A", "width": 800, "height": 600, "notes": [1]}, {"image": "B", "width": 800, "height": 580, "notes": [2]}],
+        "notes": [{"number": 1, "text": "Here.", "picture": 1, "marks": []}, {"number": 2, "text": "There.", "picture": 2, "marks": []}]
+    }))
+    .unwrap();
+    let round = reply.round().unwrap().unwrap();
+    assert!(round.approved);
+    assert_eq!(round.pictures.unwrap()[1], Picture { image: "B".into(), width: 800, height: 580, notes: vec![2] });
+    assert_eq!(round.notes[1].picture, Some(2));
+    assert_eq!(round.notes[0].author, "");
+}
+
+#[test]
+fn a_note_still_reads_when_an_older_panel_adds_its_kind() {
+    let reply: Reply = serde_json::from_value(json!({
+        "ok": true, "round": 1, "sent": "s", "title": "t", "width": 1, "height": 1, "image": "A",
+        "notes": [{"number": 1, "text": "Hm.", "kind": "bug", "marks": []}]
+    }))
+    .unwrap();
+    assert_eq!(reply.round().unwrap().unwrap().notes[0].text, "Hm.");
+}

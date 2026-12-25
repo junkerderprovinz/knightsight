@@ -121,6 +121,95 @@ pub struct Reply {
     pub extra: Map<String, Value>,
 }
 
+impl Reply {
+    /// The pinboard round this reply brings, if it brings notes. A reply to an ask with no
+    /// unread round carries the round number alone.
+    pub fn round(&self) -> serde_json::Result<Option<Round>> {
+        if !self.extra.contains_key("notes") {
+            return Ok(None);
+        }
+        serde_json::to_value(self).and_then(serde_json::from_value).map(Some)
+    }
+}
+
+/// Notes the person pinned onto the share and sent together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Round {
+    pub round: u64,
+    pub sent: String,
+    pub title: String,
+    #[serde(default)]
+    pub width: u32,
+    #[serde(default)]
+    pub height: u32,
+    #[serde(default)]
+    pub image: String,
+    /// Sent with All good: the person signed the preview off.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub approved: bool,
+    pub notes: Vec<Note>,
+    /// One picture per screen the window showed while the notes were pinned, in place of
+    /// the single image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<Vec<Picture>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Note {
+    pub number: u32,
+    pub text: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<u32>,
+    #[serde(default)]
+    pub marks: Vec<Mark>,
+}
+
+/// A box, a pin or a freehand drawing, with a crop of the spot it marks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Mark {
+    pub label: String,
+    pub x: f64,
+    pub y: f64,
+    #[serde(default)]
+    pub width: f64,
+    #[serde(default)]
+    pub height: f64,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pin: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub drawing: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub strokes: Vec<Stroke>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub element: Option<MarkedElement>,
+    pub image: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Stroke {
+    pub width: f64,
+    pub points: Vec<[f64; 2]>,
+}
+
+/// The control a mark was made on and the way to it from the window.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MarkedElement {
+    #[serde(rename = "type")]
+    pub role: String,
+    pub name: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Picture {
+    pub image: String,
+    pub width: u32,
+    pub height: u32,
+    pub notes: Vec<u32>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Delivered {
