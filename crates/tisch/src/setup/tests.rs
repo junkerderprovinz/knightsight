@@ -1,0 +1,88 @@
+use super::*;
+use std::path::Path;
+
+const SID: &str = "S-1-5-21-1004336348-1177238915-682003330-1001";
+
+fn args(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn the_helper_serves_unless_told_otherwise() {
+    assert_eq!(Mode::parse(args(&[])), Ok(Mode::Serve));
+    assert_eq!(Mode::parse(args(&["serve"])), Ok(Mode::Serve));
+}
+
+#[test]
+fn enabling_names_the_user_it_is_for() {
+    assert_eq!(Mode::parse(args(&["enable", SID])), Ok(Mode::Enable(Sid::parse(SID).unwrap())));
+    assert!(Mode::parse(args(&["enable"])).is_err());
+    assert!(Mode::parse(args(&["enable", "S-1-5-21;(A;;GA;;;WD)"])).is_err());
+    assert!(Mode::parse(args(&["enable", SID, "extra"])).is_err());
+}
+
+#[test]
+fn disabling_takes_no_arguments() {
+    assert_eq!(Mode::parse(args(&["disable"])), Ok(Mode::Disable));
+    assert!(Mode::parse(args(&["disable", SID])).is_err());
+    assert!(Mode::parse(args(&["format"])).is_err());
+}
+
+#[test]
+fn the_logon_task_runs_the_helper_for_that_user_in_every_session() {
+    let xml = logon_task_xml(&Sid::parse(SID).unwrap(), r"C:\Program Files\KnightSight\knightsight-desk-helper.exe");
+    assert!(xml.contains(&format!("<LogonTrigger><Enabled>true</Enabled><UserId>{SID}</UserId></LogonTrigger>")));
+    assert!(xml.contains(&format!("<UserId>{SID}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel>")));
+    assert!(xml.contains("<MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>"));
+    assert!(xml.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
+    assert!(xml.contains(r"<Command>C:\Program Files\KnightSight\knightsight-desk-helper.exe</Command><Arguments>serve</Arguments>"));
+}
+
+#[test]
+fn a_helper_path_cannot_break_out_of_the_task_xml() {
+    let xml = logon_task_xml(&Sid::parse(SID).unwrap(), r#"C:\a&b\<x>"q'.exe"#);
+    assert!(xml.contains(r"<Command>C:\a&amp;b\&lt;x&gt;&quot;q&apos;.exe</Command>"));
+}
+
+#[test]
+fn firefox_gets_its_own_profile_and_no_remote() {
+    let profile = Path::new(r"C:\Users\me\AppData\Local\KnightSight\desk\firefox");
+    assert_eq!(
+        firefox_args(profile, "https://example.org"),
+        args(&["-no-remote", "-profile", r"C:\Users\me\AppData\Local\KnightSight\desk\firefox", "https://example.org"])
+    );
+}
+
+#[test]
+fn firefox_is_looked_for_in_the_user_install_first() {
+    let found = firefox_candidates(Some(Path::new(r"C:\Users\me\AppData\Local")), Some(Path::new(r"C:\Program Files")));
+    assert_eq!(
+        found,
+        vec![
+            PathBuf::from(r"C:\Users\me\AppData\Local\Mozilla Firefox\firefox.exe"),
+            PathBuf::from(r"C:\Program Files\Mozilla Firefox\firefox.exe"),
+        ]
+    );
+    assert_eq!(firefox_candidates(None, None), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn a_parked_host_sits_just_past_the_right_edge_of_the_screens() {
+    let screens = Rect { left: -1920, top: -200, width: 4480, height: 1640 };
+    let size = Size { width: 1280, height: 800 };
+    let parked = park(screens, size);
+    assert_eq!(parked, Rect { left: 2560, top: 640, width: 1280, height: 800 });
+    assert!(parked.left >= screens.left + screens.width as i32, "overlaps the screens");
+}
+
+#[test]
+fn a_shown_host_is_centred_on_the_primary_screen() {
+    let shown = centre(Size { width: 1920, height: 1080 }, Size { width: 1280, height: 800 });
+    assert_eq!(shown, Rect { left: 320, top: 140, width: 1280, height: 800 });
+}
+
+#[test]
+fn a_host_larger_than_the_screen_starts_at_its_corner() {
+    let shown = centre(Size { width: 1024, height: 768 }, Size { width: 1280, height: 800 });
+    assert_eq!(shown, Rect { left: 0, top: 0, width: 1280, height: 800 });
+}
