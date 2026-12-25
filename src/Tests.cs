@@ -1532,6 +1532,26 @@ namespace KnightSight
             }
         }
 
+        // Browsers such as Firefox run all their windows on one thread, and that thread has one focus.
+        static void KeysIgnoreAFocusInAnotherWindowOfTheSameThread()
+        {
+            using (var shared = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(40, 40), Size = new Size(300, 200) })
+            using (var other = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(380, 40), Size = new Size(300, 200) })
+            {
+                var sharedBox = new TextBox();
+                var otherBox = new TextBox();
+                shared.Controls.Add(sharedBox);
+                other.Controls.Add(otherBox);
+                shared.Show();
+                other.Show();
+                other.Activate();
+                otherBox.Focus();
+                Application.DoEvents();
+                Same(otherBox.Handle, Win.KeyTarget(other.Handle));
+                Same(IntPtr.Zero, Win.KeyTarget(shared.Handle));
+            }
+        }
+
         // A form kept off the taskbar gets a hidden owner window from WinForms, and that owner
         // may lie between the share and the marks above it.
         static void MarksRightAboveTheShareStayPutOverTheirHiddenOwners()

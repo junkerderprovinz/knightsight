@@ -906,13 +906,16 @@ namespace KnightSight
             return p;
         }
 
-        // Each thread keeps its own focus, whether or not it is in front.
+        // Each thread keeps its own focus, whether or not it is in front. Zero means that focus
+        // sits in another window of the same thread, as with two Firefox windows, so posted keys
+        // would land there.
         public static IntPtr KeyTarget(IntPtr root)
         {
             uint pid;
             var info = new Native.GUITHREADINFO { cbSize = Marshal.SizeOf(typeof(Native.GUITHREADINFO)) };
             Native.GetGUIThreadInfo(Native.GetWindowThreadProcessId(root, out pid), ref info);
-            return info.focus != IntPtr.Zero ? info.focus : root;
+            if (info.focus == IntPtr.Zero) return root;
+            return Root(info.focus) == root ? info.focus : IntPtr.Zero;
         }
 
         public static uint IdleMilliseconds()
@@ -5868,6 +5871,11 @@ namespace KnightSight
             if (Win.IsBrowser(root) && showing != root && !Win.IsOwnedBy(showing, root))
             {
                 var target = Win.KeyTarget(root);
+                if (target == IntPtr.Zero)
+                {
+                    Foreground(root, () => Input.Scroll(p.X, p.Y, notches));
+                    return "Scrolled, briefly in the foreground.";
+                }
                 for (int i = 3 * Math.Abs(notches); i > 0; i--) Input.PostKey(target, notches > 0 ? (ushort)0x28 : (ushort)0x26, false);
                 return "Scrolled with the arrow keys, since the spot is covered. They act where the last click went.";
             }
@@ -5898,12 +5906,13 @@ namespace KnightSight
                 Foreground(dialog, () => Input.Type(text));
                 return "Typed into the dialog \"" + Win.Title(dialog) + "\", briefly in the foreground.";
             }
-            if (Win.NeedsForeground(root))
+            var target = Win.KeyTarget(root);
+            if (Win.NeedsForeground(root) || target == IntPtr.Zero)
             {
                 Foreground(root, () => Input.Type(text));
                 return "Typed, briefly in the foreground.";
             }
-            Input.PostText(Win.KeyTarget(root), text);
+            Input.PostText(target, text);
             return "Typed.";
         }
 
@@ -5919,12 +5928,13 @@ namespace KnightSight
                 return "Pressed in the dialog \"" + Win.Title(dialog) + "\", briefly in the foreground.";
             }
             // Chromium only runs key combinations in a window that really is active.
-            if (Win.NeedsForeground(root) || (Win.IsChromium(root) && keys.Contains("+")))
+            var target = Win.KeyTarget(root);
+            if (Win.NeedsForeground(root) || target == IntPtr.Zero || (Win.IsChromium(root) && keys.Contains("+")))
             {
                 Foreground(root, () => Input.Press(keys));
                 return "Pressed, briefly in the foreground.";
             }
-            Input.PostCombo(root, Win.KeyTarget(root), keys);
+            Input.PostCombo(root, target, keys);
             return "Pressed.";
         }
     }
