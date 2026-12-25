@@ -84,6 +84,12 @@
     box-shadow: var(--elevation-float);
   }
 
+  /* The strip's segments default to the meta size and would sit smaller than
+     the buttons beside them. */
+  .bar :global(.glim-sel-seg) {
+    font-size: var(--text-body);
+  }
+
   .bar.is-tinted {
     background: color-mix(in srgb, var(--item-hue) 28%, var(--stone-surface));
   }

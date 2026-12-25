@@ -3,6 +3,7 @@
   import type { FakeBackend, Scenario } from '../lib/backend/fake'
   import type { Backend, ErrorCode, Snapshot } from '../lib/backend/types'
   import type { Lang } from '../lib/i18n'
+  import type { Key } from '../lib/strings'
   import { lang, setLang, t } from '../lib/locale.svelte'
   import PinboardView from '../pinboard/PinboardView.svelte'
   import Shell from '../Shell.svelte'
@@ -13,10 +14,10 @@
 
   const fake = $derived(backend?.kind === 'fake' ? (backend as FakeBackend) : null)
 
-  const GROUPS: { scenarios: Scenario[] }[] = [
-    { scenarios: ['empty', 'waiting', 'picking', 'picked', 'shared', 'working', 'error', 'unreachable'] },
-    { scenarios: ['pinboard', 'editing', 'list', 'sent', 'fetched', 'approved'] },
-    { scenarios: ['deskAbsent', 'deskSettingUp', 'deskClosed', 'deskOpen', 'deskFailed', 'deskUnsupported'] },
+  const GROUPS: { title: Key; scenarios: Scenario[] }[] = [
+    { title: 'share.title', scenarios: ['empty', 'waiting', 'picking', 'picked', 'shared', 'working', 'error', 'unreachable'] },
+    { title: 'pinboard.title', scenarios: ['pinboard', 'editing', 'list', 'sent', 'fetched', 'approved'] },
+    { title: 'desk.title', scenarios: ['deskAbsent', 'deskSettingUp', 'deskClosed', 'deskOpen', 'deskFailed', 'deskUnsupported'] },
   ]
 </script>
 
@@ -38,22 +39,31 @@
           onChange={(next) => setLang(next as Lang)}
           inline
         />
-        {#each GROUPS as group, i (i)}
-          <div class="preview-group">
-            {#each group.scenarios as scenario (scenario)}
-              <Button label={scenario} labelKey={null} keepLabel onClick={() => fake?.scenario(scenario)} />
-            {/each}
-          </div>
+        {#each GROUPS as group (group.title)}
+          <section class="preview-group">
+            <h3 class="preview-group-title">{t(group.title)}</h3>
+            <div class="preview-group-buttons">
+              {#each group.scenarios as scenario (scenario)}
+                <Button label={t(`preview.${scenario}`)} labelKey={null} keepLabel onClick={() => fake?.scenario(scenario)} />
+              {/each}
+              {#if group.title === 'pinboard.title' && snap.pinboard.open}
+                <Button label={t('preview.placeSpot', { tool: t(`pinboard.${snap.pinboard.tool}`) })} labelKey={null} keepLabel onClick={() => fake?.placeSpot()} />
+              {/if}
+            </div>
+          </section>
         {/each}
-        {#if snap.pinboard.open}
-          <Button label={`placeSpot (${snap.pinboard.tool})`} labelKey={null} keepLabel onClick={() => fake?.placeSpot()} />
-        {/if}
       </div>
     </Card>
 
-    <div class="preview-share" style:background-image={snap.shared && snap.preview ? `url("${snap.preview}")` : undefined}>
+    <section class="preview-stage" aria-label={t('preview.stage')}>
+      <span class="preview-stage-caption">{t('preview.stage')}</span>
       <PinboardView {snap} {act} />
-    </div>
+      {#if snap.shared && snap.preview}
+        <img class="preview-share" src={snap.preview} alt="" />
+      {:else}
+        <p class="preview-share-empty">{t('preview.stageEmpty')}</p>
+      {/if}
+    </section>
   </aside>
 </div>
 
@@ -90,22 +100,50 @@
   }
 
   .preview-controls,
+  .preview-group,
+  .preview-stage {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
   .preview-group {
+    gap: var(--space-2);
+  }
+
+  .preview-group-title,
+  .preview-stage-caption {
+    margin: 0;
+    font-size: var(--text-meta);
+    font-weight: var(--font-weight-strong);
+    color: var(--stone-text-sub);
+  }
+
+  .preview-group-buttons {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
   }
 
-  .preview-controls {
-    flex-direction: column;
-    gap: var(--space-4);
+  /* The sketch stands for another app on the desktop, so it keeps its own
+     light colours in the dark theme. */
+  .preview-share {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    border-radius: var(--radius-card);
+    box-shadow: var(--elevation-float);
   }
 
-  .preview-share {
-    min-height: 24rem;
+  .preview-share-empty {
+    margin: 0;
     padding: var(--space-6);
+    border: 1px dashed var(--hairline);
     border-radius: var(--radius-card);
-    background: var(--stone-surface2) center / cover no-repeat;
+    color: var(--stone-text-muted);
+    font-size: var(--text-body);
+    text-align: center;
   }
 
   :global(body:has(.preview)) {

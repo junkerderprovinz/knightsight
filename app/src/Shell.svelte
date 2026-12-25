@@ -1,7 +1,8 @@
 <script lang="ts">
   import { PageHead, WindowBar } from '@glimstone/svelte'
-  import logo from './assets/logo.svg?raw'
+  import logoSvg from './assets/logo.svg?raw'
   import type { Backend, ErrorCode, Snapshot } from './lib/backend/types'
+  import { rawSnippet } from './lib/icons'
   import { t, words } from './lib/locale.svelte'
   import DeskCard from './panel/DeskCard.svelte'
   import ShareCard from './panel/ShareCard.svelte'
@@ -15,6 +16,7 @@
     frame,
   }: { snap: Snapshot; error: ErrorCode | null; backend: Backend | null; act: (call: (b: Backend) => Promise<unknown>) => void; frame: boolean } = $props()
 
+  const logo = rawSnippet(logoSvg)
   let page = $state<'main' | 'settings'>('main')
   let maximised = $state(false)
 </script>

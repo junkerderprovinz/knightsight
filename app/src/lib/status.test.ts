@@ -29,7 +29,7 @@ describe('status', () => {
 
   it('says what the assistant does while it works', () => {
     const s = status('en', snap({ target: window, shared: true, working: { kind: 'type' } }))
-    expect(s.line).toBe('Now: Typing')
+    expect(s.line).toBe('Typing')
     expect(s.dot).toBe('working')
   })
 
@@ -59,7 +59,7 @@ describe('status', () => {
 
 describe('actionText', () => {
   it('names a pressed chord in the language of the panel', () => {
-    expect(actionText('de', { kind: 'key', keys: ['ctrl', 's'] })).toBe('Drücke Strg+S')
+    expect(actionText('de', { kind: 'key', keys: ['ctrl', 's'] })).toBe('Drückt gerade Strg+S')
     expect(actionText('en', { kind: 'key' })).toBe('Pressing a key')
     expect(actionText('en', { kind: 'look' })).toBe('Taking a screenshot')
   })

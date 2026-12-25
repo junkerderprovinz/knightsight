@@ -27,7 +27,7 @@
     position: relative;
     display: grid;
     place-items: center;
-    aspect-ratio: 4 / 3;
+    aspect-ratio: 16 / 10;
     width: 100%;
     border-radius: var(--radius-nested);
     background: var(--stone-surface2);

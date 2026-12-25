@@ -30,7 +30,7 @@ function line(lang: Lang, s: Snapshot): string {
   if (s.picking) return translate(lang, 'status.clickTarget')
   if (!target) return pinboard.waiting > 0 ? plural(lang, 'status.waiting', pinboard.waiting) : translate(lang, 'status.chooseTarget')
   if (s.shared && pinboard.open) return translate(lang, 'status.pinboardOn')
-  if (s.shared && s.working) return translate(lang, 'status.doing', { action: actionText(lang, s.working) })
+  if (s.shared && s.working) return actionText(lang, s.working)
   if (s.shared && pinboard.sent) {
     if (pinboard.fetched) return translate(lang, 'status.fetched')
     const { notes, approved } = pinboard.sent

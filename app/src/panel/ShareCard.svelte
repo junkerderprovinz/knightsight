@@ -31,7 +31,7 @@
         </Notice>
       {/if}
 
-      <div class="share-row share-picks">
+      <div class="share-actions">
         {#each picks as pick (pick.kind)}
           {#if pick.kind === 'window' && snap.picking}
             <Button label={t('pick.cancel')} labelKey="pick.cancel" busy onClick={() => act((b) => b.cancelPick())} />
@@ -45,9 +45,6 @@
             />
           {/if}
         {/each}
-      </div>
-
-      <div class="share-row share-go">
         <Button
           label={t('pinboard.title')}
           labelKey="pinboard.title"
@@ -69,15 +66,15 @@
 <style>
   .share {
     display: grid;
-    grid-template-columns: minmax(12rem, 16rem) 1fr;
+    grid-template-columns: minmax(11rem, 14rem) 1fr;
     gap: var(--space-6);
-    align-items: stretch;
+    align-items: start;
   }
 
   .share-side {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-4);
     min-width: 0;
   }
 
@@ -85,8 +82,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    min-height: 3.5rem;
-    margin-bottom: auto;
   }
 
   .share-head {
@@ -127,18 +122,26 @@
     animation: pulse 1.4s ease-in-out infinite;
   }
 
-  .share-row {
-    display: flex;
-    flex-wrap: wrap;
+  /* One grid for both rows, so a button keeps its width when it is disabled
+     and GlimStone boxes it in a span for its tip. */
+  .share-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-2);
   }
 
-  .share-picks > :global(*) {
-    flex: 1 1 0;
+  .share-actions > :global(.glim-tip-wrap) {
+    display: flex;
   }
 
-  .share-go > :global(.share-toggle) {
-    flex: 1 1 auto;
+  .share-actions :global(.glim-btn) {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .share-actions :global(.share-toggle),
+  .share-actions > :global(.glim-tip-wrap:has(.share-toggle)) {
+    grid-column: span 2;
   }
 
   @keyframes pulse {
