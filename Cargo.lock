@@ -1626,6 +1626,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "knightsight-overlay"
+version = "2.0.0-dev"
+dependencies = [
+ "knightsight-desk",
+ "windows",
+]
+
+[[package]]
 name = "knightsight-protocol"
 version = "2.0.0-dev"
 dependencies = [
