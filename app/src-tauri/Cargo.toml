@@ -1,0 +1,15 @@
+[package]
+name = "knightsight-app"
+description = "The KnightSight panel: a Tauri window around the Svelte front end in app/"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde_json.workspace = true
