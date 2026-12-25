@@ -21,6 +21,8 @@ const BY_KEY: Record<string, Glyph> = {
   'common.cancel': G.IconClose,
   'nav.settings': G.IconGear,
   'nav.back': G.IconBack,
+  settings: G.IconGear,
+  info: G.IconInfo,
   'pick.window': G.IconBrowser,
   'pick.screen': G.IconDesktop,
   'pick.cancel': G.IconClose,
