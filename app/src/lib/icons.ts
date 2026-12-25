@@ -1,0 +1,76 @@
+import { createRawSnippet, type Snippet } from 'svelte'
+import * as G from './glyphs'
+import type { Glyph } from './glyphs'
+
+function glyphSvg(glyph: Glyph): string {
+  return `<svg viewBox="${glyph.viewBox}" fill="currentColor" aria-hidden="true">${glyph.body}</svg>`
+}
+
+export function glyph(g: Glyph): Snippet {
+  return createRawSnippet(() => ({ render: () => glyphSvg(g) }))
+}
+
+export function rawSnippet(markup: string): Snippet {
+  return createRawSnippet(() => ({ render: () => markup }))
+}
+
+// The mark each label key wears. GlimStone has no drawing for choosing a region
+// or marking an element, so Region, Area and Mark stay words until it has one.
+const BY_KEY: Record<string, Glyph> = {
+  'common.close': G.IconClose,
+  'common.cancel': G.IconClose,
+  'nav.settings': G.IconGear,
+  'nav.back': G.IconBack,
+  'pick.window': G.IconBrowser,
+  'pick.screen': G.IconDesktop,
+  'pick.cancel': G.IconClose,
+  'share.start': G.IconPlay,
+  'share.stop': G.IconStop,
+  'pinboard.title': G.IconNote,
+  'pinboard.pin': G.IconPin,
+  'pinboard.pen': G.IconPencil,
+  'pinboard.notes': G.IconViewList,
+  'pinboard.send': G.IconSendTest,
+  'pinboard.allGood': G.IconConfirm,
+  'pinboard.close': G.IconClose,
+  'note.save': G.IconSave,
+  'note.delete': G.IconTrash,
+  'note.strokeBack': G.IconUndo,
+  'note.goThere': G.IconForward,
+  'list.saveFile': G.IconExport,
+  'list.close': G.IconClose,
+  'approve.along': G.IconSendTest,
+  'approve.only': G.IconConfirm,
+  'desk.setUp': G.IconInstall,
+  'desk.openButton': G.IconPower,
+  'desk.closeButton': G.IconClose,
+  'desk.remove': G.IconTrash,
+  'desk.retry': G.IconRetry,
+  'general.noticesBack': G.IconEye,
+  'settings.general': G.IconTabGeneral,
+  'settings.look': G.IconTabLook,
+  'settings.info': G.IconInfo,
+}
+
+const snippets = new Map<string, Snippet>()
+
+export function glyphForKey(key: string): Snippet | undefined {
+  const g = BY_KEY[key]
+  if (!g) return undefined
+  let snippet = snippets.get(key)
+  if (!snippet) {
+    snippet = glyph(g)
+    snippets.set(key, snippet)
+  }
+  return snippet
+}
+
+export const githubGlyph = glyph(G.IconGithub)
+
+export const THEME_GLYPHS = { dark: G.IconMoon, light: G.IconSun, system: G.IconThemeSystem }
+export const SHAPE_GLYPHS = { round: G.IconCornerRound, soft: G.IconCornerSoft, square: G.IconCornerSquare }
+export const MOTION_GLYPHS = { off: G.IconMotionOff, subtle: G.IconMotionSubtle, wild: G.IconMotionWild }
+export const LABEL_GLYPHS = { text: G.IconLabelText, textGlyph: G.IconLabelTextGlyph, glyph: G.IconLabelGlyph, reactive: G.IconLabelReactive }
+export const LAYOUT_GLYPHS = { cards: G.IconLayoutCards, flat: G.IconLayoutFlat }
+export const GLYPH_STYLE_GLYPHS = { filled: G.IconGlyphsFilled, line: G.IconGlyphsLine }
+export const LIGHT_GLYPHS = { off: G.IconLightOff, edge: G.IconLightEdge, glow: G.IconLightGlow }

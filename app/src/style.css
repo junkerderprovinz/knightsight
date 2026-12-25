@@ -1,0 +1,19 @@
+@import '@glimstone/core/tokens.css';
+@import '@glimstone/core/flags.css';
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--stone-ground);
+  color: var(--stone-text);
+  font-family: var(--font-sans);
+}
+
+body {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: var(--selection);
+}

@@ -1,0 +1,33 @@
+{
+  "name": "knightsight-app",
+  "private": true,
+  "version": "2.0.0-dev",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview:web": "vite build --mode web --outDir dist-web",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "vitest run",
+    "glyphs": "node scripts/gen-glyphs.mjs",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@fontsource-variable/ibm-plex-sans": "6.0.0",
+    "@fontsource-variable/noto-sans": "6.0.0",
+    "@glimstone/core": "5.3.6",
+    "@glimstone/svelte": "5.3.6",
+    "@tauri-apps/api": "2.13.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^26.6.12",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,160 @@
+// The one contract between the panel and whatever drives it: the Rust core
+// through Tauri, or the fake that lets the panel run in a plain browser.
+
+export type TargetKind = 'window' | 'region' | 'screen'
+
+export interface Target {
+  kind: TargetKind
+  /** The window's title, or the backend's name for a region or a screen. */
+  title: string
+  width: number
+  height: number
+  /** Counted from 1, for a whole screen. */
+  screen?: number
+}
+
+/** What the assistant is doing in the share right now. */
+export type Action =
+  | { kind: 'look' }
+  | { kind: 'click' }
+  | { kind: 'rightClick' }
+  | { kind: 'doubleClick' }
+  | { kind: 'scroll' }
+  | { kind: 'type' }
+  | { kind: 'key'; keys?: string[] }
+
+export type Tool = 'mark' | 'pin' | 'area' | 'pen'
+
+export type SpotKind = 'mark' | 'pin' | 'area' | 'drawing'
+
+export interface Note {
+  id: number
+  text: string
+  author: string
+  /** How many spots on the share the note points at. */
+  spots: number
+  /** What the first spot is, which names the note in the list. */
+  kind: SpotKind
+  /** For a drawing, its strokes. */
+  strokes?: number
+}
+
+export interface Sent {
+  notes: number
+  approved: boolean
+}
+
+export interface Pinboard {
+  open: boolean
+  tool: Tool
+  /** A GlimStone hue name, or '' for the plain bar. */
+  colour: string
+  /** In the share's own pixels, 1 to 24. */
+  penWidth: number
+  notes: Note[]
+  listOpen: boolean
+  /** The note being written, until it is saved or dropped. */
+  editing: Note | null
+  /** What went out last, until the share ends. */
+  sent: Sent | null
+  /** Whether the assistant has picked up what went out. */
+  fetched: boolean
+  /** Notes left from the last session, which come back with the same share. */
+  waiting: number
+}
+
+export type Desk =
+  | { state: 'unsupported' }
+  | { state: 'absent' }
+  | { state: 'settingUp' }
+  | { state: 'closed' }
+  | { state: 'opening' }
+  | { state: 'open' }
+  | { state: 'failed'; reason: DeskFailure }
+
+/** declined: the Windows prompt was turned down. */
+export type DeskFailure = 'declined' | 'unknown'
+
+export type ErrorCode = 'windowClosed' | 'capture' | 'unreachable'
+
+export interface Snapshot {
+  version: string
+  picking: boolean
+  target: Target | null
+  shared: boolean
+  working: Action | null
+  pinboard: Pinboard
+  desk: Desk
+  error: ErrorCode | null
+  /** A small picture of the share, as a URL the page can show. */
+  preview: string | null
+}
+
+export interface Backend {
+  readonly kind: 'tauri' | 'fake'
+  load(): Promise<Snapshot>
+  /** Calls back with every new snapshot. Hands back the way to stop. */
+  watch(listener: (snapshot: Snapshot) => void): () => void
+
+  pick(kind: TargetKind): Promise<void>
+  cancelPick(): Promise<void>
+  startShare(): Promise<void>
+  stopShare(): Promise<void>
+  dismissError(): Promise<void>
+
+  togglePinboard(): Promise<void>
+  setTool(tool: Tool): Promise<void>
+  setBarColour(colour: string): Promise<void>
+  setPenWidth(width: number): Promise<void>
+  toggleNoteList(): Promise<void>
+  saveNote(id: number, text: string, author: string): Promise<void>
+  deleteNote(id: number): Promise<void>
+  undoStroke(id: number): Promise<void>
+  dropNote(): Promise<void>
+  goToNote(id: number): Promise<void>
+  sendNotes(): Promise<void>
+  approve(withNotes: boolean): Promise<void>
+  saveNotesFile(): Promise<void>
+
+  setUpDesk(): Promise<void>
+  openDesk(): Promise<void>
+  closeDesk(): Promise<void>
+  removeDesk(): Promise<void>
+
+  /** The newer version when there is one. */
+  checkForUpdate(): Promise<string | null>
+
+  minimise(): Promise<void>
+  toggleMaximise(): Promise<boolean>
+  close(): Promise<void>
+  startDrag(): Promise<void>
+  openUrl(url: string): Promise<void>
+}
+
+export const PEN_MIN = 1
+export const PEN_MAX = 24
+
+export function idleSnapshot(version: string): Snapshot {
+  return {
+    version,
+    picking: false,
+    target: null,
+    shared: false,
+    working: null,
+    pinboard: {
+      open: false,
+      tool: 'mark',
+      colour: '',
+      penWidth: 5,
+      notes: [],
+      listOpen: false,
+      editing: null,
+      sent: null,
+      fetched: false,
+      waiting: 0,
+    },
+    desk: { state: 'absent' },
+    error: null,
+    preview: null,
+  }
+}

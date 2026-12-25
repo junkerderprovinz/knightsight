@@ -8,3 +8,8 @@ __pycache__/
 *.flatpak
 knightsight-linux-*.zip
 /target/
+# The panel's front end and its Tauri shell.
+/app/node_modules/
+/app/dist/
+/app/dist-web/
+/app/src-tauri/gen/
