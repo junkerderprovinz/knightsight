@@ -3,6 +3,7 @@
 //! [`serve`] and the platform that owns the window.
 
 pub mod geometry;
+pub mod marking;
 mod serve;
 #[cfg(windows)]
 pub mod win32;

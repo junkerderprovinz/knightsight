@@ -15,8 +15,10 @@ use windows::core::HRESULT;
 
 use super::window;
 use crate::geometry::{Found, Rect};
+use crate::marking::Part;
 
 const LONGEST_NAME: usize = 80;
+const MOST_PARTS: usize = 4000;
 const BUDGET: Duration = Duration::from_millis(1500);
 const ELEMENT_NOT_AVAILABLE: HRESULT = HRESULT(UIA_E_ELEMENTNOTAVAILABLE as i32);
 
@@ -55,6 +57,35 @@ pub(crate) fn pick(control_type: UIA_CONTROLTYPE_ID, name: &str, bounds: Rect, o
     Some(Found { role: role.to_owned(), name, bounds })
 }
 
+/// The control type in English words, such as "menu item", whatever language Windows speaks.
+pub(crate) fn type_name(control_type: UIA_CONTROLTYPE_ID) -> String {
+    let index = usize::try_from(control_type.0 - UIA_ButtonControlTypeId.0).ok();
+    let Some(name) = index.and_then(|i| TYPE_NAMES.get(i)) else {
+        return "element".to_owned();
+    };
+    let mut words = String::new();
+    for c in name.chars() {
+        if c.is_uppercase() && !words.is_empty() {
+            words.push(' ');
+        }
+        words.extend(c.to_lowercase());
+    }
+    words
+}
+
+/// The control types by their ids, which run on from the button's without a gap.
+const TYPE_NAMES: [&str; 41] = [
+    "Button", "Calendar", "CheckBox", "ComboBox", "Edit", "Hyperlink", "Image", "ListItem", "List", "Menu", "MenuBar", "MenuItem", "ProgressBar", "RadioButton",
+    "ScrollBar", "Slider", "Spinner", "StatusBar", "Tab", "TabItem", "Text", "ToolBar", "ToolTip", "Tree", "TreeItem", "Custom", "Group", "Thumb", "DataGrid",
+    "DataItem", "Document", "SplitButton", "Window", "Pane", "Header", "HeaderItem", "Table", "TitleBar", "Separator", "SemanticZoom", "AppBar",
+];
+
+/// Chromium leaves the cards and sections of a page out of the control view, though they are
+/// what a person points at. Text outside it is the words on a link or button.
+pub(crate) fn markable(control: bool, control_type: UIA_CONTROLTYPE_ID) -> bool {
+    control || control_type != UIA_TextControlTypeId
+}
+
 fn clean(name: &str, password: bool) -> String {
     if password {
         return String::new();
@@ -62,24 +93,36 @@ fn clean(name: &str, password: bool) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(LONGEST_NAME).collect()
 }
 
-#[derive(Default)]
-struct Walk {
-    found: Vec<Found>,
+struct Walk<T> {
+    found: Vec<T>,
     broke: bool,
 }
+
+type Walker<T> = fn(&IUIAutomation, &[HWND], &Mutex<Walk<T>>, Instant) -> windows::core::Result<()>;
 
 /// The controls of the windows in screen pixels, `None` when the walk broke. Whatever goes
 /// wrong inside another program's accessibility support costs the controls alone, never the
 /// look.
 pub(crate) fn read(windows: Vec<HWND>) -> Option<Vec<Found>> {
+    budgeted(windows, walk_controls)
+}
+
+/// Every element of the windows for the pinboard, containers included, `None` when the walk
+/// broke. Each window is a layer, counted in the order given.
+pub(crate) fn parts(windows: Vec<HWND>) -> Option<Vec<Part>> {
+    budgeted(windows, gather_parts)
+}
+
+// Hands back what the walk found within the budget, also when it is still going.
+fn budgeted<T: Clone + Send + 'static>(windows: Vec<HWND>, walker: Walker<T>) -> Option<Vec<T>> {
     let windows: Vec<isize> = windows.into_iter().map(|h| h.0 as isize).collect();
-    let walk = Arc::new(Mutex::new(Walk::default()));
+    let walk = Arc::new(Mutex::new(Walk { found: Vec::new(), broke: false }));
     let (done, finished) = mpsc::channel();
     let shared = Arc::clone(&walk);
     thread::spawn(move || {
         let clock = Instant::now();
         let windows: Vec<HWND> = windows.into_iter().map(|h| HWND(h as _)).collect();
-        if within_com(|| walk_controls(&windows, &shared, clock)).is_err() {
+        if within_com(|automation| walker(automation, &windows, &shared, clock)).is_err() {
             shared.lock().unwrap_or_else(PoisonError::into_inner).broke = true;
         }
         let _ = done.send(());
@@ -89,29 +132,36 @@ pub(crate) fn read(windows: Vec<HWND>) -> Option<Vec<Found>> {
     (!walk.broke).then(|| walk.found.clone())
 }
 
-fn within_com<T>(work: impl FnOnce() -> windows::core::Result<T>) -> windows::core::Result<T> {
+fn within_com(work: impl FnOnce(&IUIAutomation) -> windows::core::Result<()>) -> windows::core::Result<()> {
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
-    let result = work();
+    let result = unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }.and_then(|automation| work(&automation));
     unsafe { CoUninitialize() };
     result
 }
 
-// Breadth first, so a walk cut short by the budget has covered the whole window at the outer
-// levels rather than one corner of it in depth.
-fn walk_controls(windows: &[HWND], walk: &Mutex<Walk>, clock: Instant) -> windows::core::Result<()> {
-    let automation: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)? };
+fn cache_of(automation: &IUIAutomation, properties: &[UIA_PROPERTY_ID]) -> windows::core::Result<IUIAutomationCacheRequest> {
     let cache = unsafe { automation.CreateCacheRequest()? };
-    for property in [
-        UIA_NamePropertyId,
-        UIA_ControlTypePropertyId,
-        UIA_BoundingRectanglePropertyId,
-        UIA_IsOffscreenPropertyId,
-        UIA_IsEnabledPropertyId,
-        UIA_IsPasswordPropertyId,
-        UIA_RuntimeIdPropertyId,
-    ] {
+    for &property in properties {
         unsafe { cache.AddProperty(property)? };
     }
+    Ok(cache)
+}
+
+// Breadth first, so a walk cut short by the budget has covered the whole window at the outer
+// levels rather than one corner of it in depth.
+fn walk_controls(automation: &IUIAutomation, windows: &[HWND], walk: &Mutex<Walk<Found>>, clock: Instant) -> windows::core::Result<()> {
+    let cache = cache_of(
+        automation,
+        &[
+            UIA_NamePropertyId,
+            UIA_ControlTypePropertyId,
+            UIA_BoundingRectanglePropertyId,
+            UIA_IsOffscreenPropertyId,
+            UIA_IsEnabledPropertyId,
+            UIA_IsPasswordPropertyId,
+            UIA_RuntimeIdPropertyId,
+        ],
+    )?;
     let tree = unsafe { automation.ControlViewWalker()? };
     let mut pending = VecDeque::new();
     let mut met = HashSet::new();
@@ -152,6 +202,94 @@ fn walk_controls(windows: &[HWND], walk: &Mutex<Walk>, clock: Instant) -> window
         }
     }
     Ok(())
+}
+
+// Like the walk for a look, in the raw view and with the containers, each element remembering
+// the one it hangs from: its own parent, or the nearest one above that was kept.
+fn gather_parts(automation: &IUIAutomation, windows: &[HWND], walk: &Mutex<Walk<Part>>, clock: Instant) -> windows::core::Result<()> {
+    let cache = cache_of(
+        automation,
+        &[
+            UIA_NamePropertyId,
+            UIA_ControlTypePropertyId,
+            UIA_LocalizedControlTypePropertyId,
+            UIA_BoundingRectanglePropertyId,
+            UIA_IsOffscreenPropertyId,
+            UIA_IsPasswordPropertyId,
+            UIA_IsControlElementPropertyId,
+            UIA_RuntimeIdPropertyId,
+        ],
+    )?;
+    let tree = unsafe { automation.RawViewWalker()? };
+    let mut pending = VecDeque::new();
+    let mut met = HashSet::new();
+    for (layer, &window) in windows.iter().enumerate() {
+        let top = match unsafe { automation.ElementFromHandleBuildCache(window, &cache) } {
+            Ok(top) => top,
+            Err(e) if e.code() == ELEMENT_NOT_AVAILABLE => continue,
+            Err(e) => return Err(e),
+        };
+        first_meeting(&mut met, &top);
+        let own = add_part(walk, &top, None, layer)?;
+        pending.push_back((top, own, layer));
+        for page in window::pages(window) {
+            match unsafe { automation.ElementFromHandleBuildCache(page, &cache) } {
+                Ok(element) if first_meeting(&mut met, &element) => pending.push_back((element, own, layer)),
+                Ok(_) => {}
+                Err(e) if e.code() == ELEMENT_NOT_AVAILABLE => {}
+                Err(e) => return Err(e),
+            }
+        }
+    }
+    let room = || clock.elapsed() < BUDGET && walk.lock().unwrap_or_else(PoisonError::into_inner).found.len() < MOST_PARTS;
+    while let Some((next, parent, layer)) = pending.pop_front() {
+        if !room() {
+            break;
+        }
+        let mut child = match child_or_none(unsafe { tree.GetFirstChildElementBuildCache(&next, &cache) }) {
+            Ok(child) => child,
+            Err(e) if e.code() == ELEMENT_NOT_AVAILABLE => continue,
+            Err(e) => return Err(e),
+        };
+        while let Some(element) = child {
+            if !room() {
+                break;
+            }
+            if first_meeting(&mut met, &element) {
+                let own = add_part(walk, &element, parent, layer)?;
+                pending.push_back((element.clone(), own.or(parent), layer));
+            }
+            child = match child_or_none(unsafe { tree.GetNextSiblingElementBuildCache(&element, &cache) }) {
+                Ok(sibling) => sibling,
+                Err(e) if e.code() == ELEMENT_NOT_AVAILABLE => None,
+                Err(e) => return Err(e),
+            };
+        }
+    }
+    Ok(())
+}
+
+// The index the element got in the list, `None` when it was left out.
+fn add_part(walk: &Mutex<Walk<Part>>, element: &IUIAutomationElement, parent: Option<usize>, layer: usize) -> windows::core::Result<Option<usize>> {
+    let part = unsafe {
+        let r = element.CachedBoundingRectangle()?;
+        let bounds = Rect::from_edges(r.left, r.top, r.right, r.bottom);
+        let control_type = element.CachedControlType()?;
+        if bounds.is_empty() || element.CachedIsOffscreen()?.as_bool() || !markable(element.CachedIsControlElement()?.as_bool(), control_type) {
+            return Ok(None);
+        }
+        Part {
+            kind: type_name(control_type),
+            local: element.CachedLocalizedControlType()?.to_string(),
+            name: clean(&element.CachedName()?.to_string(), element.CachedIsPassword()?.as_bool()),
+            bounds,
+            parent,
+            layer,
+        }
+    };
+    let mut walk = walk.lock().unwrap_or_else(PoisonError::into_inner);
+    walk.found.push(part);
+    Ok(Some(walk.found.len() - 1))
 }
 
 // A walker hands back no element at all for the end of a level.
@@ -270,6 +408,27 @@ mod tests {
     fn a_password_field_shows_only_its_role() {
         let field = pick(UIA_EditControlTypeId, "hunter2", Rect::new(0, 0, 100, 20), false, true, true).unwrap();
         assert_eq!((field.role.as_str(), field.name.as_str()), ("edit", ""));
+    }
+
+    #[test]
+    fn control_types_read_as_words() {
+        assert_eq!(type_name(UIA_MenuItemControlTypeId), "menu item");
+        assert_eq!(type_name(UIA_ButtonControlTypeId), "button");
+        assert_eq!(type_name(UIA_SplitButtonControlTypeId), "split button");
+        assert_eq!(type_name(UIA_AppBarControlTypeId), "app bar");
+        assert_eq!(type_name(UIA_CONTROLTYPE_ID(0)), "element");
+    }
+
+    #[test]
+    fn cards_left_out_of_the_control_view_can_be_marked() {
+        assert!(markable(false, UIA_GroupControlTypeId));
+        assert!(markable(true, UIA_ButtonControlTypeId));
+        assert!(markable(true, UIA_TextControlTypeId));
+    }
+
+    #[test]
+    fn a_label_inside_a_control_is_left_to_the_control() {
+        assert!(!markable(false, UIA_TextControlTypeId));
     }
 
     #[test]

@@ -51,6 +51,20 @@ pub(crate) fn root_at(x: i32, y: i32) -> HWND {
     root(unsafe { WindowFromPoint(POINT { x, y }) })
 }
 
+/// The top window at the point other than the app's own, for when one of its windows lies over
+/// a shared region. Click-through windows are passed over the way WindowFromPoint does.
+pub(crate) fn other_at(x: i32, y: i32) -> Option<HWND> {
+    let mut found = None;
+    each(None, |h| {
+        let passed = !is_visible(h) || is_cloaked(h) || is_own(h) || ex_style(h) & WS_EX_TRANSPARENT.0 != 0 || !bounds(h).contains(x, y);
+        if !passed {
+            found = Some(h);
+        }
+        passed
+    });
+    found
+}
+
 /// The DWM bounds leave out the invisible resize border that GetWindowRect counts.
 pub(crate) fn bounds(h: HWND) -> Rect {
     let mut r = RECT::default();

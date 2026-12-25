@@ -110,6 +110,15 @@ pub fn to_screen(area: Rect, x: f64, y: f64) -> Result<(i32, i32), Refusal> {
     Ok((x, y))
 }
 
+/// Refuses a point on one of the app's own windows, which in a shared region would take the
+/// input meant for the window below.
+pub fn clear_of(own: &[Rect], x: i32, y: i32) -> Result<(), Refusal> {
+    if own.iter().any(|r| r.contains(x, y)) {
+        return Err(Refusal::new("That point lies on KnightSight itself."));
+    }
+    Ok(())
+}
+
 /// Where a ref points: the centre of its control.
 pub fn centre(element: &Element) -> (f64, f64) {
     (f64::from(element.x) + f64::from(element.width) / 2.0, f64::from(element.y) + f64::from(element.height) / 2.0)
@@ -218,6 +227,22 @@ mod tests {
         assert_eq!(to_screen(area, 800.0, 10.0), Err(Refusal::new("The point lies outside the share.")));
         assert_eq!(to_screen(area, -1.0, 10.0), Err(Refusal::new("The point lies outside the share.")));
         assert_eq!(to_screen(area, 799.0, 599.0), Ok((899, 649)));
+    }
+
+    #[test]
+    fn a_point_on_the_panel_is_refused() {
+        let own = [Rect::new(660, 418, 600, 244), Rect::new(1300, 100, 320, 480)];
+        let refused = Err(Refusal::new("That point lies on KnightSight itself."));
+        assert_eq!(clear_of(&own, 660, 418), refused);
+        assert_eq!(clear_of(&own, 1400, 300), refused);
+    }
+
+    #[test]
+    fn a_point_beside_the_panel_passes() {
+        let own = [Rect::new(660, 418, 600, 244)];
+        assert_eq!(clear_of(&own, 1260, 500), Ok(()));
+        assert_eq!(clear_of(&own, 700, 417), Ok(()));
+        assert_eq!(clear_of(&[], 700, 500), Ok(()));
     }
 
     #[test]
