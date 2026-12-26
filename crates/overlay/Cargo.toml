@@ -9,6 +9,7 @@ knightsight-desk = { path = "../desk" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 fontdue = "0.9"
+knightsight-wayland = { path = "../wayland" }
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
 x11rb = { version = "0.13", features = ["image", "shape"] }
 

@@ -34,8 +34,12 @@ const RESTACK: Duration = Duration::from_millis(250);
 
 pub use crate::elsewhere::Waker;
 
-/// Without an X server, as in a Wayland session without Xwayland, the overlay shows nothing.
+/// In a Wayland session the X server, where there is one, sees only some of the windows, so
+/// the portals take over. Without any display the overlay shows nothing.
 pub fn start(commands: Receiver<Command>, events: Sender<Event>, shown: Arc<Mutex<Shown>>) -> Waker {
+    if knightsight_wayland::is_session() {
+        return crate::portal::start(commands, events, shown);
+    }
     let Some(screen) = Screen::open() else { return crate::elsewhere::start(commands, events, shown) };
     thread::Builder::new()
         .name("knightsight-overlay".into())

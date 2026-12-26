@@ -12,9 +12,8 @@ use x11rb::protocol::xproto::{ConnectionExt as _, Window as Xid};
 
 use self::display::{UNTITLED, x};
 use self::input::Input;
-use crate::atspi;
 use crate::geometry::{self, Found, Rect};
-use crate::{Action, Desk, Look, Overlay, Refusal, Shot};
+use crate::{Action, Desk, Look, Overlay, Refusal, Shot, atspi, keysym};
 
 const LEFT: u8 = 1;
 const RIGHT: u8 = 3;
@@ -204,8 +203,8 @@ impl X11Desk {
         };
         let window = x.bounds(id)?;
         let title = x.title(id);
-        let found = atspi::read(x.pid(id), Some(title.as_str()).filter(|&t| t != UNTITLED), (window.width, window.height))?;
-        Some(found.into_iter().map(|f| Found { bounds: Rect { x: f.bounds.x + window.x, y: f.bounds.y + window.y, ..f.bounds }, ..f }).collect())
+        let controls = atspi::read(x.pid(id), Some(title.as_str()).filter(|&t| t != UNTITLED), (window.width, window.height))?;
+        Some(controls.found.into_iter().map(|f| Found { bounds: Rect { x: f.bounds.x + window.x, y: f.bounds.y + window.y, ..f.bounds }, ..f }).collect())
     }
 
     // XTEST input lands on whatever shows at the point, over a shared window as much as in a
@@ -314,7 +313,7 @@ impl X11Desk {
 
     fn press(&mut self, input: &mut Input, keys: &str) -> Result<String, Refusal> {
         let w = self.key_root()?;
-        let chord = input::chord(keys)?;
+        let chord = keysym::chord(keys)?;
         self.overlay.keep();
         let menu = self.foreground(w, input, |input| input.press(&chord))?;
         Ok(format!("Pressed, briefly in the foreground.{menu}"))

@@ -32,6 +32,8 @@ mod win32;
 #[cfg(windows)]
 use win32 as engine;
 #[cfg(target_os = "linux")]
+mod portal;
+#[cfg(target_os = "linux")]
 mod x11;
 #[cfg(target_os = "linux")]
 use x11 as engine;

@@ -40,7 +40,7 @@ jobs:
           rustup toolchain install stable --profile minimal --component clippy && rustup default stable
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends xvfb xauth openbox fontconfig fonts-noto-core \
-            dbus at-spi2-core python3-gi gir1.2-gtk-3.0
+            dbus at-spi2-core python3-gi gir1.2-gtk-3.0 libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       - name: Test the core crates
         run: cargo test --locked
@@ -101,7 +101,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
-            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       - name: Build the front end
         working-directory: app
@@ -112,6 +113,39 @@ jobs:
 
       - name: Lint the shell
         run: cargo clippy -p knightsight-app --all-targets --locked -- -D warnings
+
+  # A headless GNOME Shell on Wayland, whose portal dialog a script answers like a person.
+  wayland:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install GNOME Shell, its portal, PipeWire and GStreamer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            gnome-shell xwayland xdg-desktop-portal xdg-desktop-portal-gnome pipewire wireplumber \
+            gnome-text-editor at-spi2-core gir1.2-atspi-2.0 python3-gi fonts-noto-core \
+            gstreamer1.0-pipewire gstreamer1.0-plugins-base libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+
+      - name: Install the toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Build the portal test
+        run: cargo test --locked -p knightsight-wayland --test portal --no-run
+
+      - name: Share a window through the portal and type into it
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: PATH=/usr/bin:$PATH sh crates/wayland/tests/e2e/run.sh e2e
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: knightsight-rust-wayland-e2e
+          path: e2e
+          if-no-files-found: error
 
   package:
     uses: ./.github/workflows/rust-windows.yml

@@ -141,15 +141,35 @@ fn pick_frame<'f>(frames: &'f [Frame], title: Option<&str>, size: (i32, i32)) ->
     }
 }
 
+/// The controls of one window, in the coordinates of that window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Controls {
+    /// The window's name in the tree, which is its title.
+    pub title: String,
+    /// Where the window's frame lies in its own coordinates. A client-side shadow puts it off
+    /// the origin.
+    pub frame: Rect,
+    pub found: Vec<Found>,
+}
+
+impl Controls {
+    /// Where the window's own coordinates start in a picture of this size from the portal,
+    /// which keeps some of the shadow around the window. The frame is taken to sit in its
+    /// middle.
+    pub fn cast_offset(&self, (width, height): (i32, i32)) -> (i32, i32) {
+        let f = self.frame;
+        ((width - f.width) / 2 - f.x, (height - f.height) / 2 - f.y)
+    }
+}
+
 /// The controls of the window of this size that process `pid` shows, or any process but this
-/// one when it is not known, in the coordinates of that window. `title` decides between windows
-/// of the same size.
-pub fn read(pid: Option<u32>, title: Option<&str>, size: (i32, i32)) -> Option<Vec<Found>> {
+/// one when it is not known. `title` decides between windows of the same size.
+pub fn read(pid: Option<u32>, title: Option<&str>, size: (i32, i32)) -> Option<Controls> {
     let deadline = Instant::now() + BUDGET;
     let bus = Bus::connect().ok()?;
     let frames = bus.frames(pid).ok()?;
     let frame = pick_frame(&frames, title, size)?;
-    Some(bus.walk(&frame.node, deadline))
+    Some(Controls { title: frame.name.clone(), frame: frame.extents, found: bus.walk(&frame.node, deadline) })
 }
 
 /// An accessible object: the bus name of its application and its path there.
@@ -338,6 +358,13 @@ mod tests {
     fn the_only_frame_of_a_titled_window_is_taken_whatever_its_size() {
         let frames = [frame("Notes", 400, 300)];
         assert_eq!(pick_frame(&frames, Some("Notes - draft"), (900, 900)), Some(&frames[0]));
+    }
+
+    #[test]
+    fn a_cast_with_a_shadow_has_the_frame_in_its_middle() {
+        let controls = Controls { title: String::new(), frame: Rect::new(20, 10, 400, 300), found: Vec::new() };
+        assert_eq!(controls.cast_offset((440, 340)), (0, 10));
+        assert_eq!(controls.cast_offset((400, 300)), (-20, -10));
     }
 
     #[test]

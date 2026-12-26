@@ -38,7 +38,8 @@ impl Shot {
         }
     }
 
-    pub(crate) fn png(&self, width: u32, height: u32) -> Vec<u8> {
+    /// The picture scaled to this size, as PNG.
+    pub fn png(&self, width: u32, height: u32) -> Vec<u8> {
         let mut image = RgbImage::from_raw(self.width, self.height, self.pixels.clone()).expect("a shot holds three bytes for every pixel");
         if (width, height) != (self.width, self.height) {
             image = imageops::resize(&image, width, height, FilterType::CatmullRom);

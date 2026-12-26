@@ -1,6 +1,6 @@
-//! The platform on Linux: the share's desk on the X server, its pictures, the global shortcuts
-//! as key grabs on the root window and the one panel that may run. The own desk is Windows
-//! only.
+//! The platform on Linux: the share's desk on the X server or, in a Wayland session, through
+//! the desktop portals, its pictures, the global shortcuts as key grabs on the root window and
+//! the one panel that may run. The own desk is Windows only.
 
 use std::collections::HashMap;
 use std::env;
@@ -24,9 +24,10 @@ use knightsight_app_core::snapshot::Desk;
 use knightsight_app_core::{DeskTrouble, Picture, picture};
 use knightsight_desk::geometry::Rect;
 use knightsight_desk::x11::{self, X11Desk};
-use knightsight_desk::{Share as Shared, answer};
+use knightsight_desk::{Action, Look, Refusal, Share as Shared, answer};
 use knightsight_overlay::{Overlay, Share};
 use knightsight_protocol::Reply;
+use knightsight_wayland::PortalDesk;
 use serde_json::Value;
 use tauri::WebviewWindow;
 use x11rb::connection::Connection;
@@ -39,7 +40,73 @@ const INSTANCE: &[u8] = b"knightsight-panel";
 
 pub struct Platform {
     overlay: Overlay,
-    share: Arc<Mutex<Option<Shared<X11Desk>>>>,
+    share: Arc<Mutex<Option<Shared<LinuxDesk>>>>,
+}
+
+/// The desk a share is worked in.
+enum LinuxDesk {
+    X11(X11Desk),
+    Portal(PortalDesk),
+}
+
+impl LinuxDesk {
+    /// `None` for a share the portals no longer cast.
+    fn of(share: Share, overlay: impl knightsight_desk::Overlay + 'static) -> Option<LinuxDesk> {
+        if knightsight_wayland::is_session() {
+            let desk = match share {
+                Share::Window(id) => PortalDesk::window(id),
+                Share::Region(area) => PortalDesk::region(area),
+            };
+            return desk.map(LinuxDesk::Portal);
+        }
+        Some(LinuxDesk::X11(match share {
+            Share::Window(handle) => X11Desk::window(handle, overlay),
+            Share::Region(area) => X11Desk::region(area, String::new(), overlay),
+        }))
+    }
+
+    fn shot(&self) -> Result<knightsight_desk::Shot, Refusal> {
+        match self {
+            LinuxDesk::X11(desk) => desk.shot(),
+            LinuxDesk::Portal(desk) => desk.shot(),
+        }
+    }
+
+    fn density(&self) -> f32 {
+        match self {
+            LinuxDesk::X11(desk) => desk.density(),
+            LinuxDesk::Portal(desk) => desk.density(),
+        }
+    }
+
+    fn title(&self) -> String {
+        match self {
+            LinuxDesk::X11(desk) => desk.title(),
+            LinuxDesk::Portal(desk) => desk.title(),
+        }
+    }
+
+    /// A minimized window keeps the preview it had, since a shot would bring it back. A cast
+    /// keeps sending frames whatever the window does.
+    fn is_hidden(&self) -> bool {
+        matches!(self, LinuxDesk::X11(desk) if desk.is_hidden())
+    }
+}
+
+impl knightsight_desk::Desk for LinuxDesk {
+    fn look(&mut self) -> Result<Look, Refusal> {
+        match self {
+            LinuxDesk::X11(desk) => desk.look(),
+            LinuxDesk::Portal(desk) => desk.look(),
+        }
+    }
+
+    fn act(&mut self, action: &Action) -> Result<String, Refusal> {
+        match self {
+            LinuxDesk::X11(desk) => desk.act(action),
+            LinuxDesk::Portal(desk) => desk.act(action),
+        }
+    }
 }
 
 impl Platform {
@@ -76,31 +143,30 @@ impl Platform {
     /// taken with the overlay stepped aside instead.
     pub fn keep_out_of_pictures(_window: &WebviewWindow) {}
 
-    fn slot(&self) -> MutexGuard<'_, Option<Shared<X11Desk>>> {
+    fn slot(&self) -> MutexGuard<'_, Option<Shared<LinuxDesk>>> {
         self.share.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    fn desk_for(share: Share, overlay: impl knightsight_desk::Overlay + 'static) -> X11Desk {
-        match share {
-            Share::Window(handle) => X11Desk::window(handle, overlay),
-            Share::Region(area) => X11Desk::region(area, String::new(), overlay),
-        }
     }
 
     /// A window's title and place, `None` once it has closed.
     pub fn window(handle: isize) -> Option<(String, Rect)> {
+        if knightsight_wayland::is_session() {
+            return knightsight_wayland::window(handle);
+        }
         let desk = X11Desk::window(handle, ());
         (!desk.is_gone()).then(|| (desk.title(), desk.area()))
     }
 
     pub fn area(share: Share) -> Rect {
-        Self::desk_for(share, ()).area()
+        match share {
+            Share::Window(handle) => Self::window(handle).map(|(_, area)| area).unwrap_or_default(),
+            Share::Region(area) => area,
+        }
     }
 
     /// The share as it looks, with the overlay stepping aside for a region so the notes go out
     /// without the pinboard on them.
     pub fn picture(&self, share: Share, title: &str) -> Option<Picture> {
-        let desk = Self::desk_for(share, self.overlay.clone());
+        let desk = LinuxDesk::of(share, self.overlay.clone())?;
         let shot = desk.shot().ok()?;
         let shot = picture::from_rgb(shot.width, shot.height, shot.pixels)?;
         Some(Picture { shot: Arc::new(shot), density: desk.density(), title: if let Share::Window(_) = share { desk.title() } else { title.to_owned() } })
@@ -110,14 +176,13 @@ impl Platform {
     /// lies over it.
     pub fn note_shot(share: Share) -> Option<Shot> {
         let Share::Window(_) = share else { return None };
-        let shot = Self::desk_for(share, ()).shot().ok()?;
+        let shot = LinuxDesk::of(share, ())?.shot().ok()?;
         picture::from_rgb(shot.width, shot.height, shot.pixels).map(Arc::new)
     }
 
-    /// The share for the panel's preview as a data URL that fits into a box of this size. A
-    /// minimized window keeps the preview it had, since a shot would bring it back.
+    /// The share for the panel's preview as a data URL that fits into a box of this size.
     pub fn preview(share: Share, width: u32, height: u32) -> Option<String> {
-        let desk = Self::desk_for(share, ());
+        let desk = LinuxDesk::of(share, ())?;
         if desk.is_hidden() {
             return None;
         }
@@ -126,8 +191,10 @@ impl Platform {
     }
 
     pub fn start(&self, share: Share) {
-        let mut desk = Self::desk_for(share, self.overlay.clone());
-        desk.keep_drawing();
+        let Some(mut desk) = LinuxDesk::of(share, self.overlay.clone()) else { return };
+        if let LinuxDesk::X11(desk) = &mut desk {
+            desk.keep_drawing();
+        }
         *self.slot() = Some(Shared::new(desk));
     }
 

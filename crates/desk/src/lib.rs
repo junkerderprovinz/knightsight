@@ -3,10 +3,12 @@
 //! [`serve`] and the platform that owns the window.
 
 #[cfg(target_os = "linux")]
-mod atspi;
+pub mod atspi;
 #[cfg(any(windows, target_os = "linux"))]
 mod chord;
 pub mod geometry;
+#[cfg(target_os = "linux")]
+pub mod keysym;
 pub mod marking;
 mod serve;
 mod shot;

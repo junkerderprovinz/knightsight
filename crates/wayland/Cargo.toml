@@ -1,0 +1,13 @@
+[package]
+name = "knightsight-wayland"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+gstreamer-video = "0.25"
+knightsight-desk = { path = "../desk" }
+serde.workspace = true
+zbus = "5"
