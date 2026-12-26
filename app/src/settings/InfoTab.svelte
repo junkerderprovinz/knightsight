@@ -1,20 +1,17 @@
 <script lang="ts">
-  import { CoffeeDialog, InfoAboutCard, InfoComponentsCard, InfoHelpCard, InfoVersionCard, type ComponentRow, type UpdateState } from '@glimstone/svelte'
-  import { COFFEE_BUTTON_SVG } from '@glimstone/core/appMarks'
+  import { InfoComponentsCard, InfoHelpCard, InfoVersionCard, type ComponentRow, type UpdateState } from '@glimstone/svelte'
   import type { Backend } from '../lib/backend/types'
-  import { githubGlyph, rawSnippet } from '../lib/icons'
+  import { DISCORD, REPO } from '../lib/donate'
+  import { discordGlyph, githubGlyph } from '../lib/icons'
   import { t, words } from '../lib/locale.svelte'
+  import AboutCard from './AboutCard.svelte'
 
   let { version, backend, act }: { version: string; backend: Backend | null; act: (call: (b: Backend) => Promise<unknown>) => void } = $props()
 
-  const REPO = 'https://github.com/junkerderprovinz/knightsight'
-  const COFFEE_WIDGET = 'https://buymeacoffee.com/widget/page/junkerderprovinz?description=&color=%23FFDD00'
-  const coffeeArt = rawSnippet(COFFEE_BUTTON_SVG)
   const openUrl = (url: string) => act((b) => b.openUrl(url))
 
   let update = $state<UpdateState>({ kind: 'unchecked' })
   let autoUpdate = $state(true)
-  let coffeeOpen = $state(false)
 
   async function check(): Promise<void> {
     if (!backend) return
@@ -47,24 +44,14 @@
   hueIndex={0}
 />
 <InfoComponentsCard text={words().componentsCard} name="KnightSight" {rows} {openUrl} hueIndex={1} />
+<!-- The card draws the Discord button only while the sentence names Discord. -->
 <InfoHelpCard
-  text={{ report: t('info.report'), repoButton: t('info.repo'), mailButton: '', mailSubject: '' }}
+  text={{ title: t('info.help'), report: t('info.report'), repoButton: t('info.repo'), discordButton: t('info.discord'), mailButton: '', mailSubject: '' }}
   repoUrl={`${REPO}/issues`}
   repoGlyph={githubGlyph}
+  discordUrl={DISCORD}
+  {discordGlyph}
   {openUrl}
   hueIndex={2}
 />
-<InfoAboutCard
-  text={{ title: t('info.aboutTitle'), body: t('info.about'), coffee: t('info.coffee'), coffeeButton: t('info.coffeeButton') }}
-  onCoffee={() => (coffeeOpen = true)}
-  {coffeeArt}
-  hueIndex={3}
-/>
-
-{#if coffeeOpen}
-  <CoffeeDialog
-    widgetUrl={COFFEE_WIDGET}
-    text={{ title: t('info.coffeeButton'), appeal: t('info.coffeeAppeal'), intro: t('info.coffeeIntro'), closeLabel: t('window.close') }}
-    onClose={() => (coffeeOpen = false)}
-  />
-{/if}
+<AboutCard {openUrl} hueIndex={3} />
