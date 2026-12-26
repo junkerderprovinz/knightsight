@@ -1,0 +1,18 @@
+[package]
+name = "knightsight-app-core"
+description = "The panel's state, notes and rounds, kept apart from Tauri so every path is tested without a desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png"] }
+knightsight-desk = { path = "../desk" }
+knightsight-overlay = { path = "../overlay" }
+knightsight-protocol = { path = "../protocol" }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+knightsight-tisch = { path = "../tisch" }

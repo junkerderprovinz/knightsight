@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use ::windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use ::windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
-use ::windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
+use ::windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext};
 use ::windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetForegroundWindow, GetWindow, SetProcessDPIAware};
 use ::windows::core::BOOL;
 
@@ -24,6 +24,7 @@ use crate::geometry::{self, Rect};
 use crate::marking::{Marking, Part};
 use crate::{Action, Desk, Look, Refusal};
 
+pub use self::capture::Shot;
 pub use self::pipe::serve_pipe;
 
 /// The windows of the shell itself, which are never shared.
@@ -182,6 +183,19 @@ impl WindowsDesk {
             Shared::Window { handle, .. } => window::bounds(HWND(*handle as _)),
             Shared::Region { area, .. } => *area,
         }
+    }
+
+    /// The share at its full size, without the app's own windows on it.
+    pub fn shot(&self) -> Result<Shot, Refusal> {
+        self.ready()?;
+        self.picture()
+    }
+
+    /// How many of the share's pixels make one unit of the pinboard: a window's DPI over 96,
+    /// so its notes grow along on a denser screen, and one for a region.
+    pub fn density(&self) -> f32 {
+        let dpi = self.handle().map_or(0, |h| unsafe { GetDpiForWindow(h) });
+        if dpi == 0 { 1.0 } else { dpi as f32 / 96.0 }
     }
 
     pub fn title(&self) -> String {
@@ -501,6 +515,7 @@ mod region_tests {
     fn a_region_keeps_the_title_and_area_it_was_given() {
         let desk = region();
         assert_eq!((desk.title().as_str(), desk.area()), ("Region 800 x 600", Rect::new(0, 0, 800, 600)));
+        assert_eq!(desk.density(), 1.0);
         assert!(!desk.is_gone());
         assert!(!desk.is_hidden());
     }
@@ -581,6 +596,15 @@ mod tests {
             DestroyWindow(dialog).unwrap();
             DestroyWindow(owner).unwrap();
         }
+    }
+
+    #[test]
+    #[ignore = "opens windows on the desktop"]
+    fn a_shot_pictures_the_window_at_its_full_size() {
+        let h = plain_window(WS_POPUP | WS_VISIBLE, None);
+        let shot = desk_of(h).shot().unwrap();
+        assert_eq!((shot.width, shot.height, shot.pixels.len()), (320, 200, 320 * 200 * 3));
+        unsafe { DestroyWindow(h).unwrap() };
     }
 
     #[test]

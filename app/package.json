@@ -24,6 +24,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^26.6.12",
+    "jsdom": "^31.3.0",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
     "typescript": "npm:@typescript/typescript6@^6.0.2",

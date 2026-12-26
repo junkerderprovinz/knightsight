@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the panel's page may ask of its own window and the core",
-  "windows": ["main"],
+  "description": "What the panel and the pinboard bar may ask of their own windows and the core",
+  "windows": ["main", "bar"],
   "permissions": [
     "core:default",
     "core:window:allow-minimize",

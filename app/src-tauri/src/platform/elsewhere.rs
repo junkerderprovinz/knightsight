@@ -1,0 +1,104 @@
+//! The platform where the core has no desk yet: nothing can be shared, so the panel answers
+//! the assistant's notes requests and refuses the rest, and the own desk is unsupported.
+
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::Mutex;
+use std::sync::mpsc::Receiver;
+
+use knightsight_app_core::lang::Lang;
+use knightsight_app_core::notes::Shot;
+use knightsight_app_core::rounds::Rounds;
+use knightsight_app_core::snapshot::Desk;
+use knightsight_app_core::{DeskTrouble, Picture};
+use knightsight_desk::geometry::Rect;
+use knightsight_desk::{Look, Refusal, answer};
+use knightsight_overlay::{Overlay, Share};
+use knightsight_protocol::Reply;
+use tauri::WebviewWindow;
+
+pub struct Platform;
+
+/// Stands in for a desk where there is none, so the request loop can be asked at all.
+enum NoDesk {}
+
+impl knightsight_desk::Desk for NoDesk {
+    fn look(&mut self) -> Result<Look, Refusal> {
+        match *self {}
+    }
+
+    fn act(&mut self, _: &knightsight_desk::Action) -> Result<String, Refusal> {
+        match *self {}
+    }
+}
+
+impl Platform {
+    pub fn new(_overlay: Overlay) -> Self {
+        Platform
+    }
+
+    pub fn lang() -> Lang {
+        std::env::var("LANG").map_or(Lang::En, |tag| Lang::of(&tag))
+    }
+
+    pub fn folder() -> Option<PathBuf> {
+        None
+    }
+
+    pub fn window(_handle: isize) -> Option<(String, Rect)> {
+        None
+    }
+
+    pub fn area(share: Share) -> Rect {
+        match share {
+            Share::Window(_) => Rect::default(),
+            Share::Region(area) => area,
+        }
+    }
+
+    pub fn picture(&self, _share: Share, _title: &str) -> Option<Picture> {
+        None
+    }
+
+    pub fn note_shot(_share: Share) -> Option<Shot> {
+        None
+    }
+
+    pub fn preview(_share: Share, _width: u32, _height: u32) -> Option<String> {
+        None
+    }
+
+    pub fn start(&self, _share: Share) {}
+
+    pub fn stop(&self) {}
+
+    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>) -> Reply {
+        let mut rounds = rounds.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        answer::<NoDesk>(line, None, &mut *rounds)
+    }
+
+    pub fn serve_pipe(_answer: impl FnMut(&str) -> Reply + Send + 'static) {}
+
+    pub fn desk_state(&self) -> Desk {
+        Desk::Unsupported
+    }
+
+    pub fn set_up_desk(&self, _owner: &WebviewWindow) -> Result<(), DeskTrouble> {
+        Err(DeskTrouble::Other)
+    }
+
+    pub fn remove_desk(&self, _owner: &WebviewWindow) -> Result<(), DeskTrouble> {
+        Err(DeskTrouble::Other)
+    }
+
+    pub fn open_desk(&self, _owner: &WebviewWindow) -> Option<Receiver<bool>> {
+        None
+    }
+
+    pub fn close_desk(&self) {}
+
+    pub fn open_url(url: &str) {
+        let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+        let _ = Command::new(opener).arg(url).spawn();
+    }
+}

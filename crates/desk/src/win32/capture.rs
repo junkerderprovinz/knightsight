@@ -23,7 +23,7 @@ const RENDER_FULL_CONTENT: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(2);
 
 /// A picture in rows of RGB pixels from the top.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Shot {
+pub struct Shot {
     pub width: u32,
     pub height: u32,
     pub pixels: Vec<u8>,
