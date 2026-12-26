@@ -1,7 +1,8 @@
 //! How the overlay's pictures look: the label over the frame, the assistant's arrow, the
 //! pinboard with its marks and the hint of the screen picker.
 
-use super::paint::{Align, Area, Canvas, Font};
+use crate::canvas::{Align, Area};
+use crate::engine::paint::{Canvas, Font};
 use crate::colour::{ACCENT, ACCENT_INK, BLACK, INK, Rgb, Theme, WARNING, WHITE};
 use crate::glow;
 use crate::motion;

@@ -2,8 +2,7 @@
 //! commands and ticks every 15 ms, and layered windows for everything that shows. The thread
 //! counts in physical pixels on every screen, whatever the process does.
 
-mod draw;
-mod paint;
+pub(crate) mod paint;
 mod picker;
 mod window;
 
@@ -21,10 +20,10 @@ use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetT
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, VK_B, VK_DOWN, VK_ESCAPE, VK_N, VK_P, VK_S, VK_SHIFT, VK_UP};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-use self::draw::Fonts;
 use self::paint::Canvas;
 use self::picker::Picker;
 use crate::colour::Theme;
+use crate::draw::{self, Fonts};
 use crate::glow::{self, BUSY_SPAN, Glow};
 use crate::motion::Motion;
 use crate::pointer::Pointer;

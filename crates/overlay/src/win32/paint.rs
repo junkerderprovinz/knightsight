@@ -14,6 +14,8 @@ use windows::Win32::Graphics::GdiPlus::*;
 use windows::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow};
 use windows::core::{HSTRING, PCWSTR};
 
+use crate::canvas::{Align, Area};
+
 const PREMULTIPLIED: i32 = 0xE200B;
 
 /// GDI+ runs from the first canvas on, for as long as the process lives.
@@ -27,46 +29,6 @@ fn started() -> bool {
             (status == Ok).then_some(token)
         })
         .is_some()
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Area {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-}
-
-impl Area {
-    pub fn new(x: f32, y: f32, width: f32, height: f32) -> Area {
-        Area { x, y, width, height }
-    }
-
-    pub fn grown(self, by: f32) -> Area {
-        Area::new(self.x - by, self.y - by, self.width + 2.0 * by, self.height + 2.0 * by)
-    }
-
-    pub fn moved(self, dx: f32, dy: f32) -> Area {
-        Area::new(self.x + dx, self.y + dy, self.width, self.height)
-    }
-
-    fn gdi(self) -> RectF {
-        RectF { X: self.x, Y: self.y, Width: self.width, Height: self.height }
-    }
-}
-
-impl From<crate::Rect> for Area {
-    fn from(r: crate::Rect) -> Area {
-        Area::new(r.x as f32, r.y as f32, r.width as f32, r.height as f32)
-    }
-}
-
-/// How text sits in its area.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Align {
-    /// From the left edge, centred from top to bottom, cut with an ellipsis where it runs out.
-    Left,
-    Centre,
 }
 
 pub struct Font(*mut GpFont);
@@ -226,7 +188,7 @@ impl Canvas {
     pub fn text(&mut self, text: &str, font: &Font, argb: u32, r: Area, align: Align) {
         let wide: Vec<u16> = text.encode_utf16().collect();
         with_format(align, |format| {
-            with_brush(argb, |brush| unsafe { GdipDrawString(self.graphics, PCWSTR(wide.as_ptr()), wide.len() as i32, font.0, &r.gdi(), format, brush) })
+            with_brush(argb, |brush| unsafe { GdipDrawString(self.graphics, PCWSTR(wide.as_ptr()), wide.len() as i32, font.0, &gdi(r), format, brush) })
         });
     }
 
@@ -272,6 +234,10 @@ impl Drop for Canvas {
             let _ = DeleteDC(self.dc);
         }
     }
+}
+
+fn gdi(r: Area) -> RectF {
+    RectF { X: r.x, Y: r.y, Width: r.width, Height: r.height }
 }
 
 fn gdi_points(points: &[(f32, f32)]) -> Vec<PointF> {

@@ -10,9 +10,9 @@ use windows::Win32::Graphics::Gdi::{BeginPaint, CreateSolidBrush, DeleteObject, 
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, VK_ESCAPE};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-use super::draw::{self, Fonts};
 use super::window::{self, OVERLAY};
 use crate::colour::{ACCENT, BLACK, Rgb, Theme, WHITE};
+use crate::draw::{self, Fonts};
 use crate::glow::edges;
 use crate::picking::{self, Drag};
 use crate::{Pick, Picked, Rect};

@@ -65,6 +65,12 @@ pub fn window_at(px: i32, py: i32) -> Option<isize> {
     (!x.is_own(w) && !x.is_desktop(w)).then_some(w as isize)
 }
 
+/// The child of the root that holds a window, which is what the stacking order knows about: the
+/// window manager's frame around it, or the window itself.
+pub fn top_level(handle: isize) -> isize {
+    x().map_or(handle, |x| x.top(handle as Xid) as isize)
+}
+
 /// The screens, in screen pixels. A whole screen is shared as a region of exactly its size.
 pub fn screens() -> Vec<Rect> {
     x().map(|x| x.screens()).unwrap_or_default()

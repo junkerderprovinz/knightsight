@@ -54,7 +54,13 @@ fn allowed() -> bool {
     read.is_err() || value.as_bool()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+fn allowed() -> bool {
+    let asked = std::process::Command::new("gsettings").args(["get", "org.gnome.desktop.interface", "enable-animations"]).output();
+    !asked.is_ok_and(|out| out.stdout.starts_with(b"false"))
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn allowed() -> bool {
     true
 }
