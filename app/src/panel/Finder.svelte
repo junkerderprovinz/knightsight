@@ -1,70 +1,113 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
+  import type { Target } from '../lib/backend/types'
   import { t } from '../lib/locale.svelte'
 
   // The share itself, grey while it is only chosen and in colour once it is
-  // shared. The corners breathe until the share starts, then lock on, and a
-  // line sweeps over the picture while the assistant works.
-  let { picture, chosen, shared, working }: { picture: string | null; chosen: boolean; shared: boolean; working: boolean } = $props()
+  // shared. The corners stand off the picture and frame it: they breathe until
+  // the share starts, then lock on, and a line sweeps over the picture while the
+  // assistant works. The parent gives the finder its size.
+  let {
+    picture,
+    target,
+    shared,
+    working,
+    empty,
+    caption,
+    class: className,
+  }: {
+    picture: string | null
+    target: Target | null
+    shared: boolean
+    working: boolean
+    /** What stands in the finder while nothing is chosen. */
+    empty?: Snippet
+    /** A strip along the bottom edge, under the picture. */
+    caption?: Snippet
+    class?: string
+  } = $props()
+
+  const ratio = $derived(target && target.height > 0 ? target.width / target.height : 16 / 10)
 </script>
 
-<div class={["finder", { "is-chosen": chosen, "is-shared": shared }]}>
-  {#if chosen && picture}
-    <div class="finder-shot">
-      <img src={picture} alt={t('share.preview')} />
-      {#if working}<span class="finder-sweep" aria-hidden="true"></span>{/if}
-    </div>
-  {:else}
-    <span class="finder-empty">{t('share.noTarget')}</span>
+<div class={['finder', className, { 'is-chosen': target, 'is-shared': shared }]}>
+  <div class="finder-stage">
+    {#if target && picture}
+      <div class="finder-frame" style:--ratio={ratio}>
+        <img src={picture} alt={t('share.preview')} />
+        {#if working}<span class="finder-sweep" aria-hidden="true"></span>{/if}
+        <span class="finder-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      </div>
+    {:else if empty}
+      {@render empty()}
+    {:else}
+      <span class="finder-empty">{t('share.noTarget')}</span>
+    {/if}
+  </div>
+  {#if caption}
+    <div class="finder-caption">{@render caption()}</div>
   {/if}
-  <span class="finder-corners" aria-hidden="true">
-    <i></i><i></i><i></i><i></i>
-  </span>
 </div>
 
 <style>
   .finder {
-    --inset: 1.125rem;
-    position: relative;
-    display: grid;
-    place-items: center;
-    aspect-ratio: 16 / 10;
-    width: 100%;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
     border-radius: var(--radius-nested);
     background: var(--stone-surface2);
     box-shadow: var(--field-sink);
     overflow: hidden;
   }
 
-  .finder-empty {
-    color: var(--stone-text-muted);
-    font-size: var(--text-body);
-  }
-
-  .finder-shot {
-    position: relative;
-    width: calc(100% - 2.25rem);
-    height: calc(100% - 2.25rem);
+  .finder-stage {
+    --room: 2.75rem;
+    container-type: size;
+    flex: 1;
+    min-height: 0;
     display: grid;
     place-items: center;
   }
 
-  .finder-shot img {
-    max-width: 100%;
-    max-height: 100%;
-    border-radius: 0.3rem;
-    filter: grayscale(1);
-    opacity: 0.55;
-    transform: scale(0.94);
-    transition:
-      filter var(--motion-content-dur) var(--motion-ease),
-      opacity var(--motion-content-dur) var(--motion-ease),
-      transform var(--motion-content-dur) var(--motion-ease);
+  /* As large as the stage allows at the share's own proportions, with room
+     around it for the corners. */
+  .finder-frame {
+    position: relative;
+    width: min(100cqw - var(--room), (100cqh - var(--room)) * var(--ratio));
+    aspect-ratio: var(--ratio);
   }
 
-  .is-shared .finder-shot img {
+  .finder-frame img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 0.25rem;
+    filter: grayscale(1);
+    opacity: 0.6;
+    transition:
+      filter var(--motion-content-dur) var(--motion-ease),
+      opacity var(--motion-content-dur) var(--motion-ease);
+  }
+
+  .is-shared .finder-frame img {
     filter: none;
     opacity: 1;
-    transform: none;
+  }
+
+  .finder-empty {
+    color: var(--stone-text-sub);
+    font-size: var(--text-body);
+  }
+
+  .finder-caption {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    min-height: 2.75rem;
+    padding: var(--space-3) var(--space-8);
+    background: var(--stone-surface);
+    border-top: 1px solid var(--hairline);
   }
 
   .finder-sweep {
@@ -77,14 +120,15 @@
   }
 
   .finder-corners {
+    --reach: 0.625rem;
     position: absolute;
-    inset: var(--inset);
+    inset: calc(var(--reach) * -1);
     pointer-events: none;
     transition: inset calc(var(--motion-content-dur) * 3) var(--motion-spring);
   }
 
   .is-shared .finder-corners {
-    --inset: 0.5rem;
+    --reach: 0.375rem;
   }
 
   .is-chosen:not(.is-shared) .finder-corners {
@@ -93,13 +137,14 @@
 
   .finder-corners i {
     position: absolute;
-    width: 1.25rem;
-    height: 1.25rem;
-    border: 2px solid var(--stone-text-muted);
+    width: 1.125rem;
+    height: 1.125rem;
+    border: 2px solid var(--stone-text-sub);
     transition: border-color var(--motion-content-dur) var(--motion-ease);
   }
 
   .is-shared .finder-corners i {
+    border-width: 3px;
     border-color: var(--accent);
   }
 
@@ -137,7 +182,7 @@
 
   @keyframes breathe {
     50% {
-      inset: calc(var(--inset) + 0.375rem);
+      inset: calc(var(--reach) * -1 - 0.25rem);
     }
   }
 
@@ -165,6 +210,22 @@
     .finder-corners,
     .finder-sweep {
       animation: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .finder-corners i {
+      forced-color-adjust: none;
+      border-color: CanvasText;
+    }
+
+    .is-shared .finder-corners i {
+      border-color: Highlight;
+    }
+
+    .finder-sweep {
+      forced-color-adjust: none;
+      background: Highlight;
     }
   }
 </style>

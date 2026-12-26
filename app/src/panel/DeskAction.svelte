@@ -1,0 +1,43 @@
+<script lang="ts">
+  import { Button, ConfirmButton } from '@glimstone/svelte'
+  import type { Desk } from '../lib/backend/types'
+  import { t, words } from '../lib/locale.svelte'
+  import type { Act } from './types'
+
+  // What the own desk offers in its state. Removing a closed desk stays a quiet
+  // glyph beside Open, so the row keeps one main action.
+  let { desk, act }: { desk: Desk; act: Act } = $props()
+</script>
+
+<span class="desk-action">
+  {#if desk.state === 'absent'}
+    <Button label={t('desk.setUp')} labelKey="desk.setUp" tone="accent" title={t('desk.setUpTip')} onClick={() => act((b) => b.setUpDesk())} />
+  {:else if desk.state === 'settingUp'}
+    <Button label={t('desk.setUp')} labelKey="desk.setUp" busy disabled title={t('desk.setUpTip')} />
+  {:else if desk.state === 'failed'}
+    <Button label={t('desk.retry')} labelKey="desk.retry" tone="accent" title={t('desk.setUpTip')} onClick={() => act((b) => b.setUpDesk())} />
+  {:else if desk.state === 'closed'}
+    <ConfirmButton label={t('desk.remove')} labelKey="desk.remove" verb="remove" compact text={words().confirmButton} onConfirm={() => act((b) => b.removeDesk())} />
+    <Button label={t('desk.openButton')} labelKey="desk.openButton" tone="accent" onClick={() => act((b) => b.openDesk())} />
+  {:else if desk.state === 'opening'}
+    <Button label={t('desk.openButton')} labelKey="desk.openButton" tone="accent" busy disabled />
+  {:else if desk.state === 'open'}
+    <ConfirmButton
+      label={t('desk.closeButton')}
+      labelKey="desk.closeButton"
+      question={t('desk.closeAsk')}
+      title={t('desk.closeTip')}
+      text={words().confirmButton}
+      onConfirm={() => act((b) => b.closeDesk())}
+    />
+  {/if}
+</span>
+
+<style>
+  .desk-action {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+  }
+</style>

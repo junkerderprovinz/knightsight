@@ -275,7 +275,10 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
         case 'shared':
           return set(shared)
         case 'working':
-          return set({ ...shared, working: { kind: 'type' } })
+          // Two steps before the typing, so the panel has a short history to show.
+          set({ ...shared, working: { kind: 'click' } })
+          set({ working: { kind: 'key', keys: ['ctrl', 's'] } })
+          return set({ working: { kind: 'type' } })
         case 'pinboard':
           return set({ ...shared, pinboard: open })
         case 'editing':

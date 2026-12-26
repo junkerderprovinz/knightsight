@@ -1,0 +1,28 @@
+<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+<defs>
+<clipPath id="ks-logo-light"><path d="M0 0H1000L0 1000Z"/></clipPath>
+<clipPath id="ks-logo-dark"><path d="M1000 0V1000H0Z"/></clipPath>
+<mask id="ks-logo-gap"><rect width="1000" height="1000" fill="#fff"/>
+<g transform="rotate(-45 500 500) translate(500 500)" fill="#000" stroke="#000" stroke-width="44" stroke-linejoin="round"><rect x="-468" y="-46" width="44" height="92" rx="6"/><rect x="-430" y="-33" width="250" height="66" rx="0"/><rect x="-196" y="-54" width="44" height="108" rx="6"/><rect x="-156" y="-46" width="226" height="92" rx="0"/><rect x="54" y="-67" width="44" height="134" rx="6"/><rect x="94" y="-59" width="230" height="118" rx="0"/><rect x="318" y="-82" width="124" height="164" rx="8"/></g>
+</mask>
+</defs>
+<g mask="url(#ks-logo-gap)">
+<g clip-path="url(#ks-logo-light)"><path fill="#b4b8b9" fill-rule="evenodd" d="M500 60a440 440 0 1 0 0.01 0ZM500 125a375 375 0 1 1-0.01 0Z"/><path fill="#ccd1d4" fill-rule="evenodd" d="M500 150a350 350 0 1 0 0.01 0ZM500 190a310 310 0 1 1-0.01 0Z"/></g>
+<g clip-path="url(#ks-logo-dark)"><path fill="#72767d" fill-rule="evenodd" d="M500 60a440 440 0 1 0 0.01 0ZM500 125a375 375 0 1 1-0.01 0Z"/><path fill="#97999c" fill-rule="evenodd" d="M500 150a350 350 0 1 0 0.01 0ZM500 190a310 310 0 1 1-0.01 0Z"/></g>
+</g>
+<g transform="rotate(-45 500 500) translate(500 500)">
+<path d="M-468 0V-40a6 6 0 0 1 6-6h32a6 6 0 0 1 6 6V0Z" fill="#ba8331"/>
+<rect x="-430" y="-33" width="250" height="33" fill="#e6bc59"/>
+<path d="M-196 0V-48a6 6 0 0 1 6-6h32a6 6 0 0 1 6 6V0Z" fill="#ba8331"/>
+<rect x="-156" y="-46" width="226" height="46" fill="#e6bc59"/>
+<path d="M54 0V-61a6 6 0 0 1 6-6h32a6 6 0 0 1 6 6V0Z" fill="#ba8331"/>
+<rect x="94" y="-59" width="230" height="59" fill="#e6bc59"/>
+<path d="M318 0V-74a8 8 0 0 1 8-8h108a8 8 0 0 1 8 8V0Z" fill="#f9d68f"/>
+<path d="M-468 0V40a6 6 0 0 0 6 6h32a6 6 0 0 0 6-6V0Z" fill="#755934"/>
+<rect x="-430" y="0" width="250" height="33" fill="#ba8331"/>
+<path d="M-196 0V48a6 6 0 0 0 6 6h32a6 6 0 0 0 6-6V0Z" fill="#755934"/>
+<rect x="-156" y="0" width="226" height="46" fill="#ba8331"/>
+<path d="M54 0V61a6 6 0 0 0 6 6h32a6 6 0 0 0 6-6V0Z" fill="#755934"/>
+<rect x="94" y="0" width="230" height="59" fill="#ba8331"/>
+<path d="M318 0V74a8 8 0 0 0 8 8h108a8 8 0 0 0 8-8V0Z" fill="#e6bc59"/>
+</g></svg>

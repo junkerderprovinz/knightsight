@@ -1,11 +1,15 @@
 <script lang="ts">
   import { PageHead, WindowBar } from '@glimstone/svelte'
-  import logoSvg from './assets/logo.svg?raw'
+  import logoSvg from './assets/logo-a.svg?raw'
   import type { Backend, ErrorCode, Snapshot } from './lib/backend/types'
+  import { DEFAULT_DIRECTION, type Direction } from './lib/direction'
   import { rawSnippet } from './lib/icons'
   import { t, words } from './lib/locale.svelte'
-  import DeskCard from './panel/DeskCard.svelte'
-  import ShareCard from './panel/ShareCard.svelte'
+  import type { Step } from './lib/steps'
+  import ControlRoom from './panel/directions/ControlRoom.svelte'
+  import RecordingLight from './panel/directions/RecordingLight.svelte'
+  import Viewfinder from './panel/directions/Viewfinder.svelte'
+  import type { Act } from './panel/types'
   import Settings from './settings/Settings.svelte'
 
   let {
@@ -14,9 +18,23 @@
     backend,
     act,
     frame,
-  }: { snap: Snapshot; error: ErrorCode | null; backend: Backend | null; act: (call: (b: Backend) => Promise<unknown>) => void; frame: boolean } = $props()
+    steps = [],
+    direction = DEFAULT_DIRECTION,
+    onRestart,
+  }: {
+    snap: Snapshot
+    error: ErrorCode | null
+    backend: Backend | null
+    act: Act
+    frame: boolean
+    steps?: Step[]
+    direction?: Direction
+    onRestart?: () => void
+  } = $props()
 
   const logo = rawSnippet(logoSvg)
+  const DIRECTION_VIEWS = { a: Viewfinder, b: ControlRoom, c: RecordingLight }
+  const Main = $derived(DIRECTION_VIEWS[direction])
   let page = $state<'main' | 'settings'>('main')
   let maximised = $state(false)
 </script>
@@ -37,8 +55,7 @@
   {#if page === 'main'}
     <div class="page glim-page-enter">
       <PageHead title="KnightSight" {logo} sidebar={false} text={words().pageHead} onSettings={() => (page = 'settings')} />
-      <ShareCard {snap} {error} {act} />
-      <DeskCard desk={snap.desk} {act} />
+      <Main {snap} {error} {act} {steps} {onRestart} />
     </div>
   {:else}
     <div class="page glim-page-enter">

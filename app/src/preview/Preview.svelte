@@ -2,17 +2,33 @@
   import { Button, Card, Selector } from '@glimstone/svelte'
   import type { FakeBackend, Scenario } from '../lib/backend/fake'
   import type { Backend, ErrorCode, Snapshot } from '../lib/backend/types'
+  import { DEFAULT_DIRECTION, DIRECTIONS, directionFrom, withDirection, type Direction } from '../lib/direction'
   import type { Lang } from '../lib/i18n'
+  import type { Step } from '../lib/steps'
   import type { Key } from '../lib/strings'
   import { lang, setLang, t } from '../lib/locale.svelte'
   import PinboardView from '../pinboard/PinboardView.svelte'
   import Shell from '../Shell.svelte'
 
   // The browser preview: the panel in a window of its real size, and beside it
-  // a way to every state and the pinboard as it floats over the share.
-  let { snap, error, backend, act }: { snap: Snapshot; error: ErrorCode | null; backend: Backend | null; act: (call: (b: Backend) => Promise<unknown>) => void } = $props()
+  // a way to every state and direction, and the pinboard as it floats over the
+  // share.
+  let {
+    snap,
+    error,
+    backend,
+    act,
+    steps = [],
+  }: { snap: Snapshot; error: ErrorCode | null; backend: Backend | null; act: (call: (b: Backend) => Promise<unknown>) => void; steps?: Step[] } = $props()
 
   const fake = $derived(backend?.kind === 'fake' ? (backend as FakeBackend) : null)
+
+  let direction = $state<Direction>(typeof location === 'undefined' ? DEFAULT_DIRECTION : directionFrom(location.search, location.hash))
+
+  function setDirection(next: Direction): void {
+    direction = next
+    history.replaceState(history.state, '', withDirection(location.search, next) + location.hash)
+  }
 
   const GROUPS: { title: Key; scenarios: Scenario[] }[] = [
     { title: 'share.title', scenarios: ['empty', 'waiting', 'picking', 'picked', 'shared', 'working', 'error', 'unreachable'] },
@@ -23,12 +39,22 @@
 
 <div class="preview">
   <div class="preview-window">
-    <Shell {snap} {error} {backend} {act} frame />
+    <Shell {snap} {error} {backend} {act} {steps} {direction} frame onRestart={() => fake?.scenario('empty')} />
   </div>
 
   <aside class="preview-side">
     <Card title={t('preview.title')} hint={t('preview.hint')}>
       <div class="preview-controls">
+        <section class="preview-group">
+          <h3 class="preview-group-title">{t('preview.direction')}</h3>
+          <Selector
+            items={DIRECTIONS.map((id) => ({ id, label: t(`preview.direction${id.toUpperCase() as Uppercase<Direction>}`) }))}
+            value={direction}
+            label={t('preview.direction')}
+            onChange={setDirection}
+            inline
+          />
+        </section>
         <Selector
           items={[
             { id: 'en', label: 'English' },
@@ -81,10 +107,11 @@
   .preview-window {
     transform: translateZ(0);
     flex: none;
-    width: 52rem;
+    width: 56.25rem;
     max-width: 100%;
-    height: 40rem;
+    height: 45rem;
     overflow: auto;
+    box-sizing: border-box;
     padding-top: var(--window-bar);
     border-radius: var(--radius-card);
     background: var(--stone-ground);

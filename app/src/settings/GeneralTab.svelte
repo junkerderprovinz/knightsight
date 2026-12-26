@@ -3,14 +3,15 @@
   import { Button, Card, FieldRow, Kbd, TextField } from '@glimstone/svelte'
   import { dismissedNoticeCount, restoreNotices, subscribeNotices } from '@glimstone/core'
   import { keyChord } from '../lib/i18n'
+  import { PINBOARD_KEYS, STOP_KEYS } from '../lib/keys'
   import { lang, t, words } from '../lib/locale.svelte'
   import { savedName, setName } from '../lib/name.svelte'
 
   let closed = $state(dismissedNoticeCount())
   onMount(() => subscribeNotices(() => (closed = dismissedNoticeCount())))
 
-  const pinboardKeys = $derived(keyChord(lang(), ['ctrl', 'shift', 'a']))
-  const stopKeys = $derived(keyChord(lang(), ['ctrl', 'alt', 'shift', 'x']))
+  const pinboardKeys = $derived(keyChord(lang(), PINBOARD_KEYS))
+  const stopKeys = $derived(keyChord(lang(), STOP_KEYS))
 </script>
 
 <Card title={t('settings.general')} hueIndex={0}>
