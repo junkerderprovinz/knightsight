@@ -1,6 +1,6 @@
 <script lang="ts">
   import { PageHead, WindowBar } from '@glimstone/svelte'
-  import logoSvg from './assets/logo-a.svg?raw'
+  import logoSvg from './assets/logo-knightsight.svg?raw'
   import type { Backend, ErrorCode, Snapshot } from './lib/backend/types'
   import { DEFAULT_DIRECTION, type Direction } from './lib/direction'
   import { rawSnippet } from './lib/icons'
