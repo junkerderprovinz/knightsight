@@ -16,11 +16,12 @@
   let open = $state<'coffee' | 'paypal' | 'crypto' | null>(null)
   const close = () => (open = null)
 
-  // The PayPal window's wallet button logs in through a popup. The Tauri
-  // window refuses window.open and its CSP keeps PayPal's script out, so there
+  // The PayPal window's wallet button logs in through a popup that talks back
+  // to the page. The shell lets it open on Windows, where the webview keeps the
+  // two connected. The WebKit views on macOS and Linux open nothing, so there
   // PayPal's own donation page does the whole job.
   function paypal(): void {
-    if (insideTauri()) openUrl(PAYPAL)
+    if (insideTauri() && !/Windows/.test(navigator.userAgent)) openUrl(PAYPAL)
     else open = 'paypal'
   }
 </script>
