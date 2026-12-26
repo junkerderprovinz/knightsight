@@ -73,7 +73,7 @@ impl Platform {
 
     pub fn stop(&self) {}
 
-    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>) -> Reply {
+    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>, _desk_open: bool) -> Reply {
         let mut rounds = rounds.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         answer::<NoDesk>(line, None, &mut *rounds)
     }
