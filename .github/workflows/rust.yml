@@ -2,9 +2,9 @@ name: Rust
 
 on:
   push:
-    branches: [rust]
+    branches: [rust, "rust-*"]
   pull_request:
-    branches: [rust]
+    branches: [rust, "rust-*"]
 
 permissions:
   contents: read
