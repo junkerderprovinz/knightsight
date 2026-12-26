@@ -1,0 +1,41 @@
+# Wraps the Rust panel's Debian package, built by rust-linux.yml, as a Flatpak. Put the package
+# next to this file as knightsight.deb, then:
+#
+#     flatpak-builder --user --install --force-clean --state-dir=linux/flatpak/.state \
+#       linux/flatpak/.build linux/flatpak/io.github.junkerderprovinz.knightsight.rust.yml
+#
+# The panel draws with WebKitGTK 4.1, which the GNOME runtime carries.
+id: io.github.junkerderprovinz.knightsight
+runtime: org.gnome.Platform
+runtime-version: '46'
+sdk: org.gnome.Sdk
+command: KnightSight
+finish-args:
+  - --share=ipc
+  # The desk pictures and drives windows through the X server.
+  - --socket=x11
+  - --device=dri
+  # The MCP server reaches the panel on the loopback port, and a sandbox without the
+  # host's network has a loopback of its own.
+  - --share=network
+  - --talk-name=org.kde.StatusNotifierWatcher
+modules:
+  - name: knightsight
+    buildsystem: simple
+    build-commands:
+      - ar x knightsight.deb
+      - tar -xf data.tar.*
+      - install -Dm755 usr/bin/KnightSight $FLATPAK_DEST/bin/KnightSight
+      - sed 's/^Exec=.*/Exec=KnightSight/' $FLATPAK_ID.desktop > desktop
+      - install -Dm644 desktop $FLATPAK_DEST/share/applications/$FLATPAK_ID.desktop
+      - install -Dm644 $FLATPAK_ID.metainfo.xml $FLATPAK_DEST/share/metainfo/$FLATPAK_ID.metainfo.xml
+      - install -Dm644 128x128.png $FLATPAK_DEST/share/icons/hicolor/128x128/apps/$FLATPAK_ID.png
+    sources:
+      - type: file
+        path: knightsight.deb
+      - type: file
+        path: ../data/io.github.junkerderprovinz.knightsight.desktop
+      - type: file
+        path: ../data/io.github.junkerderprovinz.knightsight.metainfo.xml
+      - type: file
+        path: ../../app/src-tauri/icons/128x128.png

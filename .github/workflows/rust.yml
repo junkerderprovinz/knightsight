@@ -113,3 +113,6 @@ jobs:
 
   package:
     uses: ./.github/workflows/rust-windows.yml
+
+  package-linux:
+    uses: ./.github/workflows/rust-linux.yml

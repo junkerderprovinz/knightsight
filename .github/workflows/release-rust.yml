@@ -1,9 +1,9 @@
 name: Release Rust
 
-# Fires on a version tag from 2.0.0 on, builds the Rust panel for Windows on x64 and ARM64
-# and publishes the hand-written notes as the GitHub release, with the portable exe, the
-# installer, both MCP servers and their checksums. A failed build leaves no release; re-running
-# the failed jobs finishes it.
+# Fires on a version tag from 2.0.0 on, builds the Rust panel for Windows and Linux on x64 and
+# ARM64 and publishes the hand-written notes as the GitHub release, with the portable exe, the
+# installer, the AppImage, the Flatpak, the Linux zip, both MCP servers and their checksums. A
+# failed build leaves no release; re-running the failed jobs finishes it.
 on:
   push:
     tags:
@@ -42,8 +42,12 @@ jobs:
     needs: check
     uses: ./.github/workflows/rust-windows.yml
 
+  linux:
+    needs: check
+    uses: ./.github/workflows/rust-linux.yml
+
   publish:
-    needs: windows
+    needs: [windows, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -54,6 +58,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: dist
+          pattern: knightsight-*
           merge-multiple: true
 
       # An assistant on Linux or macOS that reaches the panel over SSH still runs the

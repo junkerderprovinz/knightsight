@@ -1,0 +1,124 @@
+name: Rust on Linux
+
+# Builds the Rust panel for x64 and ARM64: the AppImage, the plain zip with the panel and
+# knightsight-mcp, and the Flatpak bundle made from the same build. Each architecture stays as
+# an artifact, so rust.yml proves every push packages and release-rust.yml attaches the same
+# files.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The AppImage takes glibc from the system, and a program linked against a newer
+          # glibc does not start on an older one, so it is built on the oldest Ubuntu it is
+          # meant to start on.
+          - os: ubuntu-22.04
+            arch: amd64
+          - os: ubuntu-22.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install WebKitGTK and the other libraries Tauri builds on
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf file zip
+
+      - name: Install the toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Install the front end's packages
+        working-directory: app
+        run: npm ci
+
+      - name: Build the panel, its AppImage and its package
+        working-directory: app
+        run: npm run tauri build -- --ci
+
+      - name: Build the MCP server
+        run: cargo build --release --locked -p knightsight-mcp
+
+      - name: Collect the files
+        run: |
+          set -eu
+          release=target/release
+          name=knightsight-linux-${{ matrix.arch }}
+          mkdir -p out deb zip/knightsight
+          cp "$release"/bundle/appimage/*.AppImage "out/$name.AppImage"
+          cp "$release"/bundle/deb/*.deb deb/knightsight.deb
+          install -m755 "$release/KnightSight" "$release/knightsight-mcp" zip/knightsight/
+          install -m644 LICENSE zip/knightsight/
+          (cd zip && zip -qr "../out/$name.zip" knightsight)
+          ls -l out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: knightsight-linux-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+
+      # Only the Flatpak is made from it, so it stays out of the release.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: deb-linux-${{ matrix.arch }}
+          path: deb/knightsight.deb
+          if-no-files-found: error
+
+  flatpak:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: amd64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    # bubblewrap needs the privileges a default container lacks.
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-46
+      options: --privileged
+    env:
+      ID: io.github.junkerderprovinz.knightsight
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: deb-linux-${{ matrix.arch }}
+          path: linux/flatpak
+
+      - name: Build
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --user --disable-rofiles-fuse --install-deps-from=flathub --force-clean \
+            --state-dir=linux/flatpak/.state --repo=linux/flatpak/.repo \
+            linux/flatpak/.build linux/flatpak/$ID.rust.yml
+
+      - name: Bundle
+        run: |
+          flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
+            linux/flatpak/.repo knightsight-linux-${{ matrix.arch }}.flatpak $ID
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: knightsight-linux-${{ matrix.arch }}-flatpak
+          path: knightsight-linux-${{ matrix.arch }}.flatpak
+          if-no-files-found: error
