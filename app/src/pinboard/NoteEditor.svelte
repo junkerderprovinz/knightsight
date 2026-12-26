@@ -24,7 +24,9 @@
       <TextField label={t('note.author')} width="medium" bind:value={author} />
     </div>
     <div class="editor-foot">
-      <ConfirmButton label={t('note.delete')} labelKey="note.delete" verb="delete" text={words().confirmButton} onConfirm={() => act((b) => b.deleteNote(note.id))} />
+      <span class="editor-delete">
+        <ConfirmButton label={t('note.delete')} labelKey="note.delete" verb="delete" compact text={words().confirmButton} onConfirm={() => act((b) => b.deleteNote(note.id))} />
+      </span>
       {#if note.kind === 'drawing'}
         <Button label={t('note.strokeBack')} labelKey="note.strokeBack" disabled={(note.strokes ?? 0) <= 1} onClick={() => act((b) => b.undoStroke(note.id))} />
       {/if}
@@ -35,7 +37,7 @@
 
 <style>
   .editor {
-    width: min(100%, 24rem);
+    width: min(100%, 29rem);
   }
 
   .editor-fields {
@@ -50,5 +52,9 @@
     justify-content: flex-end;
     gap: var(--space-2);
     margin-top: var(--space-4);
+  }
+
+  .editor-delete {
+    margin-inline-end: auto;
   }
 </style>

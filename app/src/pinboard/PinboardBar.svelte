@@ -30,7 +30,9 @@
 </script>
 
 <div class={["bar", { "is-tinted": tint }]} style={tintCss} role="toolbar" aria-label={t('pinboard.bar')}>
-  <Selector items={tools} value={board.tool} label={t('pinboard.bar')} onChange={(tool) => act((b) => b.setTool(tool))} inline />
+  <div class="bar-tools">
+    <Selector items={tools} value={board.tool} label={t('pinboard.bar')} onChange={(tool) => act((b) => b.setTool(tool))} fit />
+  </div>
 
   {#if board.tool === 'pen'}
     <div class="bar-width">
@@ -46,11 +48,13 @@
     </div>
   {/if}
 
-  <Button label={t('pinboard.notes')} labelKey="pinboard.notes" title={t('pinboard.notesTip')} tone={board.listOpen ? 'accent' : 'neutral'} onClick={() => act((b) => b.toggleNoteList())}>
-    {#snippet after()}<span class="bar-count glim-num">{board.notes.length}</span>{/snippet}
-  </Button>
-  <Button label={t('pinboard.send')} labelKey="pinboard.send" title={t('pinboard.sendTip')} disabled={board.notes.length === 0} onClick={() => act((b) => b.sendNotes())} />
-  <Button label={t('pinboard.allGood')} labelKey="pinboard.allGood" title={t('pinboard.allGoodTip')} tone="accent" onClick={onApprove} />
+  <span class="bar-actions">
+    <Button label={t('pinboard.notes')} labelKey="pinboard.notes" title={t('pinboard.notesTip')} tone={board.listOpen ? 'accent' : 'neutral'} onClick={() => act((b) => b.toggleNoteList())}>
+      {#snippet after()}<span class="bar-count glim-num">{board.notes.length}</span>{/snippet}
+    </Button>
+    <Button label={t('pinboard.send')} labelKey="pinboard.send" title={t('pinboard.sendTip')} disabled={board.notes.length === 0} onClick={() => act((b) => b.sendNotes())} />
+    <Button label={t('pinboard.allGood')} labelKey="pinboard.allGood" title={t('pinboard.allGoodTip')} tone="accent" onClick={onApprove} />
+  </span>
 
   <span class="bar-end">
     <span bind:this={paletteButton}>
@@ -75,7 +79,8 @@
 <style>
   .bar {
     display: flex;
-    flex-wrap: wrap;
+    box-sizing: border-box;
+    max-width: 100%;
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
@@ -94,8 +99,28 @@
     background: color-mix(in srgb, var(--item-hue) 28%, var(--stone-surface));
   }
 
+  /* The tools ask for room for their words and give way first: once the words
+     do not fit, the strip shows the glyphs alone, so the buttons after it stay
+     on the row. */
+  .bar-tools {
+    flex: 0 1 auto;
+    width: 26rem;
+    min-width: 7rem;
+  }
+
   .bar-width {
-    min-width: 12rem;
+    flex: none;
+    width: 12rem;
+  }
+
+  .bar-actions {
+    display: flex;
+    flex: none;
+    gap: var(--space-2);
+  }
+
+  .bar-actions :global(.glim-btn) {
+    white-space: nowrap;
   }
 
   .bar-count {
@@ -110,6 +135,7 @@
 
   .bar-end {
     display: flex;
+    flex: none;
     gap: var(--space-1);
     margin-inline-start: auto;
   }
