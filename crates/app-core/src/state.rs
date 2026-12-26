@@ -71,6 +71,9 @@ pub struct App {
     working: Option<(Action, Instant)>,
     open: bool,
     tool: Tool,
+    /// Every tool put down, so only the marks of the notes take clicks. The page keeps showing
+    /// `tool` meanwhile.
+    tool_down: bool,
     settings: Settings,
     list_open: bool,
     sent: Option<Sent>,
@@ -79,6 +82,7 @@ pub struct App {
     rounds: Arc<Mutex<Rounds>>,
     desk: Desk,
     error: Option<ErrorCode>,
+    unreachable: bool,
     preview: Option<String>,
     settings_file: Option<PathBuf>,
 }
@@ -105,6 +109,7 @@ impl App {
             working: None,
             open: false,
             tool: Tool::Mark,
+            tool_down: false,
             settings,
             list_open: false,
             sent: None,
@@ -113,6 +118,7 @@ impl App {
             rounds,
             desk,
             error: None,
+            unreachable: false,
             preview: None,
             settings_file,
         }
@@ -152,7 +158,7 @@ impl App {
                 waiting: if self.notes.restored() { self.notes.len() as u32 } else { 0 },
             },
             desk: self.desk,
-            error: self.error,
+            error: if self.unreachable { Some(ErrorCode::Unreachable) } else { self.error },
             preview: self.preview.clone(),
         }
     }
@@ -171,10 +177,6 @@ impl App {
 
     pub fn pinboard_open(&self) -> bool {
         self.open
-    }
-
-    pub fn tool(&self) -> Tool {
-        self.tool
     }
 
     pub fn pen_width(&self) -> u32 {
@@ -269,6 +271,12 @@ impl App {
         self.error = None;
     }
 
+    /// Whether the MCP server can reach the panel. While it cannot, the page says so above
+    /// every other error and offers no way to wave it off.
+    pub fn set_reachable(&mut self, reachable: bool) {
+        self.unreachable = !reachable;
+    }
+
     /// A window's title and size as they are now, since both change while it is chosen.
     pub fn retitle(&mut self, title: String, width: u32, height: u32) {
         if let Some(target) = self.target.as_mut().filter(|target| target.kind == snapshot::TargetKind::Window) {
@@ -303,6 +311,9 @@ impl App {
         } else {
             self.open = true;
             self.sent = None;
+            if self.tool_down {
+                (self.tool, self.tool_down) = (Tool::Mark, false);
+            }
         }
     }
 
@@ -313,7 +324,12 @@ impl App {
     }
 
     pub fn set_tool(&mut self, tool: Tool) {
-        self.tool = tool;
+        (self.tool, self.tool_down) = (tool, false);
+    }
+
+    /// The tool the pinboard's surface works with, `None` while every tool is put down.
+    pub fn tool_in_hand(&self) -> Option<Tool> {
+        (!self.tool_down).then_some(self.tool)
     }
 
     pub fn set_bar_colour(&mut self, colour: &str) {
@@ -373,9 +389,16 @@ impl App {
             Event::Opened(number) => {
                 self.go_to_note(number);
             }
-            Event::Key(Key::Tool(tool)) => self.tool = tool.into(),
+            Event::Key(Key::Tool(tool)) => {
+                let tool = tool.into();
+                if self.tool_in_hand() == Some(tool) {
+                    self.tool_down = true;
+                } else {
+                    self.set_tool(tool);
+                }
+            }
             Event::Key(Key::Escape) if self.draft.is_some() => self.draft = None,
-            Event::Key(Key::Escape) => self.close_pinboard(),
+            Event::Key(Key::Escape) => self.tool_down = true,
             Event::Picked(_) | Event::FocusNote | Event::Gone => {}
         }
     }

@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use knightsight_app_core::snapshot::{Snapshot, TargetKind, Tool};
 use knightsight_app_core::update;
-use tauri::{Manager, State, WindowEvent};
+use tauri::{AppHandle, Manager, State, WebviewWindowBuilder, WindowEvent};
 
 use crate::platform::Platform;
 use crate::shell::Shell;
@@ -56,7 +56,7 @@ async fn dismiss_error(shell: Shared<'_>) -> Done {
 
 #[tauri::command]
 async fn toggle_pinboard(shell: Shared<'_>) -> Done {
-    shell.update(|app| app.toggle_pinboard());
+    shell.toggle_pinboard();
     Ok(())
 }
 
@@ -175,9 +175,27 @@ async fn check_for_update() -> Result<Option<String>, String> {
     Ok(update::newer(&answer, version))
 }
 
+/// The panel's window. It is built here rather than from the config alone so that on Windows,
+/// where WebView2 hands a popup its opener, PayPal's wallet can log the donor in.
+fn panel(handle: &AppHandle) -> tauri::Result<()> {
+    let Some(config) = handle.config().app.windows.iter().find(|window| window.label == "main").cloned() else { return Ok(()) };
+    let builder = WebviewWindowBuilder::from_config(handle, &config)?;
+    #[cfg(windows)]
+    let builder = builder.on_new_window(|url, _| {
+        use tauri::webview::NewWindowResponse;
+        if knightsight_app_core::popup::allowed(url.as_str()) { NewWindowResponse::Allow } else { NewWindowResponse::Deny }
+    });
+    builder.build()?;
+    Ok(())
+}
+
 fn main() {
+    if !Platform::first_instance() {
+        return;
+    }
     tauri::Builder::default()
         .setup(|app| {
+            panel(app.handle())?;
             let shell = Shell::start(app.handle().clone());
             tray::build(app.handle(), &shell)?;
             app.manage(shell);

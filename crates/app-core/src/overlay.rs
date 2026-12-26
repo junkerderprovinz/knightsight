@@ -103,7 +103,7 @@ impl App {
             }
         });
         Some(overlay::Pinboard {
-            tool: Some(self.tool().into()),
+            tool: self.tool_in_hand().map(Into::into),
             pen_width: self.pen_width() as f32,
             notes: self.notes().iter().map(|note| overlay::Note { number: note.number, marks: marks(&note.marks) }).collect(),
             open,
@@ -220,16 +220,47 @@ mod tests {
     }
 
     #[test]
-    fn a_tool_key_takes_that_tool_and_escape_closes_the_note_then_the_pinboard() {
+    fn a_tool_key_takes_that_tool_and_puts_it_down_when_it_is_already_in_hand() {
         let mut app = board();
         app.on_pinboard(Event::Key(Key::Tool(overlay::Tool::Area)), || None);
+        assert_eq!(app.surface(Lang::En).unwrap().tool, Some(overlay::Tool::Area));
+        app.on_pinboard(Event::Key(Key::Tool(overlay::Tool::Area)), || None);
+        assert_eq!(app.surface(Lang::En).unwrap().tool, None);
         assert_eq!(app.snapshot().pinboard.tool, Tool::Area);
+        app.on_pinboard(Event::Key(Key::Tool(overlay::Tool::Pin)), || None);
+        assert_eq!(app.surface(Lang::En).unwrap().tool, Some(overlay::Tool::Pin));
+    }
+
+    #[test]
+    fn escape_closes_the_note_then_puts_the_tool_down_and_leaves_the_pinboard_open() {
+        let mut app = board();
         app.on_pinboard(Event::Began(overlay::Mark::Pin { x: 1.0, y: 2.0 }), || None);
         app.on_pinboard(Event::Key(Key::Escape), || None);
-        let board = app.snapshot().pinboard;
-        assert!(board.open && board.editing.is_none());
+        assert!(app.snapshot().pinboard.editing.is_none());
+        assert_eq!(app.surface(Lang::En).unwrap().tool, Some(overlay::Tool::Mark));
         app.on_pinboard(Event::Key(Key::Escape), || None);
-        assert!(!app.snapshot().pinboard.open);
+        assert_eq!(app.surface(Lang::En).unwrap().tool, None);
+        app.on_pinboard(Event::Key(Key::Escape), || None);
+        assert!(app.snapshot().pinboard.open);
+    }
+
+    #[test]
+    fn a_tool_picked_on_the_bar_is_in_hand_even_after_it_was_put_down() {
+        let mut app = board();
+        app.on_pinboard(Event::Key(Key::Escape), || None);
+        app.set_tool(Tool::Mark);
+        assert_eq!(app.surface(Lang::En).unwrap().tool, Some(overlay::Tool::Mark));
+    }
+
+    #[test]
+    fn the_pinboard_opens_with_the_marker_when_every_tool_was_put_down() {
+        let mut app = board();
+        app.set_tool(Tool::Pen);
+        app.on_pinboard(Event::Key(Key::Escape), || None);
+        app.toggle_pinboard();
+        app.toggle_pinboard();
+        assert_eq!(app.surface(Lang::En).unwrap().tool, Some(overlay::Tool::Mark));
+        assert_eq!(app.snapshot().pinboard.tool, Tool::Mark);
     }
 
     #[test]

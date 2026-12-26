@@ -7,10 +7,11 @@ use std::io::BufReader;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
+use knightsight_app_core::keys::Hotkey;
 use knightsight_app_core::lang::Lang;
 use knightsight_app_core::rounds::Rounds;
 use knightsight_app_core::snapshot::{Action, ErrorCode, Snapshot, TargetKind};
@@ -19,7 +20,7 @@ use knightsight_overlay::{Event, Frame, Overlay, Pick, Pinboard, Share};
 use knightsight_protocol::Reply;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-use crate::platform::Platform;
+use crate::platform::{Hotkeys, Platform};
 
 /// The event the page listens for, see app/src/lib/backend/tauri.ts.
 pub const STATE_EVENT: &str = "knightsight://state";
@@ -49,6 +50,7 @@ pub struct Shell {
     /// Counts the changes, so a thread that shows its outcome late cannot undo a newer one.
     changes: AtomicU64,
     shown: Mutex<Shown>,
+    hotkeys: OnceLock<Hotkeys>,
 }
 
 /// What the page, the overlay and the bar were last given.
@@ -59,6 +61,8 @@ struct Shown {
     frame: Option<Frame>,
     surface: Option<Pinboard>,
     bar: bool,
+    /// Whether the pinboard's shortcut is held, which it is only while sharing.
+    pinboard_key: bool,
 }
 
 /// The state after one change, as it is to be shown.
@@ -95,6 +99,7 @@ impl Shell {
             chosen: Mutex::new(None),
             changes: AtomicU64::new(0),
             shown: Mutex::new(Shown::default()),
+            hotkeys: OnceLock::new(),
         });
 
         let listener = shell.clone();
@@ -102,9 +107,13 @@ impl Shell {
             for event in events {
                 listener.on_overlay(event);
             }
+            // The overlay's thread is gone, and with it every pick and the pinboard.
+            listener.update(|app| app.set_reachable(false));
         });
-        let pipe = shell.clone();
-        Platform::serve_pipe(move |line| pipe.answer(line));
+        let pressed = shell.clone();
+        let _ = shell.hotkeys.set(Hotkeys::start(move |key| pressed.on_hotkey(key)));
+        let (pipe, held) = (shell.clone(), shell.clone());
+        Platform::serve_pipe(move |line| pipe.answer(line), move |reachable| held.update(|app| app.set_reachable(reachable)));
         let port = shell.clone();
         thread::spawn(move || port.serve_port());
         let ticker = shell.clone();
@@ -161,6 +170,12 @@ impl Shell {
         if shown.bar != open {
             self.bar(open, chosen);
             shown.bar = open;
+        }
+        if shown.pinboard_key != snapshot.shared
+            && let Some(hotkeys) = self.hotkeys.get()
+        {
+            hotkeys.hold_pinboard(snapshot.shared);
+            shown.pinboard_key = snapshot.shared;
         }
         if shown.snapshot.as_ref() != Some(&snapshot) {
             let _ = self.handle.emit(STATE_EVENT, &snapshot);
@@ -229,6 +244,24 @@ impl Shell {
                 let chosen = *lock(&self.chosen);
                 self.update(|app| app.on_pinboard(event, || chosen.and_then(Platform::note_shot)));
             }
+        }
+    }
+
+    fn on_hotkey(&self, key: Hotkey) {
+        match key {
+            Hotkey::StopShare => self.stop_share(),
+            Hotkey::Pinboard => self.toggle_pinboard(),
+        }
+    }
+
+    /// Opens or closes the pinboard. An open one brings the shared window forward to be marked.
+    pub fn toggle_pinboard(&self) {
+        let opened = self.update(|app| {
+            app.toggle_pinboard();
+            app.pinboard_open()
+        });
+        if opened && let Some(Share::Window(handle)) = *lock(&self.chosen) {
+            Platform::raise(handle);
         }
     }
 
@@ -347,10 +380,12 @@ impl Shell {
         });
     }
 
-    pub fn close_desk(&self) {
-        if self.update(App::close_desk) {
-            self.platform.close_desk();
+    pub fn close_desk(self: &Arc<Self>) {
+        if !self.update(App::close_desk) {
+            return;
         }
+        let shell = self.clone();
+        thread::spawn(move || shell.platform.close_desk());
     }
 
     pub fn remove_desk(self: &Arc<Self>) {

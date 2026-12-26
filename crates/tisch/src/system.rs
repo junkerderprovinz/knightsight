@@ -11,7 +11,7 @@ use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, Tok
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::RemoteDesktop::{
     ProcessIdToSessionId, WTSEnableChildSessions, WTSGetActiveConsoleSessionId, WTSGetChildSessionId,
-    WTSIsChildSessionsEnabled,
+    WTSIsChildSessionsEnabled, WTSLogoffSession,
 };
 use windows::Win32::System::TaskScheduler::{
     ITaskFolder, ITaskService, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN, TaskScheduler,
@@ -41,6 +41,12 @@ pub fn child_session() -> Option<u32> {
     let mut id = 0;
     let found = unsafe { WTSGetChildSessionId(&mut id) }.as_bool();
     (found && id != u32::MAX).then_some(id)
+}
+
+/// Signs `session` out and returns once it is gone.
+pub fn log_off(session: u32) -> Result<(), Error> {
+    unsafe { WTSLogoffSession(None, session, true) }?;
+    Ok(())
 }
 
 pub fn own_session() -> Result<u32, Error> {

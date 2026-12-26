@@ -152,6 +152,15 @@ impl Desk {
         }
     }
 
+    /// Disconnects the host and signs the child session out, which ends every program in it.
+    pub fn end(&mut self) -> Result<(), Error> {
+        self.close();
+        match system::child_session() {
+            Some(session) => system::log_off(session),
+            None => Ok(()),
+        }
+    }
+
     /// Starts a program inside the child session and returns its process id there.
     pub fn run(&self, program: &str, args: &[String]) -> Result<u32, Error> {
         let request = Request::Run { program: program.into(), args: args.to_vec(), dir: None };

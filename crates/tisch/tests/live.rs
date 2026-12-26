@@ -69,6 +69,18 @@ fn opening_connects_and_closing_disconnects() {
     assert!(matches!(event, Event::Disconnected { reason: DisconnectReason::Closed, .. }), "{event:?}");
 }
 
+/// Shows the credential prompt. Enter the Windows password of the signed-in user.
+#[test]
+#[ignore]
+fn ending_signs_the_child_session_out() {
+    let mut desk = desk();
+    let _events = connect(&mut desk);
+    desk.end().expect("end");
+    let status = desk.status().unwrap();
+    assert!(!status.hosted);
+    assert_eq!(status.session, None);
+}
+
 /// Shows the credential prompt. Dismiss it.
 #[test]
 #[ignore]

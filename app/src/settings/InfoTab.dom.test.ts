@@ -99,8 +99,23 @@ describe('the Info tab', () => {
     expect(document.querySelector(`[data-glim="${dialog}"]`)).toBeNull()
   })
 
-  it("opens PayPal's donation page instead of the window inside the Tauri shell", () => {
+  it('keeps the PayPal window inside the Tauri shell on Windows, where its popup works', () => {
     ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
+    )
+    show()
+    press(button(card('InfoAboutCard'), 'PayPal'))
+    expect(document.querySelector('[data-glim="PaypalDialog"]')).toBeTruthy()
+    expect(opened).toEqual([])
+  })
+
+  it.each([
+    ['macOS', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'],
+    ['Linux', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)'],
+  ])("opens PayPal's donation page inside the Tauri shell on %s", (_, userAgent) => {
+    ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent)
     show()
     press(button(card('InfoAboutCard'), 'PayPal'))
     expect(document.querySelector('[data-glim="PaypalDialog"]')).toBeNull()
