@@ -1,6 +1,7 @@
 //! A look reads a GTK window's controls over AT-SPI, and a click on one lands where the look
-//! placed it. Needs an X display, a session bus and Python's GTK 3 bindings:
-//! `dbus-run-session -- xvfb-run -a cargo test -p knightsight-desk --test atspi -- --ignored`
+//! placed it. The pinboard finds the same controls among the window's parts. Needs an X
+//! display, a session bus and Python's GTK 3 bindings:
+//! `dbus-run-session -- xvfb-run -a cargo test -p knightsight-desk --test atspi -- --ignored --test-threads=1`
 #![cfg(target_os = "linux")]
 
 use std::io::{BufRead, BufReader};
@@ -10,6 +11,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use knightsight_desk::geometry::centre;
+use knightsight_desk::marking::{self, Marking};
 use knightsight_desk::x11::{self, X11Desk};
 use knightsight_desk::{Action, Desk, Element};
 
@@ -74,4 +76,23 @@ fn a_look_lists_the_controls_and_a_click_on_one_lands() {
     let (x, y) = centre(listed(&elements, "button", "Press me").unwrap());
     desk.act(&Action::Click { x, y, right: false, double: false, foreground: false }).unwrap();
     assert_eq!(gtk.printed.recv_timeout(Duration::from_secs(5)).as_deref(), Ok("pressed"));
+}
+
+#[test]
+#[ignore = "needs an X display, a session bus and GTK"]
+fn the_pinboard_finds_a_button_and_the_window_around_it() {
+    let _gtk = Gtk::start();
+    let handle = eventually(|| x11::find_window(|title, _| title == TITLE));
+    let desk = X11Desk::window(handle, ());
+    let (parts, button) = eventually(|| {
+        let parts = desk.parts()?;
+        let button = parts.iter().position(|p| p.kind == "button" && p.name == "Press me")?;
+        Some((parts, button))
+    });
+    let b = parts[button].bounds;
+    // The button's label may lie on top of it, the smaller of the two.
+    let hit = marking::at(&parts, b.x + b.width / 2, b.y + b.height / 2).unwrap();
+    assert!(hit == button || parts[hit].parent == Some(button), "{:?}", parts[hit]);
+    let path = marking::describe(&parts, button, |name| format!("\"{name}\"")).element.path;
+    assert!(path.starts_with(&format!("window \"{TITLE}\"")) && path.ends_with("button \"Press me\""), "{path}");
 }

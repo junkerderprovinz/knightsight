@@ -7,12 +7,13 @@ mod picker;
 mod window;
 
 use std::process::Command as Process;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use knightsight_desk::Shot;
+use knightsight_desk::marking::{Marking, Part};
 use knightsight_desk::x11::{self, X11Desk};
 use x11rb::CURRENT_TIME;
 use x11rb::connection::Connection;
@@ -69,6 +70,9 @@ fn dark_theme() -> bool {
     Process::new("gsettings").args(["get", "org.gnome.desktop.interface", "color-scheme"]).output().is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains("dark"))
 }
 
+/// The elements of the share as a reading found them, and the area they were read in.
+type Reading = (Vec<Part>, Rect);
+
 struct Engine {
     screen: Screen,
     events: Sender<Event>,
@@ -98,6 +102,7 @@ struct Engine {
     aside: bool,
     picker: Option<Picker>,
     restacked: Instant,
+    parts: (Sender<Reading>, Receiver<Reading>),
 }
 
 impl Engine {
@@ -129,6 +134,7 @@ impl Engine {
             aside: false,
             picker: None,
             restacked: Instant::now(),
+            parts: mpsc::channel(),
         }
     }
 
@@ -278,6 +284,7 @@ impl Engine {
 
     fn tick(&mut self) {
         let now = self.now();
+        self.took_parts(now);
         let Some((frame, desk)) = &self.frame else { return };
         let frame = *frame;
         if desk.is_gone() {
@@ -367,12 +374,28 @@ impl Engine {
         Some(shot)
     }
 
-    // The X11 desk lists no elements of its own, so the pinboard marks by box there.
+    // Off this thread, since another program may take its time to answer.
     fn read_parts(&mut self, now: u64, moved: bool) {
-        if let Some(area) = self.surface.read_parts(now as f64, moved)
-            && self.surface.took_parts(Vec::new(), area, now as f64)
-        {
-            self.board_dirty = true;
+        let Some(area) = self.surface.read_parts(now as f64, moved) else { return };
+        let Some((frame, _)) = &self.frame else { return };
+        let share = frame.share;
+        let found = self.parts.0.clone();
+        thread::spawn(move || {
+            let desk = match share {
+                Share::Window(handle) => X11Desk::window(handle, ()),
+                Share::Region(r) => X11Desk::region(r, "", ()),
+            };
+            let _ = found.send((desk.parts().unwrap_or_default(), area));
+        });
+    }
+
+    fn took_parts(&mut self, now: u64) {
+        while let Ok((parts, at)) = self.parts.1.try_recv() {
+            if self.surface.took_parts(parts, at, now as f64) {
+                self.board_dirty = true;
+            } else {
+                self.read_parts(now, false);
+            }
         }
     }
 

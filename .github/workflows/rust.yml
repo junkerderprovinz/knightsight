@@ -55,7 +55,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x800x24" cargo test --locked -p knightsight-desk --test x11 -- --ignored --test-threads=1
           xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'openbox & sleep 1; cargo test --locked -p knightsight-desk --test x11 -- --ignored --test-threads=1'
           xvfb-run -a -s "-screen 0 1280x800x24" cargo test --locked -p knightsight-overlay -- --ignored --test-threads=1
-          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" cargo test --locked -p knightsight-desk --test atspi -- --ignored
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" cargo test --locked -p knightsight-desk --test atspi -- --ignored --test-threads=1
 
   app:
     runs-on: windows-latest

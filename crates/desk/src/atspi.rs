@@ -9,6 +9,7 @@ use zbus::export::serde::Serialize;
 use zbus::zvariant::{DynamicDeserialize, DynamicType, OwnedObjectPath, OwnedValue};
 
 use crate::geometry::{Found, Rect};
+use crate::marking::Part;
 
 const BUDGET: Duration = Duration::from_millis(1500);
 /// So that one application that hangs cannot eat the whole budget.
@@ -172,6 +173,25 @@ pub fn read(pid: Option<u32>, title: Option<&str>, size: (i32, i32)) -> Option<C
     Some(Controls { title: frame.name.clone(), frame: frame.extents, found: bus.walk(&frame.node, deadline) })
 }
 
+/// Every element of the same window as [`read`] picks, containers included, for the pinboard to
+/// mark. Each part's parent comes before it.
+pub fn parts(pid: Option<u32>, title: Option<&str>, size: (i32, i32)) -> Option<Vec<Part>> {
+    let deadline = Instant::now() + BUDGET;
+    let bus = Bus::connect().ok()?;
+    let frames = bus.frames(pid).ok()?;
+    let frame = pick_frame(&frames, title, size)?;
+    Some(bus.walk_parts(frame, deadline))
+}
+
+/// The kind a part goes by, in English words.
+fn english_kind(role_name: &str) -> &str {
+    match role_name {
+        "push button" | "toggle button" => "button",
+        "frame" => "window",
+        other => other,
+    }
+}
+
 /// An accessible object: the bus name of its application and its path there.
 type Node = (String, OwnedObjectPath);
 
@@ -243,6 +263,38 @@ impl Bus {
             }
         }
         Ok(frames)
+    }
+
+    fn text(&self, node: &Node, method: &str) -> String {
+        self.call(node, ACCESSIBLE, method, &()).unwrap_or_default()
+    }
+
+    fn walk_parts(&self, frame: &Frame, deadline: Instant) -> Vec<Part> {
+        let mut parts = Vec::new();
+        let mut queue = VecDeque::from([(frame.node.clone(), None)]);
+        while let Some((node, parent)) = queue.pop_front() {
+            if parts.len() >= MOST_NODES || Instant::now() > deadline {
+                break;
+            }
+            let Ok(states) = self.states(&node) else { continue };
+            let at_top = parent.is_none();
+            if !at_top && (!states.has(state::SHOWING) || states.has(state::DEFUNCT)) {
+                continue;
+            }
+            let bounds = if at_top { Ok(frame.extents) } else { self.extents(&node) };
+            let Ok(bounds) = bounds.map(|b| b.intersect(frame.extents)) else { continue };
+            let mut own = parent;
+            if !bounds.is_empty() {
+                let password = self.role(&node).is_ok_and(|role| role == role::PASSWORD_TEXT);
+                let name = if password { String::new() } else { clean(&self.name(&node).unwrap_or_default()) };
+                parts.push(Part { kind: english_kind(&self.text(&node, "GetRoleName")).to_owned(), local: self.text(&node, "GetLocalizedRoleName"), name, bounds, parent, layer: 0 });
+                own = Some(parts.len() - 1);
+            }
+            for child in self.children(&node).unwrap_or_default() {
+                queue.push_back((child, own));
+            }
+        }
+        parts
     }
 
     /// The controls below a frame that the walk reaches before the deadline. Whatever is not
@@ -365,6 +417,13 @@ mod tests {
         let controls = Controls { title: String::new(), frame: Rect::new(20, 10, 400, 300), found: Vec::new() };
         assert_eq!(controls.cast_offset((440, 340)), (0, 10));
         assert_eq!(controls.cast_offset((400, 300)), (-20, -10));
+    }
+
+    #[test]
+    fn a_part_goes_by_the_kind_windows_would_name() {
+        assert_eq!(english_kind("push button"), "button");
+        assert_eq!(english_kind("frame"), "window");
+        assert_eq!(english_kind("check box"), "check box");
     }
 
     #[test]

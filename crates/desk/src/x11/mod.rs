@@ -13,6 +13,7 @@ use x11rb::protocol::xproto::{ConnectionExt as _, Window as Xid};
 use self::display::{UNTITLED, x};
 use self::input::Input;
 use crate::geometry::{self, Found, Rect};
+use crate::marking::{Marking, Part};
 use crate::{Action, Desk, Look, Overlay, Refusal, Shot, atspi, keysym};
 
 const LEFT: u8 = 1;
@@ -193,18 +194,22 @@ impl X11Desk {
         shot
     }
 
-    /// The controls of the shared window, or of the window under the middle of a region, in
-    /// screen pixels.
-    fn controls(&self, area: Rect) -> Option<Vec<Found>> {
+    /// The window whose accessibility tree belongs to the share: the shared one, or the one
+    /// under the middle of a region. With its place, its process and its title, if it has one.
+    fn read_window(&self, area: Rect) -> Option<(Rect, Option<u32>, Option<String>)> {
         let x = x().ok()?;
         let id = match self.shared {
             Shared::Window { id, .. } => id,
             Shared::Region { .. } => x.at(area.x + area.width / 2, area.y + area.height / 2).filter(|&w| !x.is_own(w))?,
         };
-        let window = x.bounds(id)?;
-        let title = x.title(id);
-        let controls = atspi::read(x.pid(id), Some(title.as_str()).filter(|&t| t != UNTITLED), (window.width, window.height))?;
-        Some(controls.found.into_iter().map(|f| Found { bounds: Rect { x: f.bounds.x + window.x, y: f.bounds.y + window.y, ..f.bounds }, ..f }).collect())
+        Some((x.bounds(id)?, x.pid(id), Some(x.title(id)).filter(|t| t != UNTITLED)))
+    }
+
+    /// The controls of the share's window in screen pixels.
+    fn controls(&self, area: Rect) -> Option<Vec<Found>> {
+        let (window, pid, title) = self.read_window(area)?;
+        let controls = atspi::read(pid, title.as_deref(), (window.width, window.height))?;
+        Some(controls.found.into_iter().map(|f| Found { bounds: moved(f.bounds, window), ..f }).collect())
     }
 
     // XTEST input lands on whatever shows at the point, over a shared window as much as in a
@@ -318,6 +323,19 @@ impl X11Desk {
         let menu = self.foreground(w, input, |input| input.press(&chord))?;
         Ok(format!("Pressed, briefly in the foreground.{menu}"))
     }
+}
+
+impl Marking for X11Desk {
+    fn parts(&self) -> Option<Vec<Part>> {
+        let (window, pid, title) = self.read_window(self.area())?;
+        let parts = atspi::parts(pid, title.as_deref(), (window.width, window.height))?;
+        Some(parts.into_iter().map(|p| Part { bounds: moved(p.bounds, window), ..p }).collect())
+    }
+}
+
+/// A box in a window's own coordinates, on the screen.
+fn moved(r: Rect, window: Rect) -> Rect {
+    Rect { x: r.x + window.x, y: r.y + window.y, ..r }
 }
 
 impl Drop for X11Desk {
