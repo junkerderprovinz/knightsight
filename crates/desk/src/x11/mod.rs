@@ -12,7 +12,8 @@ use x11rb::protocol::xproto::{ConnectionExt as _, Window as Xid};
 
 use self::display::{UNTITLED, x};
 use self::input::Input;
-use crate::geometry::{self, Rect};
+use crate::atspi;
+use crate::geometry::{self, Found, Rect};
 use crate::{Action, Desk, Look, Overlay, Refusal, Shot};
 
 const LEFT: u8 = 1;
@@ -193,6 +194,20 @@ impl X11Desk {
         shot
     }
 
+    /// The controls of the shared window, or of the window under the middle of a region, in
+    /// screen pixels.
+    fn controls(&self, area: Rect) -> Option<Vec<Found>> {
+        let x = x().ok()?;
+        let id = match self.shared {
+            Shared::Window { id, .. } => id,
+            Shared::Region { .. } => x.at(area.x + area.width / 2, area.y + area.height / 2).filter(|&w| !x.is_own(w))?,
+        };
+        let window = x.bounds(id)?;
+        let title = x.title(id);
+        let found = atspi::read(x.pid(id), Some(title.as_str()).filter(|&t| t != UNTITLED), (window.width, window.height))?;
+        Some(found.into_iter().map(|f| Found { bounds: Rect { x: f.bounds.x + window.x, y: f.bounds.y + window.y, ..f.bounds }, ..f }).collect())
+    }
+
     // XTEST input lands on whatever shows at the point, over a shared window as much as in a
     // region, so a point on one of the app's own windows is refused for both.
     fn root_for(&mut self, px: i32, py: i32) -> Result<Xid, Refusal> {
@@ -344,7 +359,9 @@ impl Desk for X11Desk {
         self.ready()?;
         let shot = self.picture()?;
         let (width, height) = geometry::picture_size(shot.width as i32, shot.height as i32);
-        Ok(Look { png: shot.png(width, height), width, height, title: self.title(), note: None, elements: Vec::new() })
+        let area = self.area();
+        let elements = self.controls(area).map(|found| geometry::arrange(&found, area, geometry::scale(area.width, area.height))).unwrap_or_default();
+        Ok(Look { png: shot.png(width, height), width, height, title: self.title(), note: None, elements })
     }
 
     fn act(&mut self, action: &Action) -> Result<String, Refusal> {

@@ -2,6 +2,8 @@
 //! acts on through the line protocol. [`Desk`] is the seam between the request loop in
 //! [`serve`] and the platform that owns the window.
 
+#[cfg(target_os = "linux")]
+mod atspi;
 #[cfg(any(windows, target_os = "linux"))]
 mod chord;
 pub mod geometry;

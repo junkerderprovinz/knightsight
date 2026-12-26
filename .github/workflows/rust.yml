@@ -39,7 +39,8 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --component clippy && rustup default stable
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends xvfb xauth openbox fontconfig fonts-noto-core
+          sudo apt-get install -y -qq --no-install-recommends xvfb xauth openbox fontconfig fonts-noto-core \
+            dbus at-spi2-core python3-gi gir1.2-gtk-3.0
 
       - name: Test the core crates
         run: cargo test --locked
@@ -54,6 +55,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x800x24" cargo test --locked -p knightsight-desk --test x11 -- --ignored --test-threads=1
           xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'openbox & sleep 1; cargo test --locked -p knightsight-desk --test x11 -- --ignored --test-threads=1'
           xvfb-run -a -s "-screen 0 1280x800x24" cargo test --locked -p knightsight-overlay -- --ignored --test-threads=1
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" cargo test --locked -p knightsight-desk --test atspi -- --ignored
 
   app:
     runs-on: windows-latest
