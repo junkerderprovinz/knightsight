@@ -25,6 +25,35 @@ jobs:
       - name: Lint
         run: cargo clippy --all-targets --locked -- -D warnings
 
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install the toolchain and the X11 test tools
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb xauth openbox
+
+      - name: Test the core crates
+        run: cargo test --locked
+
+      - name: Lint
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      # Once on a bare X server and once under a window manager, which brings windows to the
+      # front and frames them in its own way.
+      - name: Test the X11 desk
+        run: |
+          xvfb-run -a -s "-screen 0 1280x800x24" cargo test --locked -p knightsight-desk --test x11 -- --ignored --test-threads=1
+          xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'openbox & sleep 1; cargo test --locked -p knightsight-desk --test x11 -- --ignored --test-threads=1'
+
   app:
     runs-on: windows-latest
     timeout-minutes: 30

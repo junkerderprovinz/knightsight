@@ -586,7 +586,7 @@ fn settled(share: HWND, marks: &[HWND]) -> (bool, Option<HWND>) {
 mod tests {
     use std::time::Duration;
 
-    use knightsight_desk::win32::Overlay as _;
+    use knightsight_desk::Overlay as _;
     use windows::core::w;
 
     use super::*;

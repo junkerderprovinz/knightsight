@@ -110,8 +110,7 @@ impl Overlay {
     }
 }
 
-#[cfg(windows)]
-impl knightsight_desk::win32::Overlay for Overlay {
+impl knightsight_desk::Overlay for Overlay {
     fn aim(&self, spot: (i32, i32), clicks: u32) {
         self.inner.send(Command::Aim { spot, clicks });
         std::thread::sleep(Duration::from_millis(motion::Motion::of_system().content() as u64));

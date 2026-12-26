@@ -1,6 +1,7 @@
-//! Key chords such as `ctrl+l`, `shift+tab` or a single key, read into virtual keys.
+//! Key chords read into virtual keys.
 
 use crate::Refusal;
+use crate::chord::{self, Key, Modifier, Named};
 
 pub(crate) const SHIFT: u16 = 0x10;
 pub(crate) const CONTROL: u16 = 0x11;
@@ -20,80 +21,47 @@ pub(crate) struct Chord {
 /// Reads a chord. `layout` answers the way `VkKeyScan` does: the key in the low byte, with
 /// 0x100 set when the character needs Shift, and `None` when the keyboard has no such key.
 pub(crate) fn parse(combo: &str, layout: impl Fn(char) -> Option<u16>) -> Result<Chord, Refusal> {
-    let mut held = Vec::new();
-    let mut key = 0;
-    for part in combo.to_lowercase().split('+').map(str::trim) {
-        if matches!(part, "win" | "windows" | "meta") {
-            return Err(Refusal::new("The Windows key acts on the whole system and is refused."));
-        }
-        if let Some(modifier) = modifier(part) {
-            held.push(modifier);
-            continue;
-        }
-        if key != 0 {
-            return Err(Refusal::new(format!("Only one key besides Ctrl, Alt and Shift: {combo}")));
-        }
-        key = if let Some(named) = named(part) {
-            named
-        } else if let Some(number) = function_key(part) {
-            0x6F + number
-        } else if let Some(c) = single_character(part) {
-            let scan = layout(c).ok_or_else(|| Refusal::new(format!("This keyboard has no such key: {part}")))?;
+    let read = chord::read(combo)?;
+    let mut held: Vec<u16> = read.held.iter().map(|&m| modifier(m)).collect();
+    let key = match read.key {
+        Key::Named(named) => virtual_key(named),
+        Key::Function(number) => 0x6F + u16::from(number),
+        Key::Char(c) => {
+            let scan = layout(c).ok_or_else(|| Refusal::new(format!("This keyboard has no such key: {c}")))?;
             if scan & 0x100 != 0 && !held.contains(&SHIFT) {
                 held.push(SHIFT);
             }
             scan & 0xFF
-        } else {
-            return Err(Refusal::new(format!("Unknown key: {part}")));
-        };
-    }
-    if key == 0 {
-        return Err(Refusal::new(format!("The key itself is missing: {combo}")));
-    }
+        }
+    };
     Ok(Chord { held, key })
 }
 
-fn modifier(part: &str) -> Option<u16> {
-    match part {
-        "ctrl" | "control" | "strg" => Some(CONTROL),
-        "alt" => Some(ALT),
-        "shift" => Some(SHIFT),
-        _ => None,
+fn modifier(modifier: Modifier) -> u16 {
+    match modifier {
+        Modifier::Control => CONTROL,
+        Modifier::Alt => ALT,
+        Modifier::Shift => SHIFT,
     }
 }
 
-fn named(part: &str) -> Option<u16> {
-    Some(match part {
-        "enter" => RETURN,
-        "tab" => TAB,
-        "esc" | "escape" => 0x1B,
-        "space" => 0x20,
-        "backspace" => 0x08,
-        "delete" | "del" => 0x2E,
-        "insert" => 0x2D,
-        "home" => 0x24,
-        "end" => 0x23,
-        "pageup" => 0x21,
-        "pagedown" => 0x22,
-        "up" => UP,
-        "down" => DOWN,
-        "left" => 0x25,
-        "right" => 0x27,
-        _ => return None,
-    })
-}
-
-fn function_key(part: &str) -> Option<u16> {
-    let number: u16 = part.strip_prefix('f').filter(|rest| !rest.is_empty())?.trim().parse().ok()?;
-    (1..=24).contains(&number).then_some(number)
-}
-
-// One UTF-16 unit, as the keyboard layout counts characters.
-fn single_character(part: &str) -> Option<char> {
-    let mut chars = part.chars();
-    match (chars.next(), chars.next()) {
-        (Some(c), None) if c.len_utf16() == 1 => Some(c),
-        _ => None,
+fn virtual_key(named: Named) -> u16 {
+    match named {
+        Named::Enter => RETURN,
+        Named::Tab => TAB,
+        Named::Escape => 0x1B,
+        Named::Space => 0x20,
+        Named::Backspace => 0x08,
+        Named::Delete => 0x2E,
+        Named::Insert => 0x2D,
+        Named::Home => 0x24,
+        Named::End => 0x23,
+        Named::PageUp => 0x21,
+        Named::PageDown => 0x22,
+        Named::Up => UP,
+        Named::Down => DOWN,
+        Named::Left => 0x25,
+        Named::Right => 0x27,
     }
 }
 

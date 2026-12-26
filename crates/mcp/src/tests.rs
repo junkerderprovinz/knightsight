@@ -83,6 +83,8 @@ impl Panel {
         self.seen.lock().unwrap().clone()
     }
 
+    // The endpoint is a pipe name on Windows and a port number elsewhere.
+    #[cfg_attr(not(windows), allow(clippy::clone_on_copy))]
     fn link(&self) -> Link {
         Link::new(self.endpoint.clone(), Picker::Fixed(None))
     }

@@ -24,9 +24,8 @@ use self::input::Input;
 use self::keys::{DOWN, UP};
 use crate::geometry::{self, Rect};
 use crate::marking::{Marking, Part};
-use crate::{Action, Desk, Look, Refusal};
+use crate::{Action, Desk, Look, Overlay, Refusal, Shot};
 
-pub use self::capture::Shot;
 pub use self::pipe::serve_pipe;
 
 /// The windows of the shell itself, which are never shared.
@@ -119,35 +118,6 @@ pub fn screens() -> Vec<Rect> {
     let _ = unsafe { EnumDisplayMonitors(None, None, Some(add), LPARAM(&mut found as *mut Vec<Rect> as isize)) };
     found
 }
-
-/// What the app shows over the share while the desk works in it.
-pub trait Overlay: Send {
-    /// Lets the assistant's pointer reach a spot, in pixels from the share's top left corner,
-    /// and returns once it is there. `clicks` is zero for scrolling and typing.
-    fn aim(&self, _spot: (i32, i32), _clicks: u32) {}
-
-    /// Holds the pointer where it stands while keys go in, instead of letting it fade out.
-    fn keep(&self) {}
-
-    /// Takes the app's own windows out of the way until [`Overlay::step_back`]: of real input,
-    /// and of a picture copied off the screen.
-    fn step_aside(&self) {}
-
-    fn step_back(&self) {}
-
-    /// Whether one of the app's windows shows inside this screen area.
-    fn lies_over(&self, _area: Rect) -> bool {
-        false
-    }
-
-    /// The app's own windows that would take a click, in screen pixels. In a shared region
-    /// whatever shows at a point takes the input, so a point on one of them is refused.
-    fn own_areas(&self) -> Vec<Rect> {
-        Vec::new()
-    }
-}
-
-impl Overlay for () {}
 
 enum Shared {
     /// Known by its process and that process's start too, since Windows hands the handle of a
@@ -299,7 +269,7 @@ impl WindowsDesk {
         Some(std::iter::once(root).chain(window::popups(root)).collect())
     }
 
-    fn picture(&self) -> Result<capture::Shot, Refusal> {
+    fn picture(&self) -> Result<Shot, Refusal> {
         let area = match &self.shared {
             Shared::Window { handle, .. } => return capture::window_with_popups(HWND(*handle as _)),
             Shared::Region { area, .. } => *area,

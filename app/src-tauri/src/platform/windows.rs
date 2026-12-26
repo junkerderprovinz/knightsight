@@ -106,7 +106,7 @@ impl Platform {
         self.share.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn desk_for(share: Share, overlay: impl win32::Overlay + 'static) -> WindowsDesk {
+    fn desk_for(share: Share, overlay: impl knightsight_desk::Overlay + 'static) -> WindowsDesk {
         match share {
             Share::Window(handle) => WindowsDesk::window(handle, overlay),
             Share::Region(area) => WindowsDesk::region(area, String::new(), overlay),
