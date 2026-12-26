@@ -9,6 +9,7 @@
   // assistant works. The parent gives the finder its size.
   let {
     picture,
+    alt,
     target,
     shared,
     working,
@@ -17,6 +18,8 @@
     class: className,
   }: {
     picture: string | null
+    /** Says what the picture shows, the share by default. */
+    alt?: string
     target: Target | null
     shared: boolean
     working: boolean
@@ -34,7 +37,7 @@
   <div class="finder-stage">
     {#if target && picture}
       <div class="finder-frame" style:--ratio={ratio}>
-        <img src={picture} alt={t('share.preview')} />
+        <img src={picture} alt={alt ?? t('share.preview')} />
         {#if working}<span class="finder-sweep" aria-hidden="true"></span>{/if}
         <span class="finder-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       </div>

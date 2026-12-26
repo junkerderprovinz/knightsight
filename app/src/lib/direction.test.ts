@@ -8,11 +8,11 @@ describe('directionFrom', () => {
 
   it('reads the direction from the hash, in either case', () => {
     expect(directionFrom('#richtung=b')).toBe('b')
-    expect(directionFrom('#richtung=C')).toBe('c')
+    expect(directionFrom('#richtung=B')).toBe('b')
   })
 
   it('falls back to A for a direction it does not know', () => {
-    expect(directionFrom('#richtung=d')).toBe('a')
+    expect(directionFrom('#richtung=c')).toBe('a')
   })
 
   it('writes a hash it reads back', () => {

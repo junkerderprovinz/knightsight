@@ -7,7 +7,6 @@
   import { t, words } from './lib/locale.svelte'
   import type { Step } from './lib/steps'
   import ControlRoom from './panel/directions/ControlRoom.svelte'
-  import RecordingLight from './panel/directions/RecordingLight.svelte'
   import Viewfinder from './panel/directions/Viewfinder.svelte'
   import type { Act } from './panel/types'
   import Settings from './settings/Settings.svelte'
@@ -33,7 +32,7 @@
   } = $props()
 
   const logo = rawSnippet(logoSvg)
-  const DIRECTION_VIEWS = { a: Viewfinder, b: ControlRoom, c: RecordingLight }
+  const DIRECTION_VIEWS = { a: Viewfinder, b: ControlRoom }
   const Main = $derived(DIRECTION_VIEWS[direction])
   let page = $state<'main' | 'settings'>('main')
   let maximised = $state(false)

@@ -1,7 +1,7 @@
-// The three layouts of the main page. The browser preview switches them through
+// The two layouts of the main page. The browser preview switches them through
 // the hash, so a link or a pinboard dot opens one with #richtung=b.
 
-export const DIRECTIONS = ['a', 'b', 'c'] as const
+export const DIRECTIONS = ['a', 'b'] as const
 export type Direction = (typeof DIRECTIONS)[number]
 
 export const DEFAULT_DIRECTION: Direction = 'a'

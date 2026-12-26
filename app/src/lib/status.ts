@@ -72,18 +72,6 @@ function reason(lang: Lang, s: Snapshot): string | null {
   return null
 }
 
-/**
- * The one line a direction shows across the window while the share is live:
- * the pinboard and sent notes first, as in the status, and otherwise what goes
- * on in which share.
- */
-export function liveLine(lang: Lang, s: Snapshot): string {
-  const title = s.target?.title ?? ''
-  if (s.pinboard.open || (s.pinboard.sent && !s.working)) return line(lang, s)
-  if (s.working) return translate(lang, 'status.doing', { action: actionText(lang, s.working, 'now'), title })
-  return translate(lang, 'status.live', { title })
-}
-
 export interface Control {
   disabled: boolean
   /** The bubble: what the control does, or why it is off. */

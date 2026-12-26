@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { idleSnapshot, type Snapshot, type Target } from './backend/types'
-import { actionText, controls, deskView, liveLine, spotText, status } from './status'
+import { actionText, controls, deskView, spotText, status } from './status'
 
 const window: Target = { kind: 'window', title: 'Editor', width: 800, height: 600 }
 
@@ -114,18 +114,6 @@ describe('controls', () => {
   it('opens the pinboard only during a share', () => {
     expect(controls('en', snap({ target: window })).pinboard.disabled).toBe(true)
     expect(controls('en', snap({ target: window, shared: true })).pinboard.disabled).toBe(false)
-  })
-})
-
-describe('liveLine', () => {
-  it('names the action and the share in one line', () => {
-    expect(liveLine('de', snap({ target: window, shared: true, working: { kind: 'type' } }))).toBe('Tippt in Editor')
-    expect(liveLine('en', snap({ target: window, shared: true }))).toBe('Shared: Editor')
-  })
-
-  it('gives the open pinboard and sent notes the line, as the status does', () => {
-    expect(liveLine('en', snap({ target: window, shared: true, working: { kind: 'type' } }, { open: true }))).toMatch(/^Pinboard on/)
-    expect(liveLine('en', snap({ target: window, shared: true }, { sent: { notes: 1, approved: false } }))).toBe('Sent 1 note. Your assistant can fetch it now.')
   })
 })
 

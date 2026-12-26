@@ -32,8 +32,11 @@
     color: var(--stone-text-sub);
   }
 
+  /* The margin is as wide as the pulse ring, so the ring never runs into the
+     words. */
   .status-dot {
     flex: none;
+    margin-inline: 0.3rem;
     width: 0.5rem;
     height: 0.5rem;
     border-radius: 50%;

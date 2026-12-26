@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { render } from 'svelte/server'
 import { createFakeBackend, SCENARIOS } from '../lib/backend/fake'
 import { DIRECTIONS } from '../lib/direction'
+import { t } from '../lib/locale.svelte'
 import Shell from '../Shell.svelte'
 import PinboardView from '../pinboard/PinboardView.svelte'
 import Preview from './Preview.svelte'
@@ -39,10 +40,12 @@ it('offers a restart only where the shell can do one', () => {
   expect(render(Shell, { props: { ...props, onRestart: () => {} } }).body).toContain('glim-notice-action')
 })
 
-it('lights the band and the foot bar only in C while shared', () => {
+it('keeps the idle way of working in A beside the live one', () => {
   const fake = createFakeBackend({ delay: () => () => {} })
   fake.scenario('shared')
-  const props = { snap: fake.current(), error: null, backend: fake, act: () => {}, frame: true }
-  expect(render(Shell, { props: { ...props, direction: 'c' as const } }).body).toContain('rl-foot')
-  expect(render(Shell, { props: { ...props, direction: 'a' as const } }).body).not.toContain('rl-foot')
+  const props = { snap: fake.current(), error: null, backend: fake, act: () => {}, frame: true, direction: 'a' as const }
+  const body = render(Shell, { props }).body
+  expect(body).toContain(t('mode.foreground'))
+  expect(body).toContain(t('mode.background'))
+  expect(body.match(/class="vf-mode[^"]*is-live/g)).toHaveLength(1)
 })

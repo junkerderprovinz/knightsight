@@ -6,16 +6,17 @@
 
   // The reviewer's pick and note per direction, plus the tray question. They live in
   // localStorage so a reload keeps them, and travel with the pinboard's Absenden.
+  // A reworked direction gets a new key, so it starts without the answer to its
+  // old look.
   let { direction }: { direction: Direction } = $props()
 
   type Pick = 'ja' | 'nein' | 'aendern'
   type Entry = { pick: Pick | null; note: string }
   const KEY = 'ks-ui-verdicts'
   const TOPICS = [
-    { id: 'a', title: 'Richtung A: Sucher groß' },
-    { id: 'b', title: 'Richtung B: Leitstand' },
-    { id: 'c', title: 'Richtung C: Aufnahme-Licht' },
-    { id: 'tray', title: 'Symbol im Infobereich' },
+    { id: 'a', key: 'a-modes', title: 'Richtung A: Vorder- und Hintergrund' },
+    { id: 'b', key: 'b', title: 'Richtung B: Leitstand' },
+    { id: 'tray', key: 'tray', title: 'Symbol im Infobereich' },
   ] as const
 
   const load = (): Record<string, Entry> => {
@@ -26,7 +27,7 @@
     }
   }
   const entries = $state<Record<string, Entry>>(load())
-  for (const t of TOPICS) entries[t.id] ??= { pick: null, note: '' }
+  for (const t of TOPICS) entries[t.key] ??= { pick: null, note: '' }
 
   $effect(() => localStorage.setItem(KEY, JSON.stringify(entries)))
 
@@ -40,7 +41,7 @@
   $effect(() => {
     ;(window as unknown as { PW_EXTRA: () => string }).PW_EXTRA = () =>
       TOPICS.map((t) => {
-        const e = entries[t.id]!
+        const e = entries[t.key]!
         const note = e.note.trim()
         return `- ${t.title}: ${e.pick ? LABEL[e.pick] : 'offen'}${note ? ` (${note})` : ''}`
       }).join('\n')
@@ -59,8 +60,8 @@
           schließt dann nur das Fenster, KnightSight läuft weiter. Soll das so bleiben?
         </p>
       {/if}
-      <Selector items={PICKS} bind:value={entries[topic.id]!.pick} label={topic.title} labels="textGlyph" inline />
-      <TextArea bind:value={entries[topic.id]!.note} label="Notiz" rows={2} width="fill" />
+      <Selector items={PICKS} bind:value={entries[topic.key]!.pick} label={topic.title} labels="textGlyph" inline />
+      <TextArea bind:value={entries[topic.key]!.note} label="Notiz" rows={2} width="fill" />
     </section>
   {/each}
 </div>
