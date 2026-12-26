@@ -1,0 +1,115 @@
+//! Where the pinboard's bar stands over the share and which of its window takes the mouse. The
+//! bar is a see-through window larger than what it shows, so the page reports the boxes it
+//! draws and every other point lets the mouse through to the share.
+
+use knightsight_desk::geometry::Rect;
+use serde::Deserialize;
+
+/// How far below the share's top edge the bar stands until it is dragged.
+pub const INSET: i32 = 16;
+
+/// A box the page draws, in the window's logical pixels from its top left corner.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct Solid {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Whether a point of the window lies on something the page draws.
+pub fn holds(solids: &[Solid], x: f64, y: f64) -> bool {
+    solids.iter().any(|s| x >= s.x && x < s.x + s.width && y >= s.y && y < s.y + s.height)
+}
+
+/// The bar's place, which stays where it was dragged to relative to the share, as in 1.x, for
+/// as long as the panel runs.
+#[derive(Debug, Default)]
+pub struct Spot {
+    offset: Option<(i32, i32)>,
+    placed: Option<(i32, i32)>,
+}
+
+impl Spot {
+    /// Where a bar `width` wide goes over the share in `area`, kept on `work` where the screen
+    /// is known.
+    pub fn place(&mut self, area: Rect, width: i32, work: Option<Rect>) -> (i32, i32) {
+        let (mut x, mut y) = match self.offset {
+            Some((dx, dy)) => (area.x + dx, area.y + dy),
+            None => (area.x + (area.width - width).max(0) / 2, area.y + INSET),
+        };
+        if let Some(work) = work {
+            x = x.min(work.x + work.width - width).max(work.x);
+            y = y.min(work.y + work.height - INSET).max(work.y);
+        }
+        self.placed = Some((x, y));
+        (x, y)
+    }
+
+    /// The bar's window moved. A move other than the last placing is the person dragging it.
+    pub fn moved(&mut self, to: (i32, i32), area: Rect) {
+        if self.placed == Some(to) {
+            return;
+        }
+        self.placed = Some(to);
+        self.offset = Some((to.0 - area.x, to.1 - area.y));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SHARE: Rect = Rect { x: 100, y: 50, width: 1000, height: 700 };
+    const SCREEN: Rect = Rect { x: 0, y: 0, width: 1920, height: 1040 };
+
+    #[test]
+    fn the_bar_starts_centred_at_the_top_of_the_share() {
+        assert_eq!(Spot::default().place(SHARE, 600, Some(SCREEN)), (300, 50 + INSET));
+    }
+
+    #[test]
+    fn a_dragged_bar_keeps_its_place_on_the_share_when_it_opens_again() {
+        let mut spot = Spot::default();
+        spot.place(SHARE, 600, Some(SCREEN));
+        spot.moved((420, 600), SHARE);
+        let moved_share = Rect { x: 200, y: 80, ..SHARE };
+        assert_eq!(spot.place(moved_share, 600, Some(SCREEN)), (520, 630));
+    }
+
+    #[test]
+    fn placing_the_bar_is_not_taken_for_a_drag() {
+        let mut spot = Spot::default();
+        let at = spot.place(SHARE, 600, Some(SCREEN));
+        spot.moved(at, SHARE);
+        let moved_share = Rect { x: 0, ..SHARE };
+        assert_eq!(spot.place(moved_share, 600, Some(SCREEN)), (200, 50 + INSET));
+    }
+
+    #[test]
+    fn the_bar_stays_on_the_screen() {
+        let mut spot = Spot::default();
+        spot.place(SHARE, 600, Some(SCREEN));
+        spot.moved((1800, 1030), SHARE);
+        assert_eq!(spot.place(SHARE, 600, Some(SCREEN)), (1320, 1040 - INSET));
+        spot.moved((-500, -40), SHARE);
+        assert_eq!(spot.place(SHARE, 600, Some(SCREEN)), (0, 0));
+    }
+
+    #[test]
+    fn without_a_known_screen_the_place_is_taken_as_it_is() {
+        let wide = Rect { x: -50, y: 0, width: 400, height: 300 };
+        assert_eq!(Spot::default().place(wide, 600, None), (-50, INSET));
+    }
+
+    #[test]
+    fn only_the_drawn_boxes_take_the_mouse() {
+        let solids = [Solid { x: 0.0, y: 0.0, width: 600.0, height: 56.0 }, Solid { x: 0.0, y: 72.0, width: 464.0, height: 300.0 }];
+        assert!(holds(&solids, 10.0, 10.0));
+        assert!(holds(&solids, 463.0, 371.0));
+        assert!(!holds(&solids, 700.0, 10.0));
+        assert!(!holds(&solids, 10.0, 60.0));
+        assert!(!holds(&solids, 500.0, 200.0));
+        assert!(!holds(&[], 10.0, 10.0));
+    }
+}

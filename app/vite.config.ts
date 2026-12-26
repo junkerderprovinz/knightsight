@@ -18,14 +18,15 @@ export default defineConfig(({ mode }) => ({
     projects: [
       { extends: true, test: { name: 'node', environment: 'node', include: ['src/**/*.test.ts'], exclude: ['src/**/*.dom.test.ts'] } },
       // A DOM test mounts components, which only Svelte's browser build can,
-      // so Svelte is bundled with the browser condition there.
+      // so Svelte is bundled with the browser condition there. One that changes
+      // a component's props needs runes, so it is a .svelte.ts file.
       {
         extends: true,
         resolve: { conditions: ['browser'] },
         test: {
           name: 'dom',
           environment: 'jsdom',
-          include: ['src/**/*.dom.test.ts'],
+          include: ['src/**/*.dom.test.ts', 'src/**/*.dom.test.svelte.ts'],
           server: { deps: { inline: [/@zag-js/, /@glimstone/, /[\\/]svelte[\\/]/] } },
         },
       },

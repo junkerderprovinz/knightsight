@@ -10,6 +10,7 @@ use std::thread;
 use knightsight_app_core::instance;
 use knightsight_app_core::keys::Hotkey;
 use knightsight_app_core::lang::Lang;
+use knightsight_app_core::legacy::Legacy;
 use knightsight_app_core::notes::Shot;
 use knightsight_app_core::rounds::Rounds;
 use knightsight_app_core::snapshot::Desk;
@@ -26,13 +27,14 @@ use knightsight_tisch::session::Event;
 use tauri::WebviewWindow;
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, WPARAM};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
 use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{HOT_KEY_MODIFIERS, RegisterHotKey, UnregisterHotKey};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     GetMessageW, IDYES, MB_ICONWARNING, MB_YESNO, MSG, MessageBoxW, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SW_SHOWNORMAL, WM_APP, WM_HOTKEY,
 };
-use windows::core::{HSTRING, w};
+use windows::core::{HSTRING, PCWSTR, w};
 
 const LANG_GERMAN: u16 = 0x07;
 
@@ -88,6 +90,16 @@ impl Platform {
     /// Where 1.x kept its notes and rounds, so they carry over.
     pub fn folder() -> Option<PathBuf> {
         env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join("KnightSight"))
+    }
+
+    /// What 1.x kept for the person.
+    pub fn legacy() -> Legacy {
+        Legacy { bar_colour: saved(w!("BarColour")), pen_width: saved(w!("PenWidth")), author: saved(w!("Author")) }
+    }
+
+    /// Leaves one of the app's windows out of the pictures of the screen the assistant gets.
+    pub fn keep_out_of_pictures(window: &WebviewWindow) {
+        win32::keep_out_of_pictures(hwnd(window).0 as isize);
     }
 
     fn slot(&self) -> MutexGuard<'_, Option<Shared<WindowsDesk>>> {
@@ -161,6 +173,11 @@ impl Platform {
         answer(line, share.as_mut(), &mut *rounds)
     }
 
+    /// Where the assistant's last click went on the share, told once.
+    pub fn take_click(&self) -> Option<(f64, f64)> {
+        self.slot().as_mut().and_then(Shared::take_click)
+    }
+
     pub fn serve_pipe(answer: impl FnMut(&str) -> Reply + Send + 'static, held: impl FnMut(bool) + Send + 'static) {
         thread::spawn(move || win32::serve_pipe(answer, held));
     }
@@ -226,6 +243,17 @@ impl Platform {
     pub fn open_url(url: &str) {
         let _ = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL) };
     }
+}
+
+// 1.x wrote every value as a string under HKCU\Software\KnightSight.
+fn saved(name: PCWSTR) -> Option<String> {
+    let key = w!(r"Software\KnightSight");
+    let mut size = 0u32;
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_SZ, None, None, Some(&mut size)) }.ok().ok()?;
+    let mut text = vec![0u16; (size as usize).div_ceil(2)];
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_SZ, None, Some(text.as_mut_ptr().cast()), Some(&mut size)) }.ok().ok()?;
+    let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
+    Some(String::from_utf16_lossy(&text[..end]))
 }
 
 /// A release carries the helper and writes it into the data folder, where the logon task finds

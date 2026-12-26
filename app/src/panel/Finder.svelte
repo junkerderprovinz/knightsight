@@ -1,18 +1,20 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
-  import type { Target } from '../lib/backend/types'
+  import { untrack, type Snippet } from 'svelte'
+  import type { Click, Target } from '../lib/backend/types'
   import { t } from '../lib/locale.svelte'
 
   // The share itself, grey while it is only chosen and in colour once it is
   // shared. The corners stand off the picture and frame it: they breathe until
   // the share starts, then lock on, and a line sweeps over the picture while the
-  // assistant works. The parent gives the finder its size.
+  // assistant works, with a dot where it just clicked. The parent gives the
+  // finder its size.
   let {
     picture,
     alt,
     target,
     shared,
     working,
+    clicked = null,
     empty,
     caption,
     class: className,
@@ -23,6 +25,8 @@
     target: Target | null
     shared: boolean
     working: boolean
+    /** Where the assistant clicked last. */
+    clicked?: Click | null
     /** What stands in the finder while nothing is chosen. */
     empty?: Snippet
     /** A strip along the bottom edge, under the picture. */
@@ -31,6 +35,20 @@
   } = $props()
 
   const ratio = $derived(target && target.height > 0 ? target.width / target.height : 16 / 10)
+
+  // As long as 1.x showed it.
+  const CLICK_SHOWS_MS = 2500
+  const clickCount = $derived(clicked?.n ?? null)
+  let lastClick = $state<Click | null>(null)
+  $effect(() => {
+    if (clickCount === null) {
+      lastClick = null
+      return
+    }
+    lastClick = untrack(() => clicked)
+    const timer = setTimeout(() => (lastClick = null), CLICK_SHOWS_MS)
+    return () => clearTimeout(timer)
+  })
 </script>
 
 <div class={['finder', className, { 'is-chosen': target, 'is-shared': shared }]}>
@@ -39,6 +57,11 @@
       <div class="finder-frame" style:--ratio={ratio}>
         <img src={picture} alt={alt ?? t('share.preview')} />
         {#if working}<span class="finder-sweep" aria-hidden="true"></span>{/if}
+        {#if working && lastClick}
+          {#key lastClick.n}
+            <span class="finder-click" style:left="{lastClick.x * 100}%" style:top="{lastClick.y * 100}%" aria-hidden="true"></span>
+          {/key}
+        {/if}
         <span class="finder-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       </div>
     {:else if empty}
@@ -122,6 +145,27 @@
     animation: sweep 1.6s linear infinite;
   }
 
+  .finder-click {
+    position: absolute;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin: -0.25rem 0 0 -0.25rem;
+    border-radius: 50%;
+    background: var(--status-warn-solid);
+    /* Keeps the dot apart from whatever it lands on, a yellow button too. */
+    box-shadow: 0 0 0 2px var(--stone-surface);
+  }
+
+  .finder-click::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--status-warn-solid);
+    border-radius: 50%;
+    opacity: 0;
+    animation: ripple 0.6s var(--motion-ease) 1;
+  }
+
   .finder-corners {
     --reach: 0.625rem;
     position: absolute;
@@ -189,6 +233,17 @@
     }
   }
 
+  @keyframes ripple {
+    from {
+      inset: 0;
+      opacity: 0.6;
+    }
+    to {
+      inset: -0.75rem;
+      opacity: 0;
+    }
+  }
+
   @keyframes sweep {
     0% {
       top: 0;
@@ -205,13 +260,15 @@
   }
 
   :global(:root[data-motion='off']) .finder-corners,
-  :global(:root[data-motion='off']) .finder-sweep {
+  :global(:root[data-motion='off']) .finder-sweep,
+  :global(:root[data-motion='off']) .finder-click::after {
     animation: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
     .finder-corners,
-    .finder-sweep {
+    .finder-sweep,
+    .finder-click::after {
       animation: none;
     }
   }
@@ -226,7 +283,8 @@
       border-color: Highlight;
     }
 
-    .finder-sweep {
+    .finder-sweep,
+    .finder-click {
       forced-color-adjust: none;
       background: Highlight;
     }

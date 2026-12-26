@@ -141,13 +141,23 @@ pub enum ErrorCode {
     Unreachable,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// Where the assistant clicked last, as fractions of the share's width and height. `n` counts
+/// the clicks, so a second one on the same spot shows as new.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Click {
+    pub x: f64,
+    pub y: f64,
+    pub n: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Snapshot {
     pub version: String,
     pub picking: bool,
     pub target: Option<Target>,
     pub shared: bool,
     pub working: Option<Action>,
+    pub clicked: Option<Click>,
     pub pinboard: Pinboard,
     pub desk: Desk,
     pub error: Option<ErrorCode>,
@@ -167,6 +177,7 @@ mod tests {
             target: None,
             shared: false,
             working: None,
+            clicked: None,
             pinboard: Pinboard {
                 open: false,
                 tool: Tool::Mark,
@@ -193,6 +204,7 @@ mod tests {
             "target": null,
             "shared": false,
             "working": null,
+            "clicked": null,
             "pinboard": {
                 "open": false, "tool": "mark", "colour": "", "penWidth": 5, "notes": [], "listOpen": false,
                 "editing": null, "sent": null, "fetched": false, "waiting": 0
@@ -202,6 +214,11 @@ mod tests {
             "preview": null
         });
         assert_eq!(serde_json::to_value(idle()).unwrap(), expected);
+    }
+
+    #[test]
+    fn a_click_carries_its_spot_and_its_count() {
+        assert_eq!(serde_json::to_value(Click { x: 0.25, y: 0.5, n: 3 }).unwrap(), json!({"x": 0.25, "y": 0.5, "n": 3}));
     }
 
     #[test]

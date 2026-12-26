@@ -1,4 +1,4 @@
-import type { Backend, Snapshot, TargetKind, Tool } from './types'
+import type { Backend, Snapshot, Solid, TargetKind, Tool } from './types'
 
 // The Rust side registers one command per call below and sends every new
 // snapshot as the STATE_EVENT. The names are the contract with src-tauri.
@@ -52,6 +52,8 @@ export function createTauriBackend(invoke: Invoke, listen: Listen, win: WindowCo
     sendNotes: () => call('send_notes'),
     approve: (withNotes: boolean) => call('approve', { withNotes }),
     saveNotesFile: () => call('save_notes_file'),
+    setBarShape: (solids: Solid[]) => call('set_bar_shape', { solids }),
+    legacyName: () => invoke<string>('legacy_name'),
 
     setUpDesk: () => call('set_up_desk'),
     openDesk: () => call('open_desk'),

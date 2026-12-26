@@ -8,6 +8,7 @@ use std::sync::mpsc::Receiver;
 
 use knightsight_app_core::keys::Hotkey;
 use knightsight_app_core::lang::Lang;
+use knightsight_app_core::legacy::Legacy;
 use knightsight_app_core::notes::Shot;
 use knightsight_app_core::rounds::Rounds;
 use knightsight_app_core::snapshot::Desk;
@@ -50,6 +51,12 @@ impl Platform {
         None
     }
 
+    pub fn legacy() -> Legacy {
+        Legacy::default()
+    }
+
+    pub fn keep_out_of_pictures(_window: &WebviewWindow) {}
+
     pub fn window(_handle: isize) -> Option<(String, Rect)> {
         None
     }
@@ -80,6 +87,10 @@ impl Platform {
     pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>, _desk_open: bool) -> Reply {
         let mut rounds = rounds.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         answer::<NoDesk>(line, None, &mut *rounds)
+    }
+
+    pub fn take_click(&self) -> Option<(f64, f64)> {
+        None
     }
 
     pub fn serve_pipe(_answer: impl FnMut(&str) -> Reply + Send + 'static, _held: impl FnMut(bool) + Send + 'static) {}

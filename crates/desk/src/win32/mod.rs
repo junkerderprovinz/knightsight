@@ -15,7 +15,9 @@ use std::time::{Duration, Instant};
 use ::windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use ::windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
 use ::windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext};
-use ::windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetForegroundWindow, GetWindow, SW_RESTORE, SW_SHOW, SetProcessDPIAware, ShowWindow};
+use ::windows::Win32::UI::WindowsAndMessaging::{
+    GW_OWNER, GetForegroundWindow, GetWindow, SW_RESTORE, SW_SHOW, SetProcessDPIAware, SetWindowDisplayAffinity, ShowWindow, WDA_EXCLUDEFROMCAPTURE,
+};
 use ::windows::core::BOOL;
 
 use self::input::Input;
@@ -91,6 +93,12 @@ pub fn raise(handle: isize) {
     let h = HWND(handle as _);
     let _ = unsafe { ShowWindow(h, if window::is_minimized(h) { SW_RESTORE } else { SW_SHOW }) };
     window::activate(h);
+}
+
+/// Leaves one of KnightSight's own windows out of every picture of the screen, the pictures the
+/// assistant gets included. False where Windows is too old to do so.
+pub fn keep_out_of_pictures(handle: isize) -> bool {
+    unsafe { SetWindowDisplayAffinity(HWND(handle as _), WDA_EXCLUDEFROMCAPTURE) }.is_ok()
 }
 
 /// The window a click at this screen point picks, if it may be shared.
@@ -572,6 +580,18 @@ mod tests {
 
     fn desk_of(h: HWND) -> WindowsDesk {
         WindowsDesk::window(h.0 as isize, ())
+    }
+
+    #[test]
+    #[ignore = "opens windows on the desktop"]
+    fn an_own_window_can_be_kept_out_of_pictures() {
+        use ::windows::Win32::UI::WindowsAndMessaging::{GetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE};
+        let h = plain_window(WS_POPUP, None);
+        assert!(keep_out_of_pictures(h.0 as isize));
+        let mut affinity = 0;
+        unsafe { GetWindowDisplayAffinity(h, &mut affinity).unwrap() };
+        assert_eq!(affinity, WDA_EXCLUDEFROMCAPTURE.0);
+        unsafe { DestroyWindow(h).unwrap() };
     }
 
     #[test]

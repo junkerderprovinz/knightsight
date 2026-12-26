@@ -3,6 +3,7 @@
   import { Slider } from '@glimstone/svelte/Slider'
   import { hueStyle } from '@glimstone/core'
   import { PEN_MAX, PEN_MIN, type Backend, type Pinboard, type Tool } from '../lib/backend/types'
+  import { dragHandle } from '../lib/drag'
   import { glyphForKey, rawSnippet } from '../lib/icons'
   import { t, words } from '../lib/locale.svelte'
 
@@ -29,7 +30,9 @@
   const swatch = $derived(rawSnippet(`<span class="bar-swatch" aria-hidden="true"></span>`))
 </script>
 
-<div class={["bar", { "is-tinted": tint }]} style={tintCss} role="toolbar" aria-label={t('pinboard.bar')}>
+<!-- Everything on the bar but its controls is a handle to drag it by, as in 1.x. -->
+<div class={["bar", { "is-tinted": tint }]} style={tintCss} role="toolbar" aria-label={t('pinboard.bar')} {@attach dragHandle(() => act((b) => b.startDrag()))}>
+  <span class="bar-grip" aria-hidden="true"></span>
   <div class="bar-tools">
     <Selector items={tools} value={board.tool} label={t('pinboard.bar')} onChange={(tool) => act((b) => b.setTool(tool))} fit />
   </div>
@@ -87,6 +90,17 @@
     border-radius: var(--radius-card);
     background: var(--stone-surface);
     box-shadow: var(--elevation-float);
+  }
+
+  /* Two columns of four dots, as on 1.x's bar. */
+  .bar-grip {
+    flex: none;
+    width: 0.625rem;
+    height: 1.25rem;
+    margin-inline: var(--space-1);
+    background: radial-gradient(circle, currentColor 0 1.5px, transparent 2px) 0 0 / 0.3125rem 0.3125rem;
+    color: var(--stone-text-muted);
+    cursor: grab;
   }
 
   /* The strip's segments default to the meta size and would sit smaller than

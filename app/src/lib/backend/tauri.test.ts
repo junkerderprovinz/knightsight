@@ -30,6 +30,8 @@ describe('tauri backend', () => {
     await backend.saveNote(4, 'Move this up', 'Sam')
     await backend.approve(true)
     await backend.setUpDesk()
+    await backend.setBarShape([{ x: 0, y: 0, width: 600, height: 56 }])
+    await backend.legacyName()
     await backend.openUrl('https://example.org')
     expect(invoke.mock.calls).toEqual([
       ['snapshot'],
@@ -38,6 +40,8 @@ describe('tauri backend', () => {
       ['save_note', { id: 4, text: 'Move this up', author: 'Sam' }],
       ['approve', { withNotes: true }],
       ['set_up_desk', undefined],
+      ['set_bar_shape', { solids: [{ x: 0, y: 0, width: 600, height: 56 }] }],
+      ['legacy_name'],
       ['open_url', { url: 'https://example.org' }],
     ])
   })

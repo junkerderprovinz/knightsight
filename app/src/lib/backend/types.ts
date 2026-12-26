@@ -23,6 +23,14 @@ export type Action =
   | { kind: 'type' }
   | { kind: 'key'; keys?: string[] }
 
+/** Where the assistant clicked last, as fractions of the share. `n` counts
+ *  the clicks, so a second one on the same spot shows as new. */
+export interface Click {
+  x: number
+  y: number
+  n: number
+}
+
 export type Tool = 'mark' | 'pin' | 'area' | 'pen'
 
 export type SpotKind = 'mark' | 'pin' | 'area' | 'drawing'
@@ -83,6 +91,7 @@ export interface Snapshot {
   target: Target | null
   shared: boolean
   working: Action | null
+  clicked: Click | null
   pinboard: Pinboard
   desk: Desk
   error: ErrorCode | null
@@ -115,6 +124,11 @@ export interface Backend {
   sendNotes(): Promise<void>
   approve(withNotes: boolean): Promise<void>
   saveNotesFile(): Promise<void>
+  /** The boxes the pinboard's bar draws, in its window's pixels. Everywhere
+   *  else the window lets the mouse through to the share. */
+  setBarShape(solids: Solid[]): Promise<void>
+  /** The name 1.x put on new notes, '' where it kept none. */
+  legacyName(): Promise<string>
 
   setUpDesk(): Promise<void>
   openDesk(): Promise<void>
@@ -131,6 +145,13 @@ export interface Backend {
   openUrl(url: string): Promise<void>
 }
 
+export interface Solid {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export const PEN_MIN = 1
 export const PEN_MAX = 24
 
@@ -141,6 +162,7 @@ export function idleSnapshot(version: string): Snapshot {
     target: null,
     shared: false,
     working: null,
+    clicked: null,
     pinboard: {
       open: false,
       tool: 'mark',

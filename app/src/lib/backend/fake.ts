@@ -1,4 +1,4 @@
-import { idleSnapshot, PEN_MAX, PEN_MIN, type Action, type Backend, type Note, type Snapshot, type Target, type TargetKind, type Tool } from './types'
+import { idleSnapshot, PEN_MAX, PEN_MIN, type Action, type Backend, type Click, type Note, type Snapshot, type Target, type TargetKind, type Tool } from './types'
 
 // Plays the Rust core in a browser: realistic answers with realistic pauses,
 // so every state of the panel can be reached and reviewed without the core.
@@ -73,6 +73,8 @@ const PREVIEW =
   )
 
 const WORK: Action[] = [{ kind: 'look' }, { kind: 'click' }, { kind: 'type' }, { kind: 'key', keys: ['ctrl', 's'] }, { kind: 'look' }]
+// The sketch's yellow button, where the fake assistant clicks.
+const BUTTON = { x: 0.775, y: 0.92 }
 
 export function createFakeBackend(options: { version?: string; delay?: Delay; desk?: 'windows' | 'other' } = {}): FakeBackend {
   const delay = options.delay ?? realDelay
@@ -81,6 +83,12 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
   const listeners = new Set<(snapshot: Snapshot) => void>()
   const pending = new Set<() => void>()
   let nextId = 10
+  let clicks = 0
+
+  function click(): Click {
+    clicks += 1
+    return { ...BUTTON, n: clicks }
+  }
 
   function set(change: Partial<Snapshot> | ((now: Snapshot) => Partial<Snapshot>)): void {
     const part = typeof change === 'function' ? change(s) : change
@@ -116,7 +124,8 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
       set({ working: null })
       return
     }
-    set({ working: WORK[step]! })
+    const action = WORK[step]!
+    set(action.kind === 'click' ? { working: action, clicked: click() } : { working: action })
     later(1400, () => work(step + 1))
   }
 
@@ -157,7 +166,7 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
     },
     async stopShare() {
       cancelAll()
-      set({ shared: false, working: null })
+      set({ shared: false, working: null, clicked: null })
       board({ open: false, listOpen: false, editing: null, sent: null, fetched: false })
     },
     async dismissError() {
@@ -218,6 +227,10 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
       afterSend()
     },
     async saveNotesFile() {},
+    async setBarShape() {},
+    async legacyName() {
+      return ''
+    },
 
     async setUpDesk() {
       if (s.desk.state !== 'absent' && s.desk.state !== 'failed') return
@@ -275,7 +288,7 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
         case 'shared':
           return set(shared)
         case 'working':
-          return set({ ...shared, working: { kind: 'type' } })
+          return set({ ...shared, working: { kind: 'type' }, clicked: click() })
         case 'pinboard':
           return set({ ...shared, pinboard: open })
         case 'editing':

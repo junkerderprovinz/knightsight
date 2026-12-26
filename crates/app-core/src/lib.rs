@@ -2,11 +2,13 @@
 //! snapshot the page renders, the state machine every command goes through, the notes on the
 //! pinboard and the rounds the assistant fetches, all in the formats 1.x kept on disk.
 
+pub mod bar;
 #[cfg(windows)]
 pub mod desk;
 pub mod instance;
 pub mod keys;
 pub mod lang;
+pub mod legacy;
 pub mod notes;
 pub mod overlay;
 pub mod page;
