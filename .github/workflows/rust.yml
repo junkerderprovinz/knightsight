@@ -49,3 +49,6 @@ jobs:
 
       - name: Lint the shell
         run: cargo clippy -p knightsight-app --all-targets --locked -- -D warnings
+
+  package:
+    uses: ./.github/workflows/rust-windows.yml

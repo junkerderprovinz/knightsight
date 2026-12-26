@@ -8,6 +8,8 @@ use std::io::{self, Read};
 
 /// No honest message comes near this, so a longer line means the peer is broken or hostile.
 pub const MAX_LINE: usize = 64 * 1024;
+/// A reply may carry a whole picture of the desk's screen.
+pub const MAX_REPLY: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -20,14 +22,17 @@ pub enum Request {
         dir: Option<String>,
     },
     Ping,
+    /// One line of the panel's protocol for the share inside the child session.
+    Share { line: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "reply", rename_all = "snake_case")]
 pub enum Reply {
     Started { pid: u32 },
     Failed { error: String },
     Pong { session: u32 },
+    Answer { answer: Box<knightsight_protocol::Reply> },
 }
 
 pub fn encode<T: Serialize>(message: &T) -> Vec<u8> {
@@ -48,7 +53,7 @@ impl fmt::Display for WireError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             WireError::Io(err) => write!(f, "pipe: {err}"),
-            WireError::TooLong => write!(f, "message longer than {MAX_LINE} bytes"),
+            WireError::TooLong => write!(f, "message too long"),
             WireError::Truncated => write!(f, "connection closed in the middle of a message"),
             WireError::Malformed(why) => write!(f, "malformed message: {why}"),
         }
@@ -60,11 +65,17 @@ impl std::error::Error for WireError {}
 pub struct LineReader<R> {
     inner: R,
     buf: Vec<u8>,
+    limit: usize,
 }
 
 impl<R: Read> LineReader<R> {
+    /// A reader for requests, which stay short.
     pub fn new(inner: R) -> Self {
-        LineReader { inner, buf: Vec::new() }
+        LineReader { inner, buf: Vec::new(), limit: MAX_LINE }
+    }
+
+    pub fn replies(inner: R) -> Self {
+        LineReader { inner, buf: Vec::new(), limit: MAX_REPLY }
     }
 
     /// The next message, or `None` once the peer has closed between messages.
@@ -76,7 +87,7 @@ impl<R: Read> LineReader<R> {
                 return serde_json::from_slice(&line).map(Some).map_err(|err| WireError::Malformed(err.to_string()));
             }
             scanned = self.buf.len();
-            if scanned > MAX_LINE {
+            if scanned > self.limit {
                 return Err(WireError::TooLong);
             }
             let mut chunk = [0u8; 4096];

@@ -1,11 +1,12 @@
 use crate::host::Host;
 use crate::session::Event;
-use crate::setup::{Size, firefox_args, firefox_candidates};
+use crate::setup::Size;
 use crate::wire::{Reply, Request, WireError};
-use crate::{pipe, system};
+use crate::{pipe, screen, system};
+use knightsight_protocol::Delivered;
 use std::fmt;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use windows::Win32::Foundation::HWND;
 
@@ -181,15 +182,19 @@ impl Desk {
 
     /// Opens `url` in a Firefox of the desk's own, next to any Firefox the person has open.
     pub fn firefox(&self, url: &str) -> Result<u32, Error> {
-        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-        let programs = std::env::var_os("ProgramFiles").map(PathBuf::from);
-        let exe = firefox_candidates(local.as_deref(), programs.as_deref())
-            .into_iter()
-            .find(|path| path.is_file())
-            .ok_or(Error::NoFirefox)?;
-        let profile = local.as_deref().unwrap_or(Path::new(".")).join("KnightSight").join("desk").join("firefox");
-        std::fs::create_dir_all(&profile).map_err(Error::Io)?;
-        self.run(&exe.display().to_string(), &firefox_args(&profile, url))
+        let (exe, args) = screen::firefox(url)?;
+        self.run(&exe.display().to_string(), &args)
+    }
+
+    /// Hands one line of the panel's protocol to the share on the child session's screen and
+    /// returns its reply. Whatever goes wrong on the way comes back as a refusal.
+    pub fn relay(line: &str) -> knightsight_protocol::Reply {
+        let request = Request::Share { line: line.into() };
+        match system::child_session().ok_or(Error::NoSession).and_then(|session| pipe::request(session, &request)) {
+            Ok(Reply::Answer { answer }) => *answer,
+            Ok(other) => refusal(&Error::Helper(format!("unexpected reply {other:?}"))),
+            Err(err) => refusal(&err),
+        }
     }
 
     fn ask(&self, request: &Request) -> Result<Reply, Error> {
@@ -198,8 +203,47 @@ impl Desk {
     }
 }
 
+fn refusal(err: &Error) -> knightsight_protocol::Reply {
+    let (message, delivered) = match err {
+        Error::NoSession => ("The own desk has no session running. Ask the person to open it again in KnightSight.".to_owned(), false),
+        Error::Untrusted => ("Something else answers in place of the own desk, so nothing was sent.".to_owned(), false),
+        // The request went out whole, and only its reply broke off.
+        Error::Wire(err) => (format!("The own desk stopped answering: {err}."), true),
+        err => (format!("The own desk does not answer: {err}. Closing it and opening it again in KnightSight starts it anew."), false),
+    };
+    knightsight_protocol::Reply { ok: false, error: Some(message), delivered: delivered.then_some(Delivered::Maybe), ..Default::default() }
+}
+
 impl Drop for Desk {
     fn drop(&mut self) {
         self.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use knightsight_protocol::Delivered;
+
+    #[test]
+    fn a_desk_without_a_session_refuses_before_anything_went_out() {
+        let reply = refusal(&Error::NoSession);
+        assert!(!reply.ok);
+        assert_eq!(reply.error.as_deref(), Some("The own desk has no session running. Ask the person to open it again in KnightSight."));
+        assert_eq!(reply.delivered, None);
+    }
+
+    #[test]
+    fn a_reply_that_broke_off_may_follow_an_action_that_went_through() {
+        let reply = refusal(&Error::Wire(WireError::Truncated));
+        assert!(reply.error.unwrap().starts_with("The own desk stopped answering"));
+        assert_eq!(reply.delivered, Some(Delivered::Maybe));
+    }
+
+    #[test]
+    fn a_stranger_on_the_pipe_gets_nothing() {
+        let reply = refusal(&Error::Untrusted);
+        assert!(reply.error.unwrap().contains("nothing was sent"));
+        assert_eq!(reply.delivered, None);
     }
 }

@@ -5,6 +5,8 @@
 //! Windows password, hosts the Remote Desktop control and connects it to the child session.
 //! [`Desk::run`] starts a program there through `knightsight-desk-helper`, which a logon task
 //! starts inside the child session and which answers on a named pipe only this user can open.
+//! [`Desk::relay`] hands the helper the panel's requests, which it carries out on the session's
+//! screen.
 
 pub mod session;
 pub mod setup;
@@ -22,6 +24,8 @@ pub mod helper;
 mod host;
 #[cfg(windows)]
 mod pipe;
+#[cfg(windows)]
+mod screen;
 #[cfg(windows)]
 mod system;
 

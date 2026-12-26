@@ -292,15 +292,24 @@ async fn ask(desk: &Desk, command: &str) -> (i32, String) {
 /// Some(false), or None when the desk does not say. tasklist answers on Windows, pgrep
 /// everywhere else, where it exits with 1 for no match.
 async fn runs_on(desk: &Desk) -> Option<bool> {
-    let (code, out) = ask(desk, r#"tasklist /NH /FI "IMAGENAME eq KnightSight.exe""#).await;
+    let (code, out) = ask(desk, r#"tasklist /NH /FI "IMAGENAME eq KnightSight*""#).await;
     if code == 0 {
-        return Some(out.to_lowercase().contains("knightsight.exe"));
+        return Some(panel_listed(&out));
     }
     match ask(desk, "pgrep -if knightsight").await.0 {
         0 => Some(true),
         1 => Some(false),
         _ => None,
     }
+}
+
+/// Whether tasklist lists the panel, which ships as KnightSight.exe for x64 and
+/// KnightSight-arm64.exe for ARM.
+pub fn panel_listed(tasklist: &str) -> bool {
+    tasklist.lines().filter_map(|row| row.split_whitespace().next()).any(|image| {
+        let image = image.to_lowercase();
+        image == "knightsight.exe" || image == "knightsight-arm64.exe"
+    })
 }
 
 async fn silence(desk: &Desk) -> Reply {

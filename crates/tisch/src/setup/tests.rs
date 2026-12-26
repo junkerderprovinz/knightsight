@@ -86,3 +86,13 @@ fn a_host_larger_than_the_screen_starts_at_its_corner() {
     let shown = centre(Size { width: 1024, height: 768 }, Size { width: 1280, height: 800 });
     assert_eq!(shown, Rect { left: 0, top: 0, width: 1280, height: 800 });
 }
+
+#[test]
+fn a_page_needs_a_scheme_so_it_cannot_pass_for_a_firefox_option() {
+    for url in ["https://example.org", "http://localhost:5173/", "about:blank", "file:///tmp/page.html"] {
+        assert!(is_url(url), "{url} refused");
+    }
+    for url in ["", "example.org", "-headless", "--profile", "//example.org", "1http://example.org", ":blank"] {
+        assert!(!is_url(url), "{url} passed");
+    }
+}

@@ -1,13 +1,13 @@
 name: Release
 
-# Fires on the version tag, builds KnightSight for Windows, macOS and Linux and
+# Fires on a 1.x version tag, builds KnightSight for Windows, macOS and Linux and
 # publishes the hand-written notes as the GitHub release, with every build, the MCP
 # server and their checksums. A failed build leaves no release; re-running the
 # failed jobs finishes it.
 on:
   push:
     tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v1.[0-9]+.[0-9]+"
 
 permissions:
   contents: read

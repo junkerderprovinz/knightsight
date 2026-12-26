@@ -1,0 +1,70 @@
+name: Rust on Windows
+
+# Builds the Rust panel for x64 and ARM64: the portable KnightSight.exe, the per-user
+# installer and knightsight-mcp.exe. ARM64 is cross-compiled, as the MSVC tools on the x64
+# runner carry its compiler. Each architecture stays as an artifact, so rust.yml proves every
+# push packages and release-rust.yml attaches the same files.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            arch: x64
+          - target: aarch64-pc-windows-msvc
+            arch: arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install the toolchain
+        run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
+
+      - name: Install the front end's packages
+        working-directory: app
+        run: npm ci
+
+      # The desk helper is built first by the Windows config's beforeBuildCommand and ends up
+      # inside KnightSight.exe.
+      - name: Build the panel and its installer
+        working-directory: app
+        run: npm run tauri build -- --ci --target ${{ matrix.target }}
+
+      - name: Build the MCP server
+        run: cargo build --release --locked --target ${{ matrix.target }} -p knightsight-mcp
+
+      # x64 keeps the plain names 1.x shipped under, which is also the name the MCP server
+      # looks for in tasklist.
+      - name: Collect the files
+        shell: bash
+        run: |
+          set -eu
+          release="target/${{ matrix.target }}/release"
+          suffix=""
+          if [ "${{ matrix.arch }}" != x64 ]; then
+            suffix="-${{ matrix.arch }}"
+          fi
+          mkdir -p out
+          cp "$release/KnightSight.exe" "out/KnightSight$suffix.exe"
+          cp "$release/knightsight-mcp.exe" "out/knightsight-mcp$suffix.exe"
+          cp "$release"/bundle/nsis/*-setup.exe out/
+          ls -l out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: knightsight-windows-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error

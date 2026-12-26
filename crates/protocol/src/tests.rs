@@ -117,3 +117,40 @@ fn a_note_still_reads_when_an_older_panel_adds_its_kind() {
     .unwrap();
     assert_eq!(reply.round().unwrap().unwrap().notes[0].text, "Hm.");
 }
+
+#[test]
+fn a_round_without_its_time_title_or_crops_still_reads() {
+    let reply: Reply = serde_json::from_value(json!({
+        "ok": true, "round": 3, "width": 10, "height": 10, "image": "A",
+        "notes": [{"number": 1, "text": "Here.", "marks": [{"label": "1a", "x": 1, "y": 2}]}]
+    }))
+    .unwrap();
+    let round = reply.round().unwrap().unwrap();
+    assert_eq!((round.sent.as_str(), round.title.as_str()), ("", ""));
+    assert_eq!(round.notes[0].marks[0].image, "");
+}
+
+#[test]
+fn a_start_brings_a_program_with_its_arguments_or_a_page() {
+    let lines = [
+        (Request::Start(Launch::Program { program: "notepad.exe".into(), args: vec!["a b.txt".into()] }), json!({"cmd": "start", "program": "notepad.exe", "args": ["a b.txt"]})),
+        (Request::Start(Launch::Program { program: "calc.exe".into(), args: vec![] }), json!({"cmd": "start", "program": "calc.exe"})),
+        (Request::Start(Launch::Page { url: "https://example.org".into() }), json!({"cmd": "start", "url": "https://example.org"})),
+    ];
+    for (request, wire) in lines {
+        assert_eq!(serde_json::to_value(&request).unwrap(), wire);
+        assert_eq!(serde_json::from_value::<Request>(wire).unwrap(), request);
+    }
+}
+
+#[test]
+fn a_start_takes_a_program_or_a_page_but_not_both() {
+    for wire in [
+        json!({"cmd": "start"}),
+        json!({"cmd": "start", "args": ["x"]}),
+        json!({"cmd": "start", "program": "notepad.exe", "url": "https://example.org"}),
+        json!({"cmd": "start", "url": "https://example.org", "args": ["x"]}),
+    ] {
+        assert!(serde_json::from_value::<Request>(wire.clone()).is_err(), "{wire}");
+    }
+}

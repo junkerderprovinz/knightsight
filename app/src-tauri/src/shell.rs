@@ -15,7 +15,7 @@ use knightsight_app_core::bar::{self, Solid, Spot};
 use knightsight_app_core::keys::Hotkey;
 use knightsight_app_core::lang::Lang;
 use knightsight_app_core::rounds::Rounds;
-use knightsight_app_core::snapshot::{Action, ErrorCode, Snapshot, TargetKind};
+use knightsight_app_core::snapshot::{Action, Desk, ErrorCode, Snapshot, TargetKind};
 use knightsight_app_core::{App, Picture, overlay as mapping};
 use knightsight_desk::geometry::Rect;
 use knightsight_overlay::{Event, Frame, Overlay, Pick, Pinboard, Share};
@@ -463,7 +463,8 @@ impl Shell {
                 self.overlay.doing(label);
             }
         }
-        let reply = self.platform.answer(line, &self.rounds);
+        let desk_open = lock(&self.app).desk() == Desk::Open;
+        let reply = self.platform.answer(line, &self.rounds, desk_open);
         let click = self.platform.take_click();
         self.update(|app| {
             if let Some((x, y)) = click {

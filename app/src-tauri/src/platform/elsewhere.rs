@@ -39,6 +39,10 @@ impl Platform {
         Platform
     }
 
+    pub fn webview_ready() -> bool {
+        true
+    }
+
     pub fn lang() -> Lang {
         std::env::var("LANG").map_or(Lang::En, |tag| Lang::of(&tag))
     }
@@ -80,7 +84,7 @@ impl Platform {
 
     pub fn stop(&self) {}
 
-    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>) -> Reply {
+    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>, _desk_open: bool) -> Reply {
         let mut rounds = rounds.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         answer::<NoDesk>(line, None, &mut *rounds)
     }

@@ -14,10 +14,12 @@ use knightsight_app_core::legacy::Legacy;
 use knightsight_app_core::notes::Shot;
 use knightsight_app_core::rounds::Rounds;
 use knightsight_app_core::snapshot::Desk;
+#[cfg(desk_helper)]
+use knightsight_app_core::unpack::unpack;
 use knightsight_app_core::{DeskTrouble, Picture, picture};
 use knightsight_desk::geometry::Rect;
 use knightsight_desk::win32::{self, WindowsDesk};
-use knightsight_desk::{Share as Shared, answer};
+use knightsight_desk::{Share as Shared, answer, for_own_desk};
 use knightsight_overlay::{Overlay, Share};
 use knightsight_protocol::Reply;
 use knightsight_tisch::Options;
@@ -29,24 +31,56 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetV
 use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{HOT_KEY_MODIFIERS, RegisterHotKey, UnregisterHotKey};
 use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SW_SHOWNORMAL, WM_APP, WM_HOTKEY};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetMessageW, IDYES, MB_ICONWARNING, MB_YESNO, MSG, MessageBoxW, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SW_SHOWNORMAL, WM_APP, WM_HOTKEY,
+};
 use windows::core::{HSTRING, PCWSTR, w};
 
 const LANG_GERMAN: u16 = 0x07;
+
+const WEBVIEW2_DOWNLOAD: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
+
+/// The desk helper built for this exe by app/scripts/desk-helper.mjs, carried inside it.
+#[cfg(desk_helper)]
+const DESK_HELPER: &[u8] = include_bytes!(env!("KNIGHTSIGHT_DESK_HELPER"));
 
 pub struct Platform {
     overlay: Overlay,
     share: Arc<Mutex<Option<Shared<WindowsDesk>>>>,
     desk: Mutex<knightsight_tisch::Desk>,
-    /// The knightsight-desk-helper binary beside the app, which does what needs elevation.
+    /// The knightsight-desk-helper binary, which does what needs elevation.
     helper: PathBuf,
 }
 
 impl Platform {
     pub fn new(overlay: Overlay) -> Self {
         win32::become_dpi_aware();
-        let helper = env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join("knightsight-desk-helper.exe"))).unwrap_or_default();
-        Platform { overlay, share: Arc::default(), desk: Mutex::new(knightsight_tisch::Desk::new(&helper)), helper }
+        let helper = desk_helper();
+        let platform = Platform { overlay, share: Arc::default(), desk: Mutex::new(knightsight_tisch::Desk::new(&helper)), helper };
+        // A desk set up earlier runs the helper from its logon task, so an update replaces it now.
+        if platform.helper.exists() {
+            let _ = platform.unpack_helper();
+        }
+        platform
+    }
+
+    fn unpack_helper(&self) -> Result<(), DeskTrouble> {
+        #[cfg(desk_helper)]
+        unpack(&self.helper, DESK_HELPER).map_err(|_| DeskTrouble::Other)?;
+        Ok(())
+    }
+
+    /// Whether WebView2 is there to draw the panel. Without it the panel cannot show, so a
+    /// message box says what is missing and offers Microsoft's download page.
+    pub fn webview_ready() -> bool {
+        if tauri::webview_version().is_ok() {
+            return true;
+        }
+        let answer = unsafe { MessageBoxW(None, &HSTRING::from(Self::lang().no_webview()), w!("KnightSight"), MB_YESNO | MB_ICONWARNING) };
+        if answer == IDYES {
+            Self::open_url(WEBVIEW2_DOWNLOAD);
+        }
+        false
     }
 
     pub fn lang() -> Lang {
@@ -127,8 +161,14 @@ impl Platform {
         *self.slot() = None;
     }
 
-    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>) -> Reply {
+    /// The reply to one request line. While the own desk is open and nothing on the screen is
+    /// shared, the desk answers it, without either lock held, since that may take a while.
+    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>, desk_open: bool) -> Reply {
         let mut share = self.slot();
+        if for_own_desk(line, share.is_some(), desk_open) {
+            drop(share);
+            return knightsight_tisch::Desk::relay(line);
+        }
         let mut rounds = rounds.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         answer(line, share.as_mut(), &mut *rounds)
     }
@@ -152,10 +192,12 @@ impl Platform {
 
     /// Switches child sessions on through the UAC prompt and waits for the answer.
     pub fn set_up_desk(&self, owner: &WebviewWindow) -> Result<(), DeskTrouble> {
+        self.unpack_helper()?;
         knightsight_tisch::Desk::new(&self.helper).enable(hwnd(owner)).map_err(|e| DeskTrouble::from(&e))
     }
 
     pub fn remove_desk(&self, owner: &WebviewWindow) -> Result<(), DeskTrouble> {
+        self.unpack_helper()?;
         knightsight_tisch::Desk::new(&self.helper).disable(hwnd(owner)).map_err(|e| DeskTrouble::from(&e))
     }
 
@@ -212,6 +254,16 @@ fn saved(name: PCWSTR) -> Option<String> {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_SZ, None, Some(text.as_mut_ptr().cast()), Some(&mut size)) }.ok().ok()?;
     let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
     Some(String::from_utf16_lossy(&text[..end]))
+}
+
+/// A release carries the helper and writes it into the data folder, where the logon task finds
+/// it whichever folder the exe starts from. A build without it looks beside the exe.
+fn desk_helper() -> PathBuf {
+    #[cfg(desk_helper)]
+    if let Some(folder) = Platform::folder() {
+        return folder.join("desk").join("knightsight-desk-helper.exe");
+    }
+    env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join("knightsight-desk-helper.exe"))).unwrap_or_default()
 }
 
 fn hwnd(window: &WebviewWindow) -> HWND {
