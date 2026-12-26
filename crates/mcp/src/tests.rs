@@ -9,7 +9,7 @@ use rmcp::ServiceExt;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf};
 
-use crate::link::{Endpoint, Link, Picker};
+use crate::link::{Endpoint, Link, Picker, panel_listed};
 use crate::tools::KnightSight;
 
 type Answer = Arc<dyn Fn(&Request, usize) -> Value + Send + Sync>;
@@ -319,6 +319,25 @@ async fn leaves_out_the_kind_an_older_knightsight_still_sends() {
 }
 
 #[tokio::test]
+async fn reads_a_round_that_leaves_out_its_time_title_and_crops() {
+    let mut bare = round();
+    for field in ["sent", "title"] {
+        bare.as_object_mut().unwrap().remove(field);
+    }
+    for note in bare["notes"].as_array_mut().unwrap() {
+        for mark in note["marks"].as_array_mut().unwrap() {
+            mark.as_object_mut().unwrap().remove("image");
+        }
+    }
+    let (_panel, mut c) = session(move |_, _| bare.clone()).await;
+    let result = c.tool("pinboard", json!({})).await;
+    assert_eq!(result.get("isError"), None);
+    assert!(first_text(&result).starts_with("Round 2. The picture is 1180 x 720."), "{}", first_text(&result));
+    assert_eq!(parts(&result, "image").count(), 1);
+    assert!(!texts(&result).iter().any(|text| text.starts_with("Spot ")));
+}
+
+#[tokio::test]
 async fn puts_an_approval_at_the_top_also_without_notes() {
     let approved = json!({"ok": true, "round": 3, "sent": "2026-11-18T09:00:00Z", "title": "Preview", "width": 800, "height": 600, "image": PNG, "approved": true, "notes": []});
     let (_panel, mut c) = session(move |_, _| approved.clone()).await;
@@ -436,6 +455,20 @@ async fn refuses_a_click_without_a_place_before_it_reaches_the_panel() {
 }
 
 #[tokio::test]
+async fn refuses_a_badly_typed_argument_in_the_panels_words() {
+    let (panel, mut c) = session(|_, _| json!({"ok": true, "message": "Done."})).await;
+    let result = c.tool("scroll", json!({"x": 1, "y": 2, "amount": "lots"})).await;
+    assert!(first_text(&result).starts_with("Unreadable request: "), "{}", first_text(&result));
+    let result = c.tool("click", json!({"x": 1, "y": 2, "double": "yes"})).await;
+    assert!(first_text(&result).starts_with("Unreadable request: "), "{}", first_text(&result));
+    let result = c.tool("scroll", json!({"x": 1, "y": 2})).await;
+    assert!(first_text(&result).starts_with("Missing amount."));
+    let result = c.tool("type", json!({"text": 5})).await;
+    assert!(first_text(&result).starts_with("Missing text."));
+    assert!(panel.seen().is_empty());
+}
+
+#[tokio::test]
 async fn runs_steps_in_order_and_stops_at_the_first_refusal() {
     let answer = |request: &Request, _| match request {
         Request::Key { .. } => json!({"ok": false, "error": "The Windows key is refused."}),
@@ -470,4 +503,13 @@ async fn gives_up_waiting_for_a_control_after_the_seconds_it_was_given() {
     assert!(started.elapsed() < Duration::from_secs(4));
     assert_eq!(result["isError"], true);
     assert!(first_text(&result).contains("within 1 second."));
+}
+
+#[test]
+fn finds_the_panel_in_tasklist_under_either_name_it_ships_with() {
+    let row = |image: &str| format!("{image:<26}  4242 Console                    1     81.112 K\r\n");
+    assert!(panel_listed(&row("KnightSight.exe")));
+    assert!(panel_listed(&row("KnightSight-arm64.exe")));
+    assert!(!panel_listed(&row("knightsight-mcp.exe")));
+    assert!(!panel_listed("INFO: No tasks are running which match the specified criteria.\r\n"));
 }

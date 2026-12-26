@@ -98,7 +98,9 @@ fn content(round: &Round) -> Vec<ContentBlock> {
         let with = if round.notes.is_empty() { "" } else { ", with the notes below" };
         lines.push(format!("Approved: everything fits. The person looked at the preview and signed it off{with}."));
     }
-    lines.push(format!("Round {}, sent {} on \"{}\". {size}", round.round, round.sent, round.title));
+    let sent = if round.sent.is_empty() { String::new() } else { format!(", sent {}", round.sent) };
+    let on = if round.title.is_empty() { String::new() } else { format!(" on \"{}\"", round.title) };
+    lines.push(format!("Round {}{sent}{on}. {size}", round.round));
     lines.extend(round.notes.iter().map(describe));
 
     let mut blocks = vec![ContentBlock::text(lines.join("\n"))];
@@ -110,7 +112,8 @@ fn content(round: &Round) -> Vec<ContentBlock> {
         }
         blocks.push(image(&picture.image));
     }
-    for mark in round.notes.iter().flat_map(|note| &note.marks) {
+    // An older panel may send a mark without its crop.
+    for mark in round.notes.iter().flat_map(|note| &note.marks).filter(|mark| !mark.image.is_empty()) {
         blocks.push(ContentBlock::text(format!("Spot {}:", mark.label)));
         blocks.push(image(&mark.image));
     }

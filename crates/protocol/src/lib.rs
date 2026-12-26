@@ -136,7 +136,9 @@ impl Reply {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Round {
     pub round: u64,
+    #[serde(default)]
     pub sent: String,
+    #[serde(default)]
     pub title: String,
     #[serde(default)]
     pub width: u32,
@@ -184,6 +186,7 @@ pub struct Mark {
     pub strokes: Vec<Stroke>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub element: Option<MarkedElement>,
+    #[serde(default)]
     pub image: String,
 }
 

@@ -117,3 +117,15 @@ fn a_note_still_reads_when_an_older_panel_adds_its_kind() {
     .unwrap();
     assert_eq!(reply.round().unwrap().unwrap().notes[0].text, "Hm.");
 }
+
+#[test]
+fn a_round_without_its_time_title_or_crops_still_reads() {
+    let reply: Reply = serde_json::from_value(json!({
+        "ok": true, "round": 3, "width": 10, "height": 10, "image": "A",
+        "notes": [{"number": 1, "text": "Here.", "marks": [{"label": "1a", "x": 1, "y": 2}]}]
+    }))
+    .unwrap();
+    let round = reply.round().unwrap().unwrap();
+    assert_eq!((round.sent.as_str(), round.title.as_str()), ("", ""));
+    assert_eq!(round.notes[0].marks[0].image, "");
+}

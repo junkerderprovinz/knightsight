@@ -190,13 +190,14 @@ fn refusal(reply: &Reply) -> String {
 }
 
 fn incomplete(cmd: &str, wire: &Value, err: &serde_json::Error) -> String {
+    let given = |key: &str| wire.get(key).is_some_and(|value| !value.is_null());
     match cmd {
         "click" if Target::deserialize(wire).is_err() => "Click needs x and y or a ref from look.".into(),
         "scroll" if Target::deserialize(wire).is_err() => "Scroll needs x and y or a ref from look.".into(),
-        "scroll" => "Missing amount.".into(),
+        "scroll" if !given("amount") => "Missing amount.".into(),
         "type" => "Missing text.".into(),
         "key" => "Missing keys.".into(),
-        "click" => format!("{err}."),
+        "click" | "scroll" => format!("Unreadable request: {err}"),
         _ => format!("Unknown command: {cmd}"),
     }
 }
