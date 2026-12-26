@@ -13,3 +13,4 @@ knightsight-linux-*.zip
 /app/dist/
 /app/dist-web/
 /app/src-tauri/gen/
+/app/src-tauri/binaries/
