@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+import { flushSync, mount, unmount } from 'svelte'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Backend } from '../lib/backend/types'
+import { setLang } from '../lib/locale.svelte'
+import InfoTab from './InfoTab.svelte'
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
+
+let opened: string[]
+let panel: ReturnType<typeof mount> | undefined
+
+function show(): HTMLElement {
+  const settings = document.createElement('div')
+  settings.className = 'settings'
+  document.body.append(settings)
+  const backend = { openUrl: async (url: string) => void opened.push(url) } as unknown as Backend
+  panel = mount(InfoTab, { target: settings, props: { version: '2.0.0', backend, act: (call) => void call(backend) } })
+  flushSync()
+  return settings
+}
+
+const card = (name: string) => document.querySelector<HTMLElement>(`[data-glim="${name}"]`)!
+const button = (within: ParentNode, label: string) => within.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
+
+function press(el: HTMLElement | null) {
+  expect(el).toBeTruthy()
+  el!.click()
+  flushSync()
+}
+
+function escape() {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  flushSync()
+}
+
+beforeEach(() => {
+  opened = []
+  setLang('en')
+})
+
+afterEach(() => {
+  if (panel) unmount(panel)
+  panel = undefined
+  document.body.replaceChildren()
+  delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+describe('the Info tab', () => {
+  it('stands in four cards: Version, Components, Help and About', () => {
+    show()
+    const cards = [...document.querySelectorAll('[data-glim^="Info"][data-glim$="Card"]')].map((c) => c.getAttribute('data-glim'))
+    expect(cards).toEqual(['InfoVersionCard', 'InfoComponentsCard', 'InfoHelpCard', 'InfoAboutCard'])
+  })
+
+  it('reaches the issues and Discord through the backend', () => {
+    show()
+    const help = card('InfoHelpCard')
+    press(button(help, 'GitHub'))
+    press(button(help, 'Discord'))
+    expect(opened).toEqual(['https://github.com/junkerderprovinz/knightsight/issues', 'https://discord.gg/XpMW5dgVRa'])
+  })
+
+  it('offers no mail, manual or bug report in the Help card', () => {
+    show()
+    const help = card('InfoHelpCard')
+    expect(help.querySelectorAll('button')).toHaveLength(2)
+    expect(help.textContent).toContain('Problems, wishes or suggestions?')
+    expect(help.textContent).not.toMatch(/mail|manual|bug report/i)
+  })
+
+  it('tells the story of KnightSight and offers coffee, PayPal and crypto', () => {
+    show()
+    const about = card('InfoAboutCard')
+    expect(about.textContent).toContain('I forge KnightSight all on my own')
+    expect(about.textContent).toContain('If KnightSight serves you well')
+    expect(about.textContent).not.toContain('ArrowLoop')
+    for (const label of ['Buy me a coffee', 'PayPal', 'Crypto']) expect(button(about, label), label).toBeTruthy()
+  })
+
+  it.each([
+    ['coffee', 'Buy me a coffee', 'CoffeeDialog'],
+    ['crypto', 'Crypto', 'CryptoDonateDialog'],
+    ['PayPal', 'PayPal', 'PaypalDialog'],
+  ])('draws the %s window in the body, outside the settings, and closes it on Escape', (_, label, dialog) => {
+    const settings = show()
+    press(button(card('InfoAboutCard'), label))
+    const window = document.querySelector(`[data-glim="${dialog}"]`)
+    expect(window).toBeTruthy()
+    expect(settings.contains(window)).toBe(false)
+    expect(document.activeElement).toBe(window)
+    escape()
+    expect(document.querySelector(`[data-glim="${dialog}"]`)).toBeNull()
+  })
+
+  it("opens PayPal's donation page instead of the window inside the Tauri shell", () => {
+    ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
+    show()
+    press(button(card('InfoAboutCard'), 'PayPal'))
+    expect(document.querySelector('[data-glim="PaypalDialog"]')).toBeNull()
+    expect(opened).toEqual(['https://www.paypal.com/donate/?hosted_button_id=76FVV52TKXTUS'])
+  })
+
+  it('copies the shown address and says so on the button for a moment', async () => {
+    vi.useFakeTimers()
+    const writeText = vi.fn(() => Promise.resolve())
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+    show()
+    press(button(card('InfoAboutCard'), 'Crypto'))
+    const crypto = card('CryptoDonateDialog')
+    press([...crypto.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Copy')!)
+    await vi.advanceTimersByTimeAsync(0)
+    flushSync()
+    expect(writeText).toHaveBeenCalledWith('bc1q078lt57t4n5zq5md3knz3ythum0w78zmjw5eda')
+    expect(crypto.textContent).toContain('Copied')
+    await vi.advanceTimersByTimeAsync(2000)
+    flushSync()
+    expect(crypto.textContent).not.toContain('Copied')
+  })
+})

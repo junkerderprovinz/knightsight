@@ -8,11 +8,25 @@
 //! clicks and strokes into events. The notes themselves, the editor and the list belong to the
 //! shell, which answers an event by sending the pinboard again.
 
-#![allow(dead_code)]
-mod elsewhere;
-mod motion;
+// Only the Windows engine draws, so elsewhere the logic of what it draws stands unused.
+#![cfg_attr(not(windows), allow(dead_code))]
 
+mod colour;
+mod glow;
+mod motion;
+mod picking;
+mod pointer;
+mod spot;
+mod surface;
+
+#[cfg(not(windows))]
+mod elsewhere;
+#[cfg(not(windows))]
 use elsewhere as engine;
+#[cfg(windows)]
+mod win32;
+#[cfg(windows)]
+use win32 as engine;
 
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
