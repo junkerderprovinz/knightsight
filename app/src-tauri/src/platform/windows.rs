@@ -1,12 +1,14 @@
-//! The platform on Windows: the share's desk behind the named pipe, its pictures, and the own
-//! desk in a child session.
+//! The platform on Windows: the share's desk behind the named pipe, its pictures, the own desk
+//! in a child session, the global shortcuts and the one panel that may run.
 
 use std::env;
 use std::path::PathBuf;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 
+use knightsight_app_core::instance;
+use knightsight_app_core::keys::Hotkey;
 use knightsight_app_core::lang::Lang;
 use knightsight_app_core::notes::Shot;
 use knightsight_app_core::rounds::Rounds;
@@ -20,10 +22,12 @@ use knightsight_protocol::Reply;
 use knightsight_tisch::Options;
 use knightsight_tisch::session::Event;
 use tauri::WebviewWindow;
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, WPARAM};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
+use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
+use windows::Win32::UI::Input::KeyboardAndMouse::{HOT_KEY_MODIFIERS, RegisterHotKey, UnregisterHotKey};
 use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SW_SHOWNORMAL, WM_APP, WM_HOTKEY};
 use windows::core::{HSTRING, w};
 
 const LANG_GERMAN: u16 = 0x07;
@@ -117,8 +121,8 @@ impl Platform {
         answer(line, share.as_mut(), &mut *rounds)
     }
 
-    pub fn serve_pipe(answer: impl FnMut(&str) -> Reply + Send + 'static) {
-        thread::spawn(move || win32::serve_pipe(answer));
+    pub fn serve_pipe(answer: impl FnMut(&str) -> Reply + Send + 'static, held: impl FnMut(bool) + Send + 'static) {
+        thread::spawn(move || win32::serve_pipe(answer, held));
     }
 
     fn lock_desk(&self) -> MutexGuard<'_, knightsight_tisch::Desk> {
@@ -158,8 +162,23 @@ impl Platform {
         Some(told)
     }
 
+    /// Signs the child session out, which ends whatever runs in it.
     pub fn close_desk(&self) {
-        self.lock_desk().close();
+        let _ = self.lock_desk().end();
+    }
+
+    /// Holds the panel's mutex for as long as the process runs. When another panel holds it,
+    /// that one comes forward and this start ends.
+    pub fn first_instance() -> bool {
+        let taken = unsafe { CreateMutexW(None, true, &HSTRING::from(instance::MUTEX)) }.is_ok() && unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
+        if taken && let Some(panel) = win32::find_window(instance::is_panel) {
+            win32::raise(panel);
+        }
+        !taken
+    }
+
+    pub fn raise(handle: isize) {
+        win32::raise(handle);
     }
 
     pub fn open_url(url: &str) {
@@ -169,4 +188,49 @@ impl Platform {
 
 fn hwnd(window: &WebviewWindow) -> HWND {
     window.hwnd().unwrap_or_default()
+}
+
+const HOLD_PINBOARD: u32 = WM_APP;
+
+/// The thread that holds the global shortcuts and hears them pressed.
+pub struct Hotkeys {
+    thread: u32,
+}
+
+impl Hotkeys {
+    pub fn start(pressed: impl Fn(Hotkey) + Send + 'static) -> Hotkeys {
+        let (tell, told) = mpsc::channel();
+        thread::spawn(move || {
+            let mut message = MSG::default();
+            // A thread gets its message queue with the first look into it, and only then can
+            // the hold requests be posted to it.
+            let _ = unsafe { PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE) };
+            register(Hotkey::StopShare);
+            let _ = tell.send(unsafe { GetCurrentThreadId() });
+            while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
+                match message.message {
+                    WM_HOTKEY => {
+                        if let Some(key) = Hotkey::of(message.wParam.0 as i32) {
+                            pressed(key);
+                        }
+                    }
+                    HOLD_PINBOARD if message.wParam.0 != 0 => register(Hotkey::Pinboard),
+                    HOLD_PINBOARD => {
+                        let _ = unsafe { UnregisterHotKey(None, Hotkey::Pinboard.id()) };
+                    }
+                    _ => {}
+                }
+            }
+        });
+        Hotkeys { thread: told.recv().unwrap_or_default() }
+    }
+
+    pub fn hold_pinboard(&self, hold: bool) {
+        let _ = unsafe { PostThreadMessageW(self.thread, HOLD_PINBOARD, WPARAM(usize::from(hold)), LPARAM(0)) };
+    }
+}
+
+// Keys another program holds already stay with it, and the shortcut is missing, as in 1.x.
+fn register(key: Hotkey) {
+    let _ = unsafe { RegisterHotKey(None, key.id(), HOT_KEY_MODIFIERS(key.modifiers()), key.key()) };
 }

@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use ::windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use ::windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
 use ::windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext};
-use ::windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetForegroundWindow, GetWindow, SetProcessDPIAware};
+use ::windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetForegroundWindow, GetWindow, SW_RESTORE, SW_SHOW, SetProcessDPIAware, ShowWindow};
 use ::windows::core::BOOL;
 
 use self::input::Input;
@@ -71,6 +71,26 @@ pub fn open_windows() -> Vec<Window> {
         true
     });
     found
+}
+
+/// The first top-level window of another process, hidden ones included, whose title and class
+/// pass `wanted`.
+pub fn find_window(wanted: impl Fn(&str, &str) -> bool) -> Option<isize> {
+    let mut found = None;
+    window::each(None, |h| {
+        if !window::is_own(h) && wanted(&window::title(h), &window::class(h)) {
+            found = Some(h.0 as isize);
+        }
+        found.is_none()
+    });
+    found
+}
+
+/// Brings a top-level window to the front, restored when minimized and shown when hidden.
+pub fn raise(handle: isize) {
+    let h = HWND(handle as _);
+    let _ = unsafe { ShowWindow(h, if window::is_minimized(h) { SW_RESTORE } else { SW_SHOW }) };
+    window::activate(h);
 }
 
 /// The window a click at this screen point picks, if it may be shared.
@@ -621,7 +641,7 @@ mod tests {
     #[test]
     #[ignore = "takes the pipe name for the whole machine"]
     fn the_pipe_answers_a_client_line_by_line() {
-        thread::spawn(|| serve_pipe(|line| Reply { ok: true, message: Some(line.to_owned()), ..Reply::default() }));
+        thread::spawn(|| serve_pipe(|line| Reply { ok: true, message: Some(line.to_owned()), ..Reply::default() }, |_| {}));
         let pipe = loop {
             match OpenOptions::new().read(true).write(true).open(r"\\.\pipe\knightsight") {
                 Ok(pipe) => break pipe,

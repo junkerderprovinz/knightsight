@@ -4,12 +4,15 @@
 
 #[cfg(windows)]
 pub mod desk;
+pub mod instance;
+pub mod keys;
 pub mod lang;
 pub mod notes;
 pub mod overlay;
 pub mod page;
 pub mod paint;
 pub mod picture;
+pub mod popup;
 pub mod rounds;
 pub mod seal;
 pub mod snapshot;

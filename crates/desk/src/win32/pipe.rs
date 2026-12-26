@@ -7,10 +7,10 @@ use std::fs::File;
 use std::io::BufReader;
 use std::os::windows::io::FromRawHandle;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use knightsight_protocol::Reply;
-use windows::Win32::Foundation::{CloseHandle, ERROR_PIPE_CONNECTED};
+use windows::Win32::Foundation::{CloseHandle, ERROR_PIPE_CONNECTED, HANDLE};
 use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
 use windows::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT};
 use windows::core::w;
@@ -21,13 +21,32 @@ use crate::serve;
 /// KnightSight that is still closing.
 const RETRY: Duration = Duration::from_secs(2);
 
-/// Serves one client after the other, for as long as the process runs.
-pub fn serve_pipe(mut answer: impl FnMut(&str) -> Reply) -> ! {
+/// How long the pipe may stay taken before `held` hears of it, which spares the person a warning
+/// while a KnightSight that was just restarted waits for the old one to let go.
+const GRACE: Duration = Duration::from_secs(10);
+
+/// Serves one client after the other, for as long as the process runs. `held` hears with false
+/// when another program has held the pipe's name for a while, so the MCP server cannot reach
+/// the panel, and with true once the pipe is the panel's again.
+pub fn serve_pipe(mut answer: impl FnMut(&str) -> Reply, mut held: impl FnMut(bool)) -> ! {
+    let mut taken: Option<Instant> = None;
+    let mut told = false;
     loop {
-        let Some(pipe) = connect() else {
+        let Some(pipe) = create() else {
+            let since = *taken.get_or_insert_with(Instant::now);
+            if !told && since.elapsed() >= GRACE {
+                told = true;
+                held(false);
+            }
             thread::sleep(RETRY);
             continue;
         };
+        taken = None;
+        if told {
+            told = false;
+            held(true);
+        }
+        let Some(pipe) = connect(pipe) else { continue };
         let Ok(reader) = pipe.try_clone() else { continue };
         let _ = serve(BufReader::new(reader), pipe, &mut answer);
     }
@@ -35,7 +54,7 @@ pub fn serve_pipe(mut answer: impl FnMut(&str) -> Reply) -> ! {
 
 // The first instance flag makes the creation fail while any other program holds the name, so
 // nobody can sit in front of the panel and take its requests.
-fn connect() -> Option<File> {
+fn create() -> Option<HANDLE> {
     let pipe = unsafe {
         CreateNamedPipeW(
             w!(r"\\.\pipe\knightsight"),
@@ -48,9 +67,10 @@ fn connect() -> Option<File> {
             None,
         )
     };
-    if pipe.is_invalid() {
-        return None;
-    }
+    (!pipe.is_invalid()).then_some(pipe)
+}
+
+fn connect(pipe: HANDLE) -> Option<File> {
     match unsafe { ConnectNamedPipe(pipe, None) } {
         Ok(()) => Some(unsafe { File::from_raw_handle(pipe.0) }),
         Err(e) if e.code() == ERROR_PIPE_CONNECTED.to_hresult() => Some(unsafe { File::from_raw_handle(pipe.0) }),

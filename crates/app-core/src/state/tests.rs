@@ -557,3 +557,24 @@ fn a_desk_that_is_not_set_up_neither_opens_nor_reports_a_connection() {
     let mut unsupported = App::new("2.0.0", Desk::Unsupported);
     assert!(!unsupported.set_up_desk());
 }
+
+#[test]
+fn a_pipe_another_program_holds_shows_the_core_unreachable_until_it_is_free() {
+    let mut app = shared();
+    app.set_reachable(false);
+    assert_eq!(app.snapshot().error, Some(ErrorCode::Unreachable));
+    app.dismiss_error();
+    assert_eq!(app.snapshot().error, Some(ErrorCode::Unreachable));
+    app.lose();
+    assert_eq!(app.snapshot().error, Some(ErrorCode::Unreachable));
+    app.set_reachable(true);
+    assert_eq!(app.snapshot().error, Some(ErrorCode::WindowClosed));
+}
+
+#[test]
+fn the_core_coming_back_leaves_no_error_behind() {
+    let mut app = shared();
+    app.set_reachable(false);
+    app.set_reachable(true);
+    assert_eq!(app.snapshot().error, None);
+}

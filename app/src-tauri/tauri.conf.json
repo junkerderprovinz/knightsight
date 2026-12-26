@@ -18,11 +18,13 @@
         "minWidth": 640,
         "minHeight": 480,
         "decorations": false,
-        "center": true
+        "center": true,
+        "create": false,
+        "windowClassname": "KnightSightPanel"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src https://buymeacoffee.com"
+      "csp": "default-src 'self'; script-src 'self' https://*.paypal.com; connect-src 'self' https://*.paypal.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src https://buymeacoffee.com https://*.paypal.com"
     }
   },
   "bundle": {

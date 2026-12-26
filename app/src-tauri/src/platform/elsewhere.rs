@@ -6,6 +6,7 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::sync::mpsc::Receiver;
 
+use knightsight_app_core::keys::Hotkey;
 use knightsight_app_core::lang::Lang;
 use knightsight_app_core::notes::Shot;
 use knightsight_app_core::rounds::Rounds;
@@ -77,7 +78,7 @@ impl Platform {
         answer::<NoDesk>(line, None, &mut *rounds)
     }
 
-    pub fn serve_pipe(_answer: impl FnMut(&str) -> Reply + Send + 'static) {}
+    pub fn serve_pipe(_answer: impl FnMut(&str) -> Reply + Send + 'static, _held: impl FnMut(bool) + Send + 'static) {}
 
     pub fn desk_state(&self) -> Desk {
         Desk::Unsupported
@@ -97,8 +98,24 @@ impl Platform {
 
     pub fn close_desk(&self) {}
 
+    pub fn first_instance() -> bool {
+        true
+    }
+
+    pub fn raise(_handle: isize) {}
+
     pub fn open_url(url: &str) {
         let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
         let _ = Command::new(opener).arg(url).spawn();
     }
+}
+
+pub struct Hotkeys;
+
+impl Hotkeys {
+    pub fn start(_pressed: impl Fn(Hotkey) + Send + 'static) -> Hotkeys {
+        Hotkeys
+    }
+
+    pub fn hold_pinboard(&self, _hold: bool) {}
 }
