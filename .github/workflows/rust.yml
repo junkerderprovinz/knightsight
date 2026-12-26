@@ -2,7 +2,7 @@ name: Rust
 
 on:
   push:
-    branches: [rust]
+    branches: [rust, "rust-*"]
   pull_request:
     branches: [rust]
 
@@ -49,3 +49,6 @@ jobs:
 
       - name: Lint the shell
         run: cargo clippy -p knightsight-app --all-targets --locked -- -D warnings
+
+  package:
+    uses: ./.github/workflows/rust-windows.yml

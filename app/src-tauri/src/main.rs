@@ -190,7 +190,7 @@ fn panel(handle: &AppHandle) -> tauri::Result<()> {
 }
 
 fn main() {
-    if !Platform::first_instance() {
+    if !Platform::first_instance() || !Platform::webview_ready() {
         return;
     }
     tauri::Builder::default()

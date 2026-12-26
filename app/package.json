@@ -1,7 +1,7 @@
 {
   "name": "knightsight-app",
   "private": true,
-  "version": "2.0.0-dev",
+  "version": "2.0.0",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
@@ -11,8 +11,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "vitest run",
     "glyphs": "node scripts/gen-glyphs.mjs",
-    "tauri": "tauri",
-    "bundle:windows": "tauri build --config src-tauri/tauri.bundle.windows.json"
+    "tauri": "tauri"
   },
   "dependencies": {
     "@fontsource-variable/ibm-plex-sans": "6.0.0",

@@ -133,9 +133,21 @@ A few things work a little differently there.
 
 <p><a id="5-getting-started" href="#5-getting-started"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/sections/5-getting-started-dark.svg"><img src=".github/assets/sections/5-getting-started.svg" alt="5. Getting started" width="100%"></picture></a></p>
 
-1. Download KnightSight for your system and `knightsight-mcp.mjs` from the [latest release](https://github.com/junkerderprovinz/knightsight/releases/latest).
+1. Download KnightSight for your system and the MCP server from the [latest release](https://github.com/junkerderprovinz/knightsight/releases/latest).
 2. Start KnightSight, choose a window or a region and click **Start sharing**.
-3. Add the MCP server to your assistant. It needs [Node.js](https://nodejs.org) 18 or newer. Most clients read a config like this one:
+3. Add the MCP server to your assistant. Most clients read a config like this one:
+
+```json
+{
+  "mcpServers": {
+    "knightsight": {
+      "command": "C:\\Tools\\knightsight-mcp.exe"
+    }
+  }
+}
+```
+
+From 2.0 on, Windows gets `knightsight-mcp.exe`, or `knightsight-mcp-arm64.exe` on an ARM PC, and it needs nothing else. With KnightSight 1.x, and for an assistant on macOS or Linux, the MCP server is `knightsight-mcp.mjs` and runs on [Node.js](https://nodejs.org) 18 or newer:
 
 ```json
 {
@@ -148,9 +160,13 @@ A few things work a little differently there.
 }
 ```
 
-Clients with a command line usually have an `mcp add` command that takes the same name and command in one line.
+Both servers offer the same tools and work with either KnightSight. Clients with a command line usually have an `mcp add` command that takes the same name and command in one line.
 
 Then ask your assistant to take a look. While nothing is shared, it gets a short note saying so and nothing else.
+
+### Portable or installed on Windows
+
+From 2.0 on, `KnightSight.exe` (`KnightSight-arm64.exe` on ARM) runs from any folder you put it in. If you'd rather have a Start menu entry, `KnightSight_<version>_x64-setup.exe` installs it for your user into `%LOCALAPPDATA%\Programs\KnightSight`, and uninstalling it leaves your notes alone. Both keep their notes in `%LOCALAPPDATA%\KnightSight`, like 1.x. Windows 10 and 11 bring the WebView2 runtime the window needs. If it is missing, KnightSight says so and offers Microsoft's download page.
 
 ### First start on macOS and Linux
 
@@ -185,6 +201,13 @@ That machine needs an SSH server, and the login has to work with a key, since th
 ```
 
 The script compiles `src\KnightSight.cs` with the .NET Framework compiler that comes with Windows, so there is nothing to install. It fetches Noto Sans once from a pinned commit into `obj\` and embeds it, draws the icon with the same code as the logo in the window and writes `dist\KnightSight.exe`. `-Out` puts the EXE somewhere else.
+
+```powershell
+cd app; npm ci; npm run tauri build
+cargo build --release --locked -p knightsight-mcp
+```
+
+This builds the 2.0 panel and needs Rust, Node.js and the Visual Studio C++ build tools. It writes `target\release\KnightSight.exe` with the desk helper inside, the installer into `target\release\bundle\nsis\` and `target\release\knightsight-mcp.exe`. For ARM, add `-- --target aarch64-pc-windows-msvc` to `npm run tauri build` and `--target aarch64-pc-windows-msvc` to the cargo command. The files then land in `target\aarch64-pc-windows-msvc\release\`.
 
 ```sh
 macos/build.sh

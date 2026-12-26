@@ -120,6 +120,14 @@ impl Lang {
     pub fn tray_quit(self) -> &'static str {
         self.say("Quit", "Beenden")
     }
+
+    /// Asked when Windows lacks the runtime the panel's window is drawn with.
+    pub fn no_webview(self) -> &'static str {
+        self.say(
+            "KnightSight needs Microsoft Edge WebView2 to show its window, but it is missing here. It usually comes with Windows 10 and 11, and Microsoft offers it as a free download. Open the download page?",
+            "KnightSight braucht Microsoft Edge WebView2 für sein Fenster, und das fehlt hier. Normalerweise ist es bei Windows 10 und 11 dabei, und Microsoft bietet es kostenlos zum Download an. Downloadseite öffnen?",
+        )
+    }
 }
 
 #[cfg(test)]

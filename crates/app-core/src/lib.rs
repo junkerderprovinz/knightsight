@@ -17,6 +17,7 @@ pub mod rounds;
 pub mod seal;
 pub mod snapshot;
 pub mod state;
+pub mod unpack;
 pub mod update;
 
 pub use state::{App, DeskTrouble, Draft, Picture};

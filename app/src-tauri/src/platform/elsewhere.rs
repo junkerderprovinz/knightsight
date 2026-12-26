@@ -38,6 +38,10 @@ impl Platform {
         Platform
     }
 
+    pub fn webview_ready() -> bool {
+        true
+    }
+
     pub fn lang() -> Lang {
         std::env::var("LANG").map_or(Lang::En, |tag| Lang::of(&tag))
     }

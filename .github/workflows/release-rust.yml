@@ -1,0 +1,74 @@
+name: Release Rust
+
+# Fires on a version tag from 2.0.0 on, builds the Rust panel for Windows on x64 and ARM64
+# and publishes the hand-written notes as the GitHub release, with the portable exe, the
+# installer, both MCP servers and their checksums. A failed build leaves no release; re-running
+# the failed jobs finishes it.
+on:
+  push:
+    tags:
+      - "v[2-9].[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Check that the notes exist
+        run: |
+          set -eu
+          notes=".github/release-notes/${GITHUB_REF_NAME}.md"
+          if [ ! -s "$notes" ]; then
+            echo "no release notes at $notes" >&2
+            echo "A release without notes is a tag, and a tag is not a release." >&2
+            exit 1
+          fi
+
+      - name: Check that the version matches the tag
+        run: |
+          set -eu
+          crates=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          app=$(node -p "require('./app/package.json').version")
+          if [ "v$crates" != "$GITHUB_REF_NAME" ] || [ "v$app" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Cargo.toml says $crates, app/package.json says $app, the tag says $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+  windows:
+    needs: check
+    uses: ./.github/workflows/rust-windows.yml
+
+  publish:
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      # An assistant on Linux or macOS that reaches the panel over SSH still runs the
+      # Node server.
+      - name: Check the Node MCP server
+        run: node --check mcp/knightsight-mcp.mjs
+
+      - name: Checksums
+        run: |
+          set -eu
+          cp mcp/knightsight-mcp.mjs dist/
+          (cd dist && sha256sum * > checksums.txt)
+          cat dist/checksums.txt
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/publish-release.sh dist/*
