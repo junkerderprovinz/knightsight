@@ -2,7 +2,8 @@
   import { Button, Card, Selector } from '@glimstone/svelte'
   import type { FakeBackend, Scenario } from '../lib/backend/fake'
   import type { Backend, ErrorCode, Snapshot } from '../lib/backend/types'
-  import { DEFAULT_DIRECTION, DIRECTIONS, directionFrom, withDirection, type Direction } from '../lib/direction'
+  import Verdicts from './Verdicts.svelte'
+  import { DEFAULT_DIRECTION, DIRECTIONS, directionFrom, hashFor, type Direction } from '../lib/direction'
   import type { Lang } from '../lib/i18n'
   import type { Step } from '../lib/steps'
   import type { Key } from '../lib/strings'
@@ -23,11 +24,17 @@
 
   const fake = $derived(backend?.kind === 'fake' ? (backend as FakeBackend) : null)
 
-  let direction = $state<Direction>(typeof location === 'undefined' ? DEFAULT_DIRECTION : directionFrom(location.search, location.hash))
+  let direction = $state<Direction>(typeof location === 'undefined' ? DEFAULT_DIRECTION : directionFrom(location.hash))
+
+  $effect(() => {
+    if (!location.hash) history.replaceState(history.state, '', hashFor(direction))
+    const follow = () => (direction = directionFrom(location.hash))
+    addEventListener('hashchange', follow)
+    return () => removeEventListener('hashchange', follow)
+  })
 
   function setDirection(next: Direction): void {
-    direction = next
-    history.replaceState(history.state, '', withDirection(location.search, next) + location.hash)
+    location.hash = hashFor(next)
   }
 
   const GROUPS: { title: Key; scenarios: Scenario[] }[] = [
@@ -54,6 +61,7 @@
             onChange={setDirection}
             inline
           />
+          <Verdicts {direction} />
         </section>
         <Selector
           items={[
