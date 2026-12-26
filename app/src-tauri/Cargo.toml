@@ -11,5 +11,15 @@ publish = false
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+knightsight-app-core = { path = "../../crates/app-core" }
+knightsight-desk = { path = "../../crates/desk" }
+knightsight-overlay = { path = "../../crates/overlay" }
+knightsight-protocol = { path = "../../crates/protocol" }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
+rfd = "0.15"
 serde_json.workspace = true
+tauri = { version = "2", features = ["tray-icon"] }
+
+[target.'cfg(windows)'.dependencies]
+knightsight-tisch = { path = "../../crates/tisch" }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

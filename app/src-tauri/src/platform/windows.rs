@@ -1,0 +1,172 @@
+//! The platform on Windows: the share's desk behind the named pipe, its pictures, and the own
+//! desk in a child session.
+
+use std::env;
+use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+
+use knightsight_app_core::lang::Lang;
+use knightsight_app_core::notes::Shot;
+use knightsight_app_core::rounds::Rounds;
+use knightsight_app_core::snapshot::Desk;
+use knightsight_app_core::{DeskTrouble, Picture, picture};
+use knightsight_desk::geometry::Rect;
+use knightsight_desk::win32::{self, WindowsDesk};
+use knightsight_desk::{Share as Shared, answer};
+use knightsight_overlay::{Overlay, Share};
+use knightsight_protocol::Reply;
+use knightsight_tisch::Options;
+use knightsight_tisch::session::Event;
+use tauri::WebviewWindow;
+use windows::Win32::Foundation::HWND;
+use windows::Win32::Globalization::GetUserDefaultUILanguage;
+use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::core::{HSTRING, w};
+
+const LANG_GERMAN: u16 = 0x07;
+
+pub struct Platform {
+    overlay: Overlay,
+    share: Arc<Mutex<Option<Shared<WindowsDesk>>>>,
+    desk: Mutex<knightsight_tisch::Desk>,
+    /// The knightsight-desk-helper binary beside the app, which does what needs elevation.
+    helper: PathBuf,
+}
+
+impl Platform {
+    pub fn new(overlay: Overlay) -> Self {
+        win32::become_dpi_aware();
+        let helper = env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join("knightsight-desk-helper.exe"))).unwrap_or_default();
+        Platform { overlay, share: Arc::default(), desk: Mutex::new(knightsight_tisch::Desk::new(&helper)), helper }
+    }
+
+    pub fn lang() -> Lang {
+        if unsafe { GetUserDefaultUILanguage() } & 0x3ff == LANG_GERMAN { Lang::De } else { Lang::En }
+    }
+
+    /// Where 1.x kept its notes and rounds, so they carry over.
+    pub fn folder() -> Option<PathBuf> {
+        env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join("KnightSight"))
+    }
+
+    fn slot(&self) -> MutexGuard<'_, Option<Shared<WindowsDesk>>> {
+        self.share.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn desk_for(share: Share, overlay: impl win32::Overlay + 'static) -> WindowsDesk {
+        match share {
+            Share::Window(handle) => WindowsDesk::window(handle, overlay),
+            Share::Region(area) => WindowsDesk::region(area, String::new(), overlay),
+        }
+    }
+
+    /// A window's title and place, `None` once it has closed.
+    pub fn window(handle: isize) -> Option<(String, Rect)> {
+        let desk = WindowsDesk::window(handle, ());
+        (!desk.is_gone()).then(|| (desk.title(), desk.area()))
+    }
+
+    /// Where the share lies on the screen.
+    pub fn area(share: Share) -> Rect {
+        Self::desk_for(share, ()).area()
+    }
+
+    /// The share as it looks, with the overlay stepping aside for a region so the notes go out
+    /// without the pinboard on them.
+    pub fn picture(&self, share: Share, title: &str) -> Option<Picture> {
+        let desk = Self::desk_for(share, self.overlay.clone());
+        let shot = desk.shot().ok()?;
+        let shot = picture::from_rgb(shot.width, shot.height, shot.pixels)?;
+        Some(Picture { shot: Arc::new(shot), density: desk.density(), title: if let Share::Window(_) = share { desk.title() } else { title.to_owned() } })
+    }
+
+    /// A window as it looks when a note is begun on it. A region has none, as the pinboard
+    /// lies over it.
+    pub fn note_shot(share: Share) -> Option<Shot> {
+        let Share::Window(_) = share else { return None };
+        let shot = Self::desk_for(share, ()).shot().ok()?;
+        picture::from_rgb(shot.width, shot.height, shot.pixels).map(Arc::new)
+    }
+
+    /// The share for the panel's preview, taken as it is, frame and all, as a data URL that
+    /// fits into a box of this size. A hidden window keeps the preview it had.
+    pub fn preview(share: Share, width: u32, height: u32) -> Option<String> {
+        let desk = Self::desk_for(share, ());
+        // A shot brings a minimized window back, which a preview must not do.
+        if desk.is_hidden() {
+            return None;
+        }
+        let shot = desk.shot().ok()?;
+        picture::from_rgb(shot.width, shot.height, shot.pixels).map(|shot| picture::preview(&shot, width, height))
+    }
+
+    pub fn start(&self, share: Share) {
+        *self.slot() = Some(Shared::new(Self::desk_for(share, self.overlay.clone())));
+    }
+
+    pub fn stop(&self) {
+        *self.slot() = None;
+    }
+
+    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>) -> Reply {
+        let mut share = self.slot();
+        let mut rounds = rounds.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        answer(line, share.as_mut(), &mut *rounds)
+    }
+
+    pub fn serve_pipe(answer: impl FnMut(&str) -> Reply + Send + 'static) {
+        thread::spawn(move || win32::serve_pipe(answer));
+    }
+
+    fn lock_desk(&self) -> MutexGuard<'_, knightsight_tisch::Desk> {
+        self.desk.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn desk_state(&self) -> Desk {
+        self.lock_desk().status().map_or(Desk::Absent, Desk::from)
+    }
+
+    /// Switches child sessions on through the UAC prompt and waits for the answer.
+    pub fn set_up_desk(&self, owner: &WebviewWindow) -> Result<(), DeskTrouble> {
+        knightsight_tisch::Desk::new(&self.helper).enable(hwnd(owner)).map_err(|e| DeskTrouble::from(&e))
+    }
+
+    pub fn remove_desk(&self, owner: &WebviewWindow) -> Result<(), DeskTrouble> {
+        knightsight_tisch::Desk::new(&self.helper).disable(hwnd(owner)).map_err(|e| DeskTrouble::from(&e))
+    }
+
+    /// Asks for the Windows password and connects the child session. The channel says how it
+    /// goes: true once connected, false once it has ended.
+    pub fn open_desk(&self, owner: &WebviewWindow) -> Option<Receiver<bool>> {
+        let events = self.lock_desk().open(hwnd(owner), Options::default()).ok()?;
+        let (tell, told) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            for event in events {
+                let connected = match event {
+                    Event::Connecting => continue,
+                    Event::Connected => true,
+                    Event::Disconnected { .. } => false,
+                };
+                if tell.send(connected).is_err() {
+                    break;
+                }
+            }
+        });
+        Some(told)
+    }
+
+    pub fn close_desk(&self) {
+        self.lock_desk().close();
+    }
+
+    pub fn open_url(url: &str) {
+        let _ = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL) };
+    }
+}
+
+fn hwnd(window: &WebviewWindow) -> HWND {
+    window.hwnd().unwrap_or_default()
+}

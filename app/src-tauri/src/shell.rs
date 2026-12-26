@@ -1,0 +1,431 @@
+//! Holds the app's state and keeps everything that shows it in step: the page gets a new
+//! snapshot as the state event, the overlay its frame and pinboard, and the pinboard's bar its
+//! window, each only when something changed.
+
+use std::fs;
+use std::io::BufReader;
+use std::net::{Ipv4Addr, TcpListener};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
+
+use knightsight_app_core::lang::Lang;
+use knightsight_app_core::rounds::Rounds;
+use knightsight_app_core::snapshot::{Action, ErrorCode, Snapshot, TargetKind};
+use knightsight_app_core::{App, Picture, overlay as mapping};
+use knightsight_overlay::{Event, Frame, Overlay, Pick, Pinboard, Share};
+use knightsight_protocol::Reply;
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+use crate::platform::Platform;
+
+/// The event the page listens for, see app/src/lib/backend/tauri.ts.
+pub const STATE_EVENT: &str = "knightsight://state";
+
+/// Where the MCP server finds the panel through an SSH tunnel, on the loopback only.
+const PORT: u16 = 47613;
+const PORT_RETRY: Duration = Duration::from_secs(2);
+
+const TICK: Duration = Duration::from_millis(250);
+const PREVIEW_EVERY: u32 = 4;
+/// The box the preview is shrunk into, about twice the finder's size for dense screens.
+const PREVIEW_BOX: (u32, u32) = (640, 400);
+
+const BAR: &str = "bar";
+const BAR_SIZE: (f64, f64) = (760.0, 480.0);
+const BAR_INSET: i32 = 16;
+
+pub struct Shell {
+    app: Mutex<App>,
+    rounds: Arc<Mutex<Rounds>>,
+    handle: AppHandle,
+    overlay: Overlay,
+    platform: Platform,
+    lang: Lang,
+    /// What the target is on the screen, which the frame and the desk need.
+    chosen: Mutex<Option<Share>>,
+    /// Counts the changes, so a thread that shows its outcome late cannot undo a newer one.
+    changes: AtomicU64,
+    shown: Mutex<Shown>,
+}
+
+/// What the page, the overlay and the bar were last given.
+#[derive(Default)]
+struct Shown {
+    change: u64,
+    snapshot: Option<Snapshot>,
+    frame: Option<Frame>,
+    surface: Option<Pinboard>,
+    bar: bool,
+}
+
+/// The state after one change, as it is to be shown.
+struct Outcome {
+    change: u64,
+    snapshot: Snapshot,
+    surface: Option<Pinboard>,
+    frame: Option<Frame>,
+    chosen: Option<Share>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl Shell {
+    pub fn start(handle: AppHandle) -> Arc<Shell> {
+        let (overlay, events) = Overlay::start();
+        let platform = Platform::new(overlay.clone());
+        let version = env!("CARGO_PKG_VERSION");
+        let desk = platform.desk_state();
+        let folder = Platform::folder().or_else(|| handle.path().app_local_data_dir().ok());
+        let app = match folder {
+            Some(folder) => App::open(version, desk, folder),
+            None => App::new(version, desk),
+        };
+        let shell = Arc::new(Shell {
+            rounds: app.rounds(),
+            app: Mutex::new(app),
+            handle,
+            overlay,
+            platform,
+            lang: Platform::lang(),
+            chosen: Mutex::new(None),
+            changes: AtomicU64::new(0),
+            shown: Mutex::new(Shown::default()),
+        });
+
+        let listener = shell.clone();
+        thread::spawn(move || {
+            for event in events {
+                listener.on_overlay(event);
+            }
+        });
+        let pipe = shell.clone();
+        Platform::serve_pipe(move |line| pipe.answer(line));
+        let port = shell.clone();
+        thread::spawn(move || port.serve_port());
+        let ticker = shell.clone();
+        thread::spawn(move || ticker.tick());
+        shell
+    }
+
+    pub fn lang(&self) -> Lang {
+        self.lang
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        lock(&self.app).snapshot()
+    }
+
+    pub fn main_window(&self) -> Option<WebviewWindow> {
+        self.handle.get_webview_window("main")
+    }
+
+    /// Runs a change on the state and shows the outcome wherever it changed something.
+    pub fn update<R>(&self, change: impl FnOnce(&mut App) -> R) -> R {
+        let chosen = *lock(&self.chosen);
+        let (result, outcome) = {
+            let mut app = lock(&self.app);
+            let result = change(&mut app);
+            let outcome = Outcome {
+                change: self.changes.fetch_add(1, Ordering::SeqCst) + 1,
+                frame: app.target().and(chosen).map(|share| Frame { share, shared: app.is_shared() }),
+                snapshot: app.snapshot(),
+                surface: app.surface(self.lang),
+                chosen,
+            };
+            (result, outcome)
+        };
+        self.show(outcome);
+        result
+    }
+
+    fn show(&self, Outcome { change, snapshot, surface, frame, chosen }: Outcome) {
+        let mut shown = lock(&self.shown);
+        if change < shown.change {
+            return;
+        }
+        shown.change = change;
+        if shown.frame != frame {
+            self.overlay.frame(frame);
+            shown.frame = frame;
+        }
+        if shown.surface != surface {
+            self.overlay.pinboard(surface.clone());
+            shown.surface = surface;
+        }
+        let open = snapshot.pinboard.open;
+        if shown.bar != open {
+            self.bar(open, chosen);
+            shown.bar = open;
+        }
+        if shown.snapshot.as_ref() != Some(&snapshot) {
+            let _ = self.handle.emit(STATE_EVENT, &snapshot);
+            shown.snapshot = Some(snapshot);
+        }
+    }
+
+    /// The pinboard's tools, notes and list live in a window of their own over the share.
+    fn bar(&self, open: bool, chosen: Option<Share>) {
+        let window = self.handle.get_webview_window(BAR).or_else(|| {
+            let url = WebviewUrl::App(PathBuf::from("index.html?view=bar"));
+            let builder = WebviewWindowBuilder::new(&self.handle, BAR, url)
+                .title("KnightSight")
+                .inner_size(BAR_SIZE.0, BAR_SIZE.1)
+                .decorations(false)
+                .shadow(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .visible(false);
+            // macOS allows a see-through window only through its private API.
+            #[cfg(not(target_os = "macos"))]
+            let builder = builder.transparent(true);
+            builder.build().ok()
+        });
+        let Some(window) = window else { return };
+        if !open {
+            let _ = window.hide();
+            return;
+        }
+        if let Some(share) = chosen {
+            let area = Platform::area(share);
+            let width = window.outer_size().map_or(0, |size| size.width as i32);
+            let x = area.x + (area.width - width).max(0) / 2;
+            let _ = window.set_position(PhysicalPosition::new(x, area.y + BAR_INSET));
+        }
+        let _ = window.set_size(LogicalSize::new(BAR_SIZE.0, BAR_SIZE.1));
+        let _ = window.show();
+    }
+
+    fn on_overlay(&self, event: Event) {
+        match event {
+            Event::Picked(picked) => {
+                let target = picked.and_then(|picked| mapping::target(picked, Platform::window, self.lang));
+                if let Some((_, share)) = &target
+                    && !lock(&self.app).is_shared()
+                {
+                    *lock(&self.chosen) = Some(*share);
+                }
+                self.update(|app| app.picked(target.map(|(target, _)| target)));
+                if let Some(main) = self.main_window() {
+                    let _ = main.set_focus();
+                }
+            }
+            Event::FocusNote => {
+                if let Some(bar) = self.handle.get_webview_window(BAR) {
+                    let _ = bar.set_focus();
+                }
+            }
+            Event::Gone => {
+                self.platform.stop();
+                *lock(&self.chosen) = None;
+                self.update(App::lose);
+            }
+            event => {
+                let chosen = *lock(&self.chosen);
+                self.update(|app| app.on_pinboard(event, || chosen.and_then(Platform::note_shot)));
+            }
+        }
+    }
+
+    pub fn pick(&self, kind: TargetKind) {
+        if !self.update(|app| app.pick(kind)) {
+            return;
+        }
+        self.overlay.pick(match kind {
+            TargetKind::Window => Pick::Window,
+            TargetKind::Region => Pick::Region,
+            TargetKind::Screen => Pick::Screen { hint: self.lang.screen_hint().to_owned() },
+        });
+    }
+
+    pub fn cancel_pick(&self) {
+        self.update(App::cancel_pick);
+        self.overlay.cancel_pick();
+    }
+
+    pub fn start_share(&self) {
+        let Some(share) = *lock(&self.chosen) else { return };
+        if self.update(App::start_share) {
+            self.platform.start(share);
+        }
+    }
+
+    pub fn stop_share(&self) {
+        self.platform.stop();
+        self.update(App::stop_share);
+    }
+
+    pub fn send_notes(&self) {
+        self.post(App::can_send, |app, picture, now| app.send(picture, now));
+    }
+
+    pub fn approve(&self, with_notes: bool) {
+        self.post(App::can_approve, move |app, picture, now| app.approve(with_notes, picture, now));
+    }
+
+    // The notes go out with a picture taken right now, which a share that cannot be pictured
+    // refuses.
+    fn post(&self, ready: fn(&App) -> bool, post: impl FnOnce(&mut App, &Picture, SystemTime)) {
+        if !ready(&lock(&self.app)) {
+            return;
+        }
+        let Some(picture) = self.picture() else {
+            self.update(|app| app.fail(ErrorCode::Capture));
+            return;
+        };
+        self.update(|app| post(app, &picture, SystemTime::now()));
+    }
+
+    fn picture(&self) -> Option<Picture> {
+        let share = (*lock(&self.chosen))?;
+        let title = lock(&self.app).target()?.title.clone();
+        self.platform.picture(share, &title)
+    }
+
+    /// Asks where to save the notes as a page and writes it there.
+    pub fn save_notes(&self) {
+        if !lock(&self.app).can_send() {
+            return;
+        }
+        let Some(picture) = self.picture() else {
+            self.update(|app| app.fail(ErrorCode::Capture));
+            return;
+        };
+        let Some(page) = lock(&self.app).notes_page(&picture, SystemTime::now(), self.lang) else { return };
+        let parent = self.handle.get_webview_window(BAR).or_else(|| self.main_window());
+        let (name, kind) = (self.lang.file_name(), self.lang.file_kind());
+        // The dialog gets a thread of its own, which nothing else has set up for COM.
+        let _ = thread::spawn(move || {
+            let mut dialog = rfd::FileDialog::new().set_file_name(name).add_filter(kind, &["html"]);
+            if let Some(parent) = &parent {
+                dialog = dialog.set_parent(parent);
+            }
+            if let Some(file) = dialog.save_file() {
+                let _ = fs::write(file, page);
+            }
+        })
+        .join();
+    }
+
+    pub fn go_to_note(&self, id: u32) {
+        if self.update(|app| app.go_to_note(id)) {
+            self.overlay.flash(id);
+        }
+    }
+
+    pub fn set_up_desk(self: &Arc<Self>) {
+        let Some(owner) = self.main_window() else { return };
+        if !self.update(App::set_up_desk) {
+            return;
+        }
+        let shell = self.clone();
+        thread::spawn(move || {
+            let outcome = shell.platform.set_up_desk(&owner);
+            shell.update(|app| app.desk_set_up(outcome));
+        });
+    }
+
+    pub fn open_desk(self: &Arc<Self>) {
+        let Some(owner) = self.main_window() else { return };
+        if !self.update(App::open_desk) {
+            return;
+        }
+        let Some(connections) = self.platform.open_desk(&owner) else {
+            self.update(|app| app.desk_connected(false));
+            return;
+        };
+        let shell = self.clone();
+        thread::spawn(move || {
+            for connected in connections {
+                shell.update(|app| app.desk_connected(connected));
+            }
+        });
+    }
+
+    pub fn close_desk(&self) {
+        if self.update(App::close_desk) {
+            self.platform.close_desk();
+        }
+    }
+
+    pub fn remove_desk(self: &Arc<Self>) {
+        let Some(owner) = self.main_window() else { return };
+        if !lock(&self.app).remove_desk() {
+            return;
+        }
+        let shell = self.clone();
+        thread::spawn(move || {
+            let outcome = shell.platform.remove_desk(&owner);
+            shell.update(|app| app.desk_removed(outcome));
+        });
+    }
+
+    /// One request line from the MCP server. Whatever it does on the share lights the panel and
+    /// the frame, and a fetch of notes may tell the panel they arrived.
+    fn answer(&self, line: &str) -> Reply {
+        if let Some(action) = Action::of_request(line) {
+            let label = self.lang.doing(&action);
+            if self.update(|app| {
+                app.request(action, Instant::now());
+                app.is_shared()
+            }) {
+                self.overlay.doing(label);
+            }
+        }
+        let reply = self.platform.answer(line, &self.rounds);
+        self.update(|_| ());
+        reply
+    }
+
+    // Another program may hold the port, such as a KnightSight that is still closing, so it is
+    // tried again until it is free.
+    fn serve_port(self: Arc<Self>) {
+        loop {
+            let Ok(listener) = TcpListener::bind((Ipv4Addr::LOCALHOST, PORT)) else {
+                thread::sleep(PORT_RETRY);
+                continue;
+            };
+            for stream in listener.incoming().flatten() {
+                let shell = self.clone();
+                thread::spawn(move || {
+                    let Ok(reader) = stream.try_clone() else { return };
+                    let _ = knightsight_desk::serve(BufReader::new(reader), stream, |line| shell.answer(line));
+                });
+            }
+        }
+    }
+
+    fn tick(self: Arc<Self>) {
+        let mut round: u32 = 0;
+        loop {
+            thread::sleep(TICK);
+            self.update(|app| app.tick(Instant::now()));
+            round = round.wrapping_add(1);
+            if !round.is_multiple_of(PREVIEW_EVERY) {
+                continue;
+            }
+            let Some(share) = *lock(&self.chosen) else { continue };
+            let preview = Platform::preview(share, PREVIEW_BOX.0, PREVIEW_BOX.1);
+            let window = match share {
+                Share::Window(handle) => Platform::window(handle),
+                Share::Region(_) => None,
+            };
+            self.update(|app| {
+                if app.target().is_none() || *lock(&self.chosen) != Some(share) {
+                    return;
+                }
+                if preview.is_some() {
+                    app.set_preview(preview);
+                }
+                if let Some((title, area)) = window {
+                    app.retitle(title, area.width.max(0) as u32, area.height.max(0) as u32);
+                }
+            });
+        }
+    }
+}

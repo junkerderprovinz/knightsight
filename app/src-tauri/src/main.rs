@@ -1,87 +1,198 @@
-// The panel's window. Every command the front end calls is registered here
-// under the name app/src/lib/backend/tauri.ts uses. The ones the core crates do
-// not serve answer with an error.
+// The panel's window. Every command the front end calls is registered here under the name
+// app/src/lib/backend/tauri.ts uses, and the shell answers it. A command refuses only when the
+// core cannot be reached; whatever goes wrong on the share shows in the snapshot.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use serde_json::{Value, json};
+mod platform;
+mod shell;
+mod tray;
 
-/// The idle state, so the panel opens and shows what it will look like.
+use std::sync::Arc;
+
+use knightsight_app_core::snapshot::{Snapshot, TargetKind, Tool};
+use knightsight_app_core::update;
+use tauri::{Manager, State, WindowEvent};
+
+use crate::platform::Platform;
+use crate::shell::Shell;
+
+type Shared<'a> = State<'a, Arc<Shell>>;
+type Done = Result<(), String>;
+
 #[tauri::command]
-fn snapshot() -> Value {
-    let desk = if cfg!(windows) { "absent" } else { "unsupported" };
-    json!({
-        "version": env!("CARGO_PKG_VERSION"),
-        "picking": false,
-        "target": null,
-        "shared": false,
-        "working": null,
-        "pinboard": {
-            "open": false,
-            "tool": "mark",
-            "colour": "",
-            "penWidth": 5,
-            "notes": [],
-            "listOpen": false,
-            "editing": null,
-            "sent": null,
-            "fetched": false,
-            "waiting": 0
-        },
-        "desk": { "state": desk },
-        "error": null,
-        "preview": null
-    })
-}
-
-fn unwired(command: &str) -> Result<(), String> {
-    Err(format!("{command} is not wired to the core yet"))
-}
-
-macro_rules! unwired {
-    ($($name:ident($($arg:ident: $ty:ty),*);)*) => {
-        $(
-            #[tauri::command]
-            #[allow(unused_variables)]
-            fn $name($($arg: $ty),*) -> Result<(), String> {
-                unwired(stringify!($name))
-            }
-        )*
-    };
-}
-
-unwired! {
-    pick_target(kind: String);
-    cancel_pick();
-    start_share();
-    stop_share();
-    dismiss_error();
-    toggle_pinboard();
-    set_tool(tool: String);
-    set_bar_colour(colour: String);
-    set_pen_width(width: f64);
-    toggle_note_list();
-    save_note(id: u64, text: String, author: String);
-    delete_note(id: u64);
-    undo_stroke(id: u64);
-    drop_note();
-    go_to_note(id: u64);
-    send_notes();
-    approve(with_notes: bool);
-    save_notes_file();
-    set_up_desk();
-    open_desk();
-    close_desk();
-    remove_desk();
-    open_url(url: String);
+async fn snapshot(shell: Shared<'_>) -> Result<Snapshot, String> {
+    Ok(shell.snapshot())
 }
 
 #[tauri::command]
-fn check_for_update() -> Result<Option<String>, String> {
-    Err("check_for_update is not wired to the core yet".into())
+async fn pick_target(shell: Shared<'_>, kind: TargetKind) -> Done {
+    shell.pick(kind);
+    Ok(())
+}
+
+#[tauri::command]
+async fn cancel_pick(shell: Shared<'_>) -> Done {
+    shell.cancel_pick();
+    Ok(())
+}
+
+#[tauri::command]
+async fn start_share(shell: Shared<'_>) -> Done {
+    shell.start_share();
+    Ok(())
+}
+
+#[tauri::command]
+async fn stop_share(shell: Shared<'_>) -> Done {
+    shell.stop_share();
+    Ok(())
+}
+
+#[tauri::command]
+async fn dismiss_error(shell: Shared<'_>) -> Done {
+    shell.update(|app| app.dismiss_error());
+    Ok(())
+}
+
+#[tauri::command]
+async fn toggle_pinboard(shell: Shared<'_>) -> Done {
+    shell.update(|app| app.toggle_pinboard());
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_tool(shell: Shared<'_>, tool: Tool) -> Done {
+    shell.update(|app| app.set_tool(tool));
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_bar_colour(shell: Shared<'_>, colour: String) -> Done {
+    shell.update(|app| app.set_bar_colour(&colour));
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_pen_width(shell: Shared<'_>, width: f64) -> Done {
+    shell.update(|app| app.set_pen_width(width));
+    Ok(())
+}
+
+#[tauri::command]
+async fn toggle_note_list(shell: Shared<'_>) -> Done {
+    shell.update(|app| app.toggle_note_list());
+    Ok(())
+}
+
+#[tauri::command]
+async fn save_note(shell: Shared<'_>, id: u32, text: String, author: String) -> Done {
+    shell.update(|app| app.save_note(id, &text, &author));
+    Ok(())
+}
+
+#[tauri::command]
+async fn delete_note(shell: Shared<'_>, id: u32) -> Done {
+    shell.update(|app| app.delete_note(id));
+    Ok(())
+}
+
+#[tauri::command]
+async fn undo_stroke(shell: Shared<'_>, id: u32) -> Done {
+    shell.update(|app| app.undo_stroke(id));
+    Ok(())
+}
+
+#[tauri::command]
+async fn drop_note(shell: Shared<'_>) -> Done {
+    shell.update(|app| app.drop_note());
+    Ok(())
+}
+
+#[tauri::command]
+async fn go_to_note(shell: Shared<'_>, id: u32) -> Done {
+    shell.go_to_note(id);
+    Ok(())
+}
+
+#[tauri::command]
+async fn send_notes(shell: Shared<'_>) -> Done {
+    shell.send_notes();
+    Ok(())
+}
+
+#[tauri::command]
+async fn approve(shell: Shared<'_>, with_notes: bool) -> Done {
+    shell.approve(with_notes);
+    Ok(())
+}
+
+#[tauri::command]
+async fn save_notes_file(shell: Shared<'_>) -> Done {
+    shell.save_notes();
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_up_desk(shell: Shared<'_>) -> Done {
+    shell.set_up_desk();
+    Ok(())
+}
+
+#[tauri::command]
+async fn open_desk(shell: Shared<'_>) -> Done {
+    shell.open_desk();
+    Ok(())
+}
+
+#[tauri::command]
+async fn close_desk(shell: Shared<'_>) -> Done {
+    shell.close_desk();
+    Ok(())
+}
+
+#[tauri::command]
+async fn remove_desk(shell: Shared<'_>) -> Done {
+    shell.remove_desk();
+    Ok(())
+}
+
+/// Opens a web page in the person's browser. Nothing but a web address is handed on.
+#[tauri::command]
+fn open_url(url: String) -> Done {
+    if url.starts_with("https://") || url.starts_with("http://") {
+        Platform::open_url(&url);
+    }
+    Ok(())
+}
+
+/// The newer version on GitHub, if there is one.
+#[tauri::command]
+async fn check_for_update() -> Result<Option<String>, String> {
+    let version = env!("CARGO_PKG_VERSION");
+    let client = reqwest::Client::builder().user_agent(format!("KnightSight/{version}")).build().map_err(|e| e.to_string())?;
+    let response = client.get(update::LATEST).header("Accept", "application/vnd.github+json").send().await.map_err(|e| e.to_string())?;
+    let answer = response.error_for_status().map_err(|e| e.to_string())?.text().await.map_err(|e| e.to_string())?;
+    Ok(update::newer(&answer, version))
 }
 
 fn main() {
     tauri::Builder::default()
+        .setup(|app| {
+            let shell = Shell::start(app.handle().clone());
+            tray::build(app.handle(), &shell)?;
+            app.manage(shell);
+            Ok(())
+        })
+        // Closing the panel only hides it, so the assistant keeps its share and its notes
+        // until the person quits from the tray.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             snapshot,
             pick_target,
