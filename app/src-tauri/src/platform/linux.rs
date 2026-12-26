@@ -1,0 +1,311 @@
+//! The platform on Linux: the share's desk on the X server, its pictures, the global shortcuts
+//! as key grabs on the root window and the one panel that may run. The own desk is Windows
+//! only.
+
+use std::collections::HashMap;
+use std::env;
+use std::fs;
+use std::os::linux::net::SocketAddrExt;
+use std::os::unix::net::{SocketAddr, UnixListener};
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::thread;
+use std::time::Duration;
+
+use knightsight_app_core::instance;
+use knightsight_app_core::keys::{Hotkey, MOD_ALT, MOD_CONTROL, MOD_SHIFT};
+use knightsight_app_core::lang::Lang;
+use knightsight_app_core::legacy::Legacy;
+use knightsight_app_core::notes::Shot;
+use knightsight_app_core::rounds::Rounds;
+use knightsight_app_core::snapshot::Desk;
+use knightsight_app_core::{DeskTrouble, Picture, picture};
+use knightsight_desk::geometry::Rect;
+use knightsight_desk::x11::{self, X11Desk};
+use knightsight_desk::{Share as Shared, answer};
+use knightsight_overlay::{Overlay, Share};
+use knightsight_protocol::Reply;
+use serde_json::Value;
+use tauri::WebviewWindow;
+use x11rb::connection::Connection;
+use x11rb::protocol::Event;
+use x11rb::protocol::xproto::{ConnectionExt as _, GrabMode, Keycode, ModMask};
+use x11rb::rust_connection::RustConnection;
+
+/// The name of the abstract socket the running panel holds, gone with its process.
+const INSTANCE: &[u8] = b"knightsight-panel";
+
+pub struct Platform {
+    overlay: Overlay,
+    share: Arc<Mutex<Option<Shared<X11Desk>>>>,
+}
+
+impl Platform {
+    pub fn new(overlay: Overlay) -> Self {
+        Platform { overlay, share: Arc::default() }
+    }
+
+    pub fn webview_ready() -> bool {
+        true
+    }
+
+    pub fn lang() -> Lang {
+        ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(|name| env::var(name).ok().filter(|tag| !tag.is_empty())).map_or(Lang::En, |tag| Lang::of(&tag))
+    }
+
+    /// Where 1.x kept its notes, rounds and settings, so they carry over.
+    pub fn folder() -> Option<PathBuf> {
+        let config = env::var_os("XDG_CONFIG_HOME").filter(|dir| !dir.is_empty()).map(PathBuf::from).or_else(|| env::home_dir().map(|home| home.join(".config")))?;
+        Some(config.join("knightsight"))
+    }
+
+    /// What 1.x kept for the person in its pinboard.json. It had no bar colour to choose.
+    pub fn legacy() -> Legacy {
+        let saved: HashMap<String, Value> = Self::folder().and_then(|folder| fs::read_to_string(folder.join("pinboard.json")).ok()).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        let text = |name: &str| match saved.get(name)? {
+            Value::String(text) => Some(text.clone()),
+            Value::Number(number) => Some(number.to_string()),
+            _ => None,
+        };
+        Legacy { bar_colour: None, pen_width: text("PenWidth"), author: text("author") }
+    }
+
+    /// X11 has no way to keep a window out of pictures of the screen. A region's pictures are
+    /// taken with the overlay stepped aside instead.
+    pub fn keep_out_of_pictures(_window: &WebviewWindow) {}
+
+    fn slot(&self) -> MutexGuard<'_, Option<Shared<X11Desk>>> {
+        self.share.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn desk_for(share: Share, overlay: impl knightsight_desk::Overlay + 'static) -> X11Desk {
+        match share {
+            Share::Window(handle) => X11Desk::window(handle, overlay),
+            Share::Region(area) => X11Desk::region(area, String::new(), overlay),
+        }
+    }
+
+    /// A window's title and place, `None` once it has closed.
+    pub fn window(handle: isize) -> Option<(String, Rect)> {
+        let desk = X11Desk::window(handle, ());
+        (!desk.is_gone()).then(|| (desk.title(), desk.area()))
+    }
+
+    pub fn area(share: Share) -> Rect {
+        Self::desk_for(share, ()).area()
+    }
+
+    /// The share as it looks, with the overlay stepping aside for a region so the notes go out
+    /// without the pinboard on them.
+    pub fn picture(&self, share: Share, title: &str) -> Option<Picture> {
+        let desk = Self::desk_for(share, self.overlay.clone());
+        let shot = desk.shot().ok()?;
+        let shot = picture::from_rgb(shot.width, shot.height, shot.pixels)?;
+        Some(Picture { shot: Arc::new(shot), density: desk.density(), title: if let Share::Window(_) = share { desk.title() } else { title.to_owned() } })
+    }
+
+    /// A window as it looks when a note is begun on it. A region has none, as the pinboard
+    /// lies over it.
+    pub fn note_shot(share: Share) -> Option<Shot> {
+        let Share::Window(_) = share else { return None };
+        let shot = Self::desk_for(share, ()).shot().ok()?;
+        picture::from_rgb(shot.width, shot.height, shot.pixels).map(Arc::new)
+    }
+
+    /// The share for the panel's preview as a data URL that fits into a box of this size. A
+    /// minimized window keeps the preview it had, since a shot would bring it back.
+    pub fn preview(share: Share, width: u32, height: u32) -> Option<String> {
+        let desk = Self::desk_for(share, ());
+        if desk.is_hidden() {
+            return None;
+        }
+        let shot = desk.shot().ok()?;
+        picture::from_rgb(shot.width, shot.height, shot.pixels).map(|shot| picture::preview(&shot, width, height))
+    }
+
+    pub fn start(&self, share: Share) {
+        let mut desk = Self::desk_for(share, self.overlay.clone());
+        desk.keep_drawing();
+        *self.slot() = Some(Shared::new(desk));
+    }
+
+    pub fn stop(&self) {
+        *self.slot() = None;
+    }
+
+    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>, _desk_open: bool) -> Reply {
+        let mut share = self.slot();
+        let mut rounds = rounds.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        answer(line, share.as_mut(), &mut *rounds)
+    }
+
+    /// Where the assistant's last click went on the share, told once.
+    pub fn take_click(&self) -> Option<(f64, f64)> {
+        self.slot().as_mut().and_then(Shared::take_click)
+    }
+
+    /// The MCP server reaches the panel on its loopback port, which the shell serves.
+    pub fn serve_pipe(_answer: impl FnMut(&str) -> Reply + Send + 'static, _held: impl FnMut(bool) + Send + 'static) {}
+
+    pub fn desk_state(&self) -> Desk {
+        Desk::Unsupported
+    }
+
+    pub fn set_up_desk(&self, _owner: &WebviewWindow) -> Result<(), DeskTrouble> {
+        Err(DeskTrouble::Other)
+    }
+
+    pub fn remove_desk(&self, _owner: &WebviewWindow) -> Result<(), DeskTrouble> {
+        Err(DeskTrouble::Other)
+    }
+
+    pub fn open_desk(&self, _owner: &WebviewWindow) -> Option<Receiver<bool>> {
+        None
+    }
+
+    pub fn close_desk(&self) {}
+
+    /// Holds the abstract socket for as long as the process runs. When another panel holds
+    /// it, that one comes forward and this start ends. GTK gives the panel a window class of
+    /// its own, so the title alone finds it.
+    pub fn first_instance() -> bool {
+        static HELD: OnceLock<UnixListener> = OnceLock::new();
+        let held = SocketAddr::from_abstract_name(INSTANCE).and_then(|name| UnixListener::bind_addr(&name));
+        match held {
+            Ok(listener) => {
+                let _ = HELD.set(listener);
+                true
+            }
+            Err(_) => {
+                if let Some(panel) = x11::find_window(|title, _| instance::is_panel(title, instance::PANEL_CLASS)) {
+                    x11::raise(panel);
+                }
+                false
+            }
+        }
+    }
+
+    pub fn raise(handle: isize) {
+        x11::raise(handle);
+    }
+
+    pub fn open_url(url: &str) {
+        let _ = Command::new("xdg-open").arg(url).spawn();
+    }
+}
+
+/// The thread that grabs the global shortcuts on the root window and hears them pressed.
+pub struct Hotkeys {
+    hold: Sender<bool>,
+}
+
+impl Hotkeys {
+    pub fn start(pressed: impl Fn(Hotkey) + Send + 'static) -> Hotkeys {
+        let (hold, held) = mpsc::channel();
+        thread::spawn(move || {
+            if let Ok((conn, screen)) = x11rb::connect(None) {
+                let root = conn.setup().roots[screen].root;
+                Grabs { conn, root, released: HashMap::new() }.listen(&held, pressed);
+            }
+        });
+        Hotkeys { hold }
+    }
+
+    pub fn hold_pinboard(&self, hold: bool) {
+        let _ = self.hold.send(hold);
+    }
+}
+
+// Caps Lock and Num Lock count as modifiers too, so each of their states needs a grab of its own.
+fn locks() -> [ModMask; 4] {
+    [ModMask::default(), ModMask::LOCK, ModMask::M2, ModMask::LOCK | ModMask::M2]
+}
+
+struct Grabs {
+    conn: RustConnection,
+    root: u32,
+    /// When each key was last let go, as a held key repeats with a release and a press at once.
+    released: HashMap<Keycode, u32>,
+}
+
+impl Grabs {
+    fn listen(mut self, held: &Receiver<bool>, pressed: impl Fn(Hotkey)) {
+        let mut grabbed = HashMap::new();
+        if let Some(code) = self.grab(Hotkey::StopShare) {
+            grabbed.insert(code, Hotkey::StopShare);
+        }
+        loop {
+            match held.try_recv() {
+                Ok(true) => {
+                    if let Some(code) = self.grab(Hotkey::Pinboard) {
+                        grabbed.insert(code, Hotkey::Pinboard);
+                    }
+                }
+                Ok(false) => {
+                    grabbed.retain(|&code, key| {
+                        let keep = *key != Hotkey::Pinboard;
+                        if !keep {
+                            self.ungrab(code, Hotkey::Pinboard);
+                        }
+                        keep
+                    });
+                }
+                Err(mpsc::TryRecvError::Disconnected) => return,
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+            while let Ok(Some(event)) = self.conn.poll_for_event() {
+                match event {
+                    Event::KeyRelease(key) => {
+                        self.released.insert(key.detail, key.time);
+                    }
+                    Event::KeyPress(key) if key.time.wrapping_sub(self.released.get(&key.detail).copied().unwrap_or(0)) > 1 => {
+                        if let Some(&hotkey) = grabbed.get(&key.detail) {
+                            pressed(hotkey);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            thread::sleep(Duration::from_millis(30));
+        }
+    }
+
+    // Another program that holds the keys already keeps them, and the shortcut is missing, as
+    // on Windows.
+    fn grab(&self, hotkey: Hotkey) -> Option<Keycode> {
+        let code = self.keycode(hotkey)?;
+        for lock in locks() {
+            let modifiers = modifiers(hotkey) | lock;
+            let grabbed = self.conn.grab_key(true, self.root, modifiers, code, GrabMode::ASYNC, GrabMode::ASYNC).ok()?;
+            grabbed.check().ok()?;
+        }
+        Some(code)
+    }
+
+    fn ungrab(&self, code: Keycode, hotkey: Hotkey) {
+        for lock in locks() {
+            let _ = self.conn.ungrab_key(code, self.root, modifiers(hotkey) | lock);
+        }
+        let _ = self.conn.flush();
+    }
+
+    // The letter's keysym is its lower case.
+    fn keycode(&self, hotkey: Hotkey) -> Option<Keycode> {
+        let setup = self.conn.setup();
+        let (first, last) = (setup.min_keycode, setup.max_keycode);
+        let map = self.conn.get_keyboard_mapping(first, last - first + 1).ok()?.reply().ok()?;
+        let wanted = hotkey.key() | 0x20;
+        let per = usize::from(map.keysyms_per_keycode.max(1));
+        map.keysyms.chunks(per).position(|levels| levels.first() == Some(&wanted)).map(|i| first + i as u8)
+    }
+}
+
+fn modifiers(hotkey: Hotkey) -> ModMask {
+    let wanted = hotkey.modifiers();
+    [(MOD_CONTROL, ModMask::CONTROL), (MOD_ALT, ModMask::M1), (MOD_SHIFT, ModMask::SHIFT)]
+        .into_iter()
+        .filter(|(flag, _)| wanted & flag != 0)
+        .fold(ModMask::default(), |mask, (_, modifier)| mask | modifier)
+}
