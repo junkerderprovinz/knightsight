@@ -89,7 +89,10 @@ fn an_open_window_is_listed_with_its_title_and_place() {
     let target = Target::open("KnightSight list test", Rect::new(30, 40, 200, 120), RED);
     let listed = x11::open_windows().into_iter().find(|w| w.handle == target.id as isize).expect("the window is listed");
     assert_eq!(listed.title, "KnightSight list test");
-    assert_eq!((listed.bounds.width, listed.bounds.height), (200, 120));
+    // A window manager may still resize the window it just framed, so the size counts as the
+    // window itself sees it.
+    let size = target.conn.get_geometry(target.id).unwrap().reply().unwrap();
+    assert_eq!((listed.bounds.width, listed.bounds.height), (i32::from(size.width), i32::from(size.height)));
 }
 
 #[test]
