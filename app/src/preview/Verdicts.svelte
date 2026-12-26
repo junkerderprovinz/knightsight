@@ -37,12 +37,14 @@
     { id: 'aendern' as const, label: LABEL.aendern, glyph: glyph(G.IconPencil) },
   ]
 
-  ;(window as unknown as { PW_EXTRA: () => string }).PW_EXTRA = () =>
-    TOPICS.map((t) => {
-      const e = entries[t.id]!
-      const note = e.note.trim()
-      return `- ${t.title}: ${e.pick ? LABEL[e.pick] : 'offen'}${note ? ` (${note})` : ''}`
-    }).join('\n')
+  $effect(() => {
+    ;(window as unknown as { PW_EXTRA: () => string }).PW_EXTRA = () =>
+      TOPICS.map((t) => {
+        const e = entries[t.id]!
+        const note = e.note.trim()
+        return `- ${t.title}: ${e.pick ? LABEL[e.pick] : 'offen'}${note ? ` (${note})` : ''}`
+      }).join('\n')
+  })
 
   const shown = $derived(TOPICS.filter((t) => t.id === direction || t.id === 'tray'))
 </script>
