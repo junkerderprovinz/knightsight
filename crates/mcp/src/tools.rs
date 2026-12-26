@@ -196,6 +196,10 @@ fn incomplete(cmd: &str, wire: &Value, err: &serde_json::Error) -> String {
         "scroll" => "Missing amount.".into(),
         "type" => "Missing text.".into(),
         "key" => "Missing keys.".into(),
+        "start" if wire.get("program").is_some_and(Value::is_string) && wire.get("url").is_some_and(Value::is_string) => {
+            "Start takes a program or a url, not both.".into()
+        }
+        "start" => "Start needs a program or a url.".into(),
         "click" => format!("{err}."),
         _ => format!("Unknown command: {cmd}"),
     }
@@ -351,7 +355,7 @@ pub fn tools() -> Vec<Tool> {
                             "required": ["action"],
                         },
                     }}),
-                    after,
+                    after.clone(),
                 ]),
                 "required": ["steps"],
             }),
@@ -367,6 +371,24 @@ pub fn tools() -> Vec<Tool> {
                     "seconds": {"type": "number", "description": "How long to wait, default 10, up to 120"},
                 },
                 "required": ["text"],
+            }),
+        ),
+        tool(
+            "start",
+            "Starts a program on the own desk, the second Windows session the person opened in KnightSight for working in \
+             the background, or opens a url there in a Firefox of the desk's own. Works only while the own desk is open and \
+             nothing on the person's screen is shared. Look once the window has had time to show, and click into it before \
+             typing.",
+            json!({
+                "type": "object",
+                "properties": properties(&[
+                    json!({
+                        "program": {"type": "string", "description": "A program such as notepad.exe or a full path to one"},
+                        "args": {"type": "array", "items": {"type": "string"}, "description": "Arguments for the program"},
+                        "url": {"type": "string", "description": "A page to open instead of a program, with its scheme such as https://"},
+                    }),
+                    after,
+                ]),
             }),
         ),
         tool(

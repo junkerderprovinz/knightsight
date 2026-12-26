@@ -23,6 +23,7 @@ pub enum Request {
         keys: String,
     },
     Notes(Notes),
+    Start(Launch),
 }
 
 /// Where a pointer action lands and how.
@@ -74,6 +75,46 @@ impl From<Target> for TargetWire {
         match target {
             Target::Element(element) => TargetWire { element: Some(element), x: None, y: None },
             Target::Spot { x, y } => TargetWire { element: None, x: Some(x), y: Some(y) },
+        }
+    }
+}
+
+/// What a start brings onto the own desk: a program, or a page in the desk's Firefox.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "LaunchWire", into = "LaunchWire")]
+pub enum Launch {
+    Program { program: String, args: Vec<String> },
+    Page { url: String },
+}
+
+#[derive(Serialize, Deserialize)]
+struct LaunchWire {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    program: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    args: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+}
+
+impl TryFrom<LaunchWire> for Launch {
+    type Error = &'static str;
+
+    fn try_from(wire: LaunchWire) -> Result<Self, Self::Error> {
+        match wire {
+            LaunchWire { program: Some(program), args, url: None } => Ok(Launch::Program { program, args }),
+            LaunchWire { program: None, args, url: Some(url) } if args.is_empty() => Ok(Launch::Page { url }),
+            LaunchWire { program: None, url: None, .. } => Err("needs a program or a url"),
+            _ => Err("takes a program with its args or a url, not both"),
+        }
+    }
+}
+
+impl From<Launch> for LaunchWire {
+    fn from(launch: Launch) -> Self {
+        match launch {
+            Launch::Program { program, args } => LaunchWire { program: Some(program), args, url: None },
+            Launch::Page { url } => LaunchWire { program: None, args: Vec::new(), url: Some(url) },
         }
     }
 }
