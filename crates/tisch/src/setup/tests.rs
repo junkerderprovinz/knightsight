@@ -53,6 +53,8 @@ fn firefox_gets_its_own_profile_and_no_remote() {
     );
 }
 
+// Backslashes only part a path on Windows.
+#[cfg(windows)]
 #[test]
 fn firefox_is_looked_for_in_the_user_install_first() {
     let found = firefox_candidates(Some(Path::new(r"C:\Users\me\AppData\Local")), Some(Path::new(r"C:\Program Files")));
