@@ -28,7 +28,6 @@ const USED = [
   'IconGlyphsLine',
   'IconInfo',
   'IconInstall',
-  'IconKeyboard',
   'IconLabelGlyph',
   'IconLabelReactive',
   'IconLabelText',
@@ -42,7 +41,6 @@ const USED = [
   'IconMotionOff',
   'IconMotionSubtle',
   'IconMotionWild',
-  'IconMoveDown',
   'IconNote',
   'IconPayPal',
   'IconPencil',
@@ -62,9 +60,9 @@ const USED = [
   'IconViewList',
 ]
 
-// GlimStone has nothing for choosing a region, marking an element or a click,
-// so these are drawn here in its manner: a solid shape on the 24-unit grid and a
-// line drawing with Lucide's stroke.
+// GlimStone has nothing for choosing a region or marking an element, so these
+// are drawn here in its manner: a solid shape on the 24-unit grid and a line
+// drawing with Lucide's stroke.
 const DRAWN = [
   {
     name: 'IconRegion',
@@ -84,16 +82,6 @@ const DRAWN = [
     },
     line: {
       svg: '<path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" /><path d="M5 3a2 2 0 0 0-2 2" /><path d="M19 3a2 2 0 0 1 2 2" /><path d="M5 21a2 2 0 0 1-2-2" /><path d="M9 3h1" /><path d="M9 21h2" /><path d="M14 3h1" /><path d="M3 9v1" /><path d="M21 9v2" /><path d="M3 14v1" />',
-    },
-  },
-  {
-    name: 'IconPointer',
-    filled: {
-      viewBox: '0 0 24 24',
-      svg: '<path d="M4.4 3.3a.8.8 0 0 0-1.1 1.1l6.9 16.4a.8.8 0 0 0 1.5-.1l1.9-6.3 6.3-1.9a.8.8 0 0 0 .1-1.5Z" />',
-    },
-    line: {
-      svg: '<path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z" />',
     },
   },
 ]

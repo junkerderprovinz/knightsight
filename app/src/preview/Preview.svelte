@@ -2,40 +2,17 @@
   import { Button, Card, Selector } from '@glimstone/svelte'
   import type { FakeBackend, Scenario } from '../lib/backend/fake'
   import type { Backend, ErrorCode, Snapshot } from '../lib/backend/types'
-  import Verdicts from './Verdicts.svelte'
-  import { DEFAULT_DIRECTION, DIRECTIONS, directionFrom, hashFor, type Direction } from '../lib/direction'
   import type { Lang } from '../lib/i18n'
-  import type { Step } from '../lib/steps'
   import type { Key } from '../lib/strings'
   import { lang, setLang, t } from '../lib/locale.svelte'
   import PinboardView from '../pinboard/PinboardView.svelte'
   import Shell from '../Shell.svelte'
 
   // The browser preview: the panel in a window of its real size, and beside it
-  // a way to every state and direction, and the pinboard as it floats over the
-  // share.
-  let {
-    snap,
-    error,
-    backend,
-    act,
-    steps = [],
-  }: { snap: Snapshot; error: ErrorCode | null; backend: Backend | null; act: (call: (b: Backend) => Promise<unknown>) => void; steps?: Step[] } = $props()
+  // a way to every state and the pinboard as it floats over the share.
+  let { snap, error, backend, act }: { snap: Snapshot; error: ErrorCode | null; backend: Backend | null; act: (call: (b: Backend) => Promise<unknown>) => void } = $props()
 
   const fake = $derived(backend?.kind === 'fake' ? (backend as FakeBackend) : null)
-
-  let direction = $state<Direction>(typeof location === 'undefined' ? DEFAULT_DIRECTION : directionFrom(location.hash))
-
-  $effect(() => {
-    if (!location.hash) history.replaceState(history.state, '', hashFor(direction))
-    const follow = () => (direction = directionFrom(location.hash))
-    addEventListener('hashchange', follow)
-    return () => removeEventListener('hashchange', follow)
-  })
-
-  function setDirection(next: Direction): void {
-    location.hash = hashFor(next)
-  }
 
   const GROUPS: { title: Key; scenarios: Scenario[] }[] = [
     { title: 'share.title', scenarios: ['empty', 'waiting', 'picking', 'picked', 'shared', 'working', 'error', 'unreachable'] },
@@ -46,23 +23,12 @@
 
 <div class="preview">
   <div class="preview-window">
-    <Shell {snap} {error} {backend} {act} {steps} {direction} frame onRestart={() => fake?.scenario('empty')} />
+    <Shell {snap} {error} {backend} {act} frame onRestart={() => fake?.scenario('empty')} />
   </div>
 
   <aside class="preview-side">
     <Card title={t('preview.title')} hint={t('preview.hint')}>
       <div class="preview-controls">
-        <section class="preview-group">
-          <h3 class="preview-group-title">{t('preview.direction')}</h3>
-          <Selector
-            items={DIRECTIONS.map((id) => ({ id, label: t(`preview.direction${id.toUpperCase() as Uppercase<Direction>}`) }))}
-            value={direction}
-            label={t('preview.direction')}
-            onChange={setDirection}
-            inline
-          />
-          <Verdicts {direction} />
-        </section>
         <Selector
           items={[
             { id: 'en', label: 'English' },

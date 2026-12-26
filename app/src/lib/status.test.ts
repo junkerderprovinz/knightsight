@@ -103,7 +103,6 @@ describe('controls', () => {
     const can = controls('en', snap({ target: window }), 'unreachable')
     expect(can.pick.region).toEqual({ disabled: true, title: "KnightSight isn't answering" })
     expect(can.start.disabled).toBe(true)
-    expect(can.change.disabled).toBe(true)
   })
 
   it('leaves only the window picker on while a window is being picked', () => {
@@ -124,9 +123,9 @@ describe('actionText', () => {
     expect(actionText('en', { kind: 'look' })).toBe('Taking a screenshot')
   })
 
-  it('tells a step already done in the past tense', () => {
-    expect(actionText('en', { kind: 'click' }, 'step')).toBe('Clicked')
-    expect(actionText('de', { kind: 'key', keys: ['ctrl', 's'] }, 'step')).toBe('Strg+S gedrückt')
+  it('keeps the short present for the badge', () => {
+    expect(actionText('en', { kind: 'click' }, 'now')).toBe('Clicking')
+    expect(actionText('de', { kind: 'key', keys: ['ctrl', 's'] }, 'now')).toBe('Drückt Strg+S')
   })
 })
 

@@ -1,22 +1,22 @@
 <script lang="ts">
   import { Badge, BusyRing, Button, Card, Selector, type SelectorItem } from '@glimstone/svelte'
-  import deskSketch from '../../assets/desk-sketch.svg?url'
-  import type { Target, TargetKind } from '../../lib/backend/types'
-  import * as G from '../../lib/glyphs'
-  import { glyph, glyphForKey } from '../../lib/icons'
-  import { lang, t } from '../../lib/locale.svelte'
-  import { controls, deskView, status, type Status } from '../../lib/status'
-  import CoreNotice from '../CoreNotice.svelte'
-  import DeskAction from '../DeskAction.svelte'
-  import Finder from '../Finder.svelte'
-  import StartStop from '../StartStop.svelte'
-  import StatusLine from '../StatusLine.svelte'
-  import type { DirectionProps } from '../types'
+  import deskSketch from '../assets/desk-sketch.svg?url'
+  import type { Target, TargetKind } from '../lib/backend/types'
+  import * as G from '../lib/glyphs'
+  import { glyph, glyphForKey } from '../lib/icons'
+  import { lang, t } from '../lib/locale.svelte'
+  import { controls, deskView, status, type Status } from '../lib/status'
+  import CoreNotice from './CoreNotice.svelte'
+  import DeskAction from './DeskAction.svelte'
+  import Finder from './Finder.svelte'
+  import StartStop from './StartStop.svelte'
+  import StatusLine from './StatusLine.svelte'
+  import type { MainPageProps } from './types'
 
-  // A, two ways of working side by side: in the foreground on your own screen,
-  // or in the background on a desk of the assistant's own. Both areas are built
-  // the same, so the page reads as a choice, and Start sits under both.
-  let { snap, error, act, onRestart }: DirectionProps = $props()
+  // Two ways of working side by side: in the foreground on your own screen, or
+  // in the background on a desk of the assistant's own. Both areas are built the
+  // same, so the page reads as a choice, and Start sits under both.
+  let { snap, error, act, onRestart }: MainPageProps = $props()
 
   const now = $derived(status(lang(), snap, error))
   const can = $derived(controls(lang(), snap, error))

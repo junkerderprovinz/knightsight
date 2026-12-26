@@ -2,7 +2,6 @@
   import { onMount } from 'svelte'
   import { connect } from './lib/backend'
   import { idleSnapshot, type Backend, type Snapshot } from './lib/backend/types'
-  import { nextSteps, type Step } from './lib/steps'
   import PinboardView from './pinboard/PinboardView.svelte'
   import Shell from './Shell.svelte'
 
@@ -15,7 +14,6 @@
 
   let backend = $state<Backend | null>(null)
   let snap = $state<Snapshot | null>(null)
-  let steps = $state<Step[]>([])
   let unreachable = $state(false)
   const error = $derived(snap?.error ?? (unreachable ? 'unreachable' : null))
 
@@ -32,10 +30,7 @@
     connect(__APP_VERSION__)
       .then(async (connected) => {
         backend = connected
-        stop = connected.watch((next) => {
-          steps = nextSteps(steps, snap, next)
-          snap = next
-        })
+        stop = connected.watch((next) => (snap = next))
         snap = await connected.load()
       })
       .catch(() => {
@@ -51,9 +46,9 @@
     <PinboardView {snap} {act} />
   {:else if web}
     {#await import('./preview/Preview.svelte') then { default: Preview }}
-      <Preview {snap} {error} {backend} {act} {steps} />
+      <Preview {snap} {error} {backend} {act} />
     {/await}
   {:else}
-    <Shell {snap} {error} {backend} {act} {frame} {steps} />
+    <Shell {snap} {error} {backend} {act} {frame} />
   {/if}
 {/if}

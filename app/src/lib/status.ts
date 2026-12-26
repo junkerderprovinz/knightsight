@@ -15,9 +15,9 @@ export interface Status {
   badge: { label: string; tone: Tone }
 }
 
-type Verb = 'action' | 'now' | 'step'
+type Verb = 'action' | 'now'
 
-/** What the assistant does, as a running sentence, a short present or a past step. */
+/** What the assistant does, as a running sentence or in the short present. */
 export function actionText(lang: Lang, action: Action, verb: Verb = 'action'): string {
   if (action.kind === 'key') {
     return action.keys?.length ? translate(lang, `${verb}.keys`, { keys: keyChord(lang, action.keys) }) : translate(lang, `${verb}.key`)
@@ -82,8 +82,6 @@ export interface Controls {
   pick: Record<TargetKind, Control>
   start: Control
   pinboard: Control
-  /** Choosing again once something is chosen. */
-  change: Control
 }
 
 const PICK_TIPS = { window: 'pick.windowTip', region: 'pick.regionTip', screen: 'pick.screenTip' } as const
@@ -100,7 +98,6 @@ export function controls(lang: Lang, s: Snapshot, error: ErrorCode | null = s.er
     pick: { window: pick('window'), region: pick('region'), screen: pick('screen') },
     start: { disabled: offline || !s.target || s.picking, title: off ?? (s.target ? undefined : translate(lang, 'status.chooseTarget')) },
     pinboard: { disabled: !s.shared, title: translate(lang, s.shared ? 'pinboard.tip' : 'pinboard.offTip') },
-    change: { disabled: offline || s.shared || s.picking, title: off ?? translate(lang, s.shared ? 'pick.lockedTip' : 'share.changeTip') },
   }
 }
 

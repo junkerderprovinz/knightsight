@@ -1,7 +1,6 @@
 import { createRawSnippet, type Snippet } from 'svelte'
 import * as G from './glyphs'
 import type { Glyph } from './glyphs'
-import type { Action } from './backend/types'
 
 function glyphSvg(glyph: Glyph): string {
   return `<svg viewBox="${glyph.viewBox}" fill="currentColor" aria-hidden="true">${glyph.body}</svg>`
@@ -52,7 +51,6 @@ const BY_KEY: Record<string, Glyph> = {
   'desk.closeButton': G.IconClose,
   'desk.remove': G.IconTrash,
   'desk.retry': G.IconRetry,
-  'share.change': G.IconPencil,
   'error.restart': G.IconRetry,
   'general.noticesBack': G.IconEye,
   'settings.general': G.IconTabGeneral,
@@ -69,27 +67,6 @@ export function glyphForKey(key: string): Snippet | undefined {
   if (!snippet) {
     snippet = glyph(g)
     snippets.set(key, snippet)
-  }
-  return snippet
-}
-
-const ACTION_GLYPHS: Record<Action['kind'], Glyph> = {
-  look: G.IconEye,
-  click: G.IconPointer,
-  rightClick: G.IconPointer,
-  doubleClick: G.IconPointer,
-  scroll: G.IconMoveDown,
-  type: G.IconKeyboard,
-  key: G.IconKeyboard,
-}
-
-const actionSnippets = new Map<Action['kind'], Snippet>()
-
-export function actionGlyph(kind: Action['kind']): Snippet {
-  let snippet = actionSnippets.get(kind)
-  if (!snippet) {
-    snippet = glyph(ACTION_GLYPHS[kind])
-    actionSnippets.set(kind, snippet)
   }
   return snippet
 }

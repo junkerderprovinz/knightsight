@@ -2,12 +2,9 @@
   import { PageHead, WindowBar } from '@glimstone/svelte'
   import logoSvg from './assets/logo-knightsight.svg?raw'
   import type { Backend, ErrorCode, Snapshot } from './lib/backend/types'
-  import { DEFAULT_DIRECTION, type Direction } from './lib/direction'
   import { rawSnippet } from './lib/icons'
   import { t, words } from './lib/locale.svelte'
-  import type { Step } from './lib/steps'
-  import ControlRoom from './panel/directions/ControlRoom.svelte'
-  import Viewfinder from './panel/directions/Viewfinder.svelte'
+  import MainPage from './panel/MainPage.svelte'
   import type { Act } from './panel/types'
   import Settings from './settings/Settings.svelte'
 
@@ -17,8 +14,6 @@
     backend,
     act,
     frame,
-    steps = [],
-    direction = DEFAULT_DIRECTION,
     onRestart,
   }: {
     snap: Snapshot
@@ -26,14 +21,10 @@
     backend: Backend | null
     act: Act
     frame: boolean
-    steps?: Step[]
-    direction?: Direction
     onRestart?: () => void
   } = $props()
 
   const logo = rawSnippet(logoSvg)
-  const DIRECTION_VIEWS = { a: Viewfinder, b: ControlRoom }
-  const Main = $derived(DIRECTION_VIEWS[direction])
   let page = $state<'main' | 'settings'>('main')
   let maximised = $state(false)
 </script>
@@ -54,7 +45,7 @@
   {#if page === 'main'}
     <div class="page glim-page-enter">
       <PageHead title="KnightSight" {logo} sidebar={false} text={words().pageHead} onSettings={() => (page = 'settings')} />
-      <Main {snap} {error} {act} {steps} {onRestart} />
+      <MainPage {snap} {error} {act} {onRestart} />
     </div>
   {:else}
     <div class="page glim-page-enter">
