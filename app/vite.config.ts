@@ -12,10 +12,23 @@ export default defineConfig(({ mode }) => ({
   server: { port: 1420, strictPort: true },
   build: { target: 'es2022', emptyOutDir: true },
   test: {
-    environment: 'node',
-    include: ['src/**/*.test.ts'],
     // Zag's Svelte build imports its own files without an extension, which
     // only a bundler resolves, so the tests bundle it too.
     server: { deps: { inline: [/@zag-js/, /@glimstone/] } },
+    projects: [
+      { extends: true, test: { name: 'node', environment: 'node', include: ['src/**/*.test.ts'], exclude: ['src/**/*.dom.test.ts'] } },
+      // A DOM test mounts components, which only Svelte's browser build can,
+      // so Svelte is bundled with the browser condition there.
+      {
+        extends: true,
+        resolve: { conditions: ['browser'] },
+        test: {
+          name: 'dom',
+          environment: 'jsdom',
+          include: ['src/**/*.dom.test.ts'],
+          server: { deps: { inline: [/@zag-js/, /@glimstone/, /[\\/]svelte[\\/]/] } },
+        },
+      },
+    ],
   },
 }))

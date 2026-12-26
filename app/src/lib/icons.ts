@@ -19,6 +19,7 @@ export function rawSnippet(markup: string): Snippet {
 const BY_KEY: Record<string, Glyph> = {
   'common.close': G.IconClose,
   'common.cancel': G.IconClose,
+  'common.copy': G.IconCopy,
   'nav.settings': G.IconGear,
   'nav.back': G.IconBack,
   settings: G.IconGear,
@@ -67,7 +68,11 @@ export function glyphForKey(key: string): Snippet | undefined {
   return snippet
 }
 
+// Brand marks go only where the brand is meant, never through a label key.
 export const githubGlyph = glyph(G.IconGithub)
+export const discordGlyph = glyph(G.IconDiscord)
+export const paypalGlyph = glyph(G.IconPayPal)
+export const bitcoinGlyph = glyph(G.IconBitcoin)
 
 export const THEME_GLYPHS = { dark: G.IconMoon, light: G.IconSun, system: G.IconThemeSystem }
 export const SHAPE_GLYPHS = { round: G.IconCornerRound, soft: G.IconCornerSoft, square: G.IconCornerSquare }
