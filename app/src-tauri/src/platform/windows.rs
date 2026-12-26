@@ -18,7 +18,7 @@ use knightsight_app_core::unpack::unpack;
 use knightsight_app_core::{DeskTrouble, Picture, picture};
 use knightsight_desk::geometry::Rect;
 use knightsight_desk::win32::{self, WindowsDesk};
-use knightsight_desk::{Share as Shared, answer};
+use knightsight_desk::{Share as Shared, answer, for_own_desk};
 use knightsight_overlay::{Overlay, Share};
 use knightsight_protocol::Reply;
 use knightsight_tisch::Options;
@@ -149,8 +149,14 @@ impl Platform {
         *self.slot() = None;
     }
 
-    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>) -> Reply {
+    /// The reply to one request line. While the own desk is open and nothing on the screen is
+    /// shared, the desk answers it, without either lock held, since that may take a while.
+    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>, desk_open: bool) -> Reply {
         let mut share = self.slot();
+        if for_own_desk(line, share.is_some(), desk_open) {
+            drop(share);
+            return knightsight_tisch::Desk::relay(line);
+        }
         let mut rounds = rounds.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         answer(line, share.as_mut(), &mut *rounds)
     }

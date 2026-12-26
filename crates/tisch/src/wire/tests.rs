@@ -87,3 +87,33 @@ fn only_the_owner_may_open_the_pipe() {
     let sid = Sid::parse(SID).unwrap();
     assert_eq!(pipe_sddl(&sid), format!("D:P(A;;GA;;;{SID})"));
 }
+
+#[test]
+fn a_share_request_carries_the_panels_line_as_it_came() {
+    let request = Request::Share { line: r#"{"cmd":"click","ref":"e2"}"#.into() };
+    assert_eq!(serde_json::to_value(&request).unwrap(), json!({"op": "share", "line": "{\"cmd\":\"click\",\"ref\":\"e2\"}"}));
+    let mut reader = LineReader::new(Cursor::new(encode(&request)));
+    assert_eq!(reader.read::<Request>().unwrap(), Some(request));
+}
+
+#[test]
+fn an_answer_brings_the_desks_reply_whole() {
+    let answer: knightsight_protocol::Reply = serde_json::from_value(json!({
+        "ok": true, "title": "Own desk", "width": 1280, "height": 800, "image": "iVBORw0KGgo=",
+        "elements": [{"ref": "e1", "role": "button", "name": "Start", "x": 1, "y": 2, "width": 3, "height": 4}],
+    }))
+    .unwrap();
+    let reply = Reply::Answer { answer: Box::new(answer) };
+    let mut reader = LineReader::replies(Cursor::new(encode(&reply)));
+    assert_eq!(reader.read::<Reply>().unwrap(), Some(reply));
+}
+
+#[test]
+fn a_reply_may_carry_a_picture_far_longer_than_any_request() {
+    let picture = "A".repeat(4 * 1024 * 1024);
+    let answer = knightsight_protocol::Reply { ok: true, image: Some(picture), ..Default::default() };
+    let line = encode(&Reply::Answer { answer: Box::new(answer) });
+    assert!(matches!(LineReader::new(Cursor::new(line.clone())).read::<Reply>(), Err(WireError::TooLong)));
+    let read = LineReader::replies(Trickle { data: line, at: 0, step: 4096 }).read::<Reply>().unwrap();
+    assert!(matches!(read, Some(Reply::Answer { answer }) if answer.image.as_ref().is_some_and(|image| image.len() == 4 * 1024 * 1024)));
+}

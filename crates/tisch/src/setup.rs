@@ -76,6 +76,14 @@ pub fn firefox_args(profile: &Path, url: &str) -> Vec<String> {
     vec!["-no-remote".into(), "-profile".into(), profile.display().to_string(), url.into()]
 }
 
+/// Whether a page starts with a scheme such as `https:` or `about:`. Firefox reads an argument
+/// that starts with a dash as an option, and a scheme never does.
+pub fn is_url(text: &str) -> bool {
+    let Some((scheme, _)) = text.split_once(':') else { return false };
+    let mut chars = scheme.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && chars.all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+}
+
 pub fn firefox_candidates(local_app_data: Option<&Path>, program_files: Option<&Path>) -> Vec<PathBuf> {
     [local_app_data, program_files].into_iter().flatten().map(|base| base.join("Mozilla Firefox").join("firefox.exe")).collect()
 }

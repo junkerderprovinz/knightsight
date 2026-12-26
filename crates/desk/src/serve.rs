@@ -11,6 +11,7 @@ use crate::geometry::centre;
 use crate::{Action, Desk, Element, Refusal};
 
 pub const NOTHING_SHARED: &str = "Nothing is shared right now. Choose a window or a region in the KnightSight window and start sharing.";
+const NO_DESK: &str = "Programs start only on the own desk, and it is not open. Ask the person to open it in KnightSight under In the background.";
 
 /// Answers the assistant's `notes` requests. The person sends notes on purpose, so they are
 /// there whether or not anything is shared.
@@ -63,10 +64,10 @@ impl<D: Desk> Share<D> {
             }
             Request::Type { text } => Action::Type(text),
             Request::Key { keys } => Action::Key(keys),
+            Request::Start(launch) => return Ok(done(self.desk.start(&launch)?)),
             Request::Notes(_) => unreachable!("notes are answered before a share is asked"),
         };
-        let message = self.desk.act(&action)?;
-        Ok(Reply { ok: true, message: Some(message), ..Reply::default() })
+        Ok(done(self.desk.act(&action)?))
     }
 
     // A ref stands for the centre of its control in the last look's picture.
@@ -83,13 +84,29 @@ impl<D: Desk> Share<D> {
     }
 }
 
+fn done(message: String) -> Reply {
+    Reply { ok: true, message: Some(message), ..Reply::default() }
+}
+
+fn command(line: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(line.trim_end()).ok()?;
+    value.get("cmd")?.as_str().map(str::to_owned)
+}
+
+/// Whether a request line goes to the open own desk, which answers it itself. A share on the
+/// person's screen comes first, and the notes belong to the panel either way.
+pub fn for_own_desk(line: &str, screen_shared: bool, desk_open: bool) -> bool {
+    desk_open && !screen_shared && command(line).as_deref() != Some("notes")
+}
+
 /// The reply to one request line. `share` is `None` while nothing is shared.
 pub fn answer<D: Desk>(line: &str, share: Option<&mut Share<D>>, pinboard: &mut dyn Pinboard) -> Reply {
     let value: Value = match serde_json::from_str(line.trim_end()) {
         Ok(value) => value,
         Err(e) => return refused(Refusal::new(format!("Unreadable request: {e}"))),
     };
-    if value.get("cmd").and_then(Value::as_str) == Some("notes") {
+    let cmd = value.get("cmd").and_then(Value::as_str);
+    if cmd == Some("notes") {
         return match serde_json::from_value(value) {
             Ok(Request::Notes(notes)) => Reply { ok: true, extra: pinboard.answer(&notes), ..Reply::default() },
             Ok(_) => unreachable!("a request named notes reads as notes"),
@@ -97,7 +114,7 @@ pub fn answer<D: Desk>(line: &str, share: Option<&mut Share<D>>, pinboard: &mut 
         };
     }
     let Some(share) = share else {
-        return refused(Refusal::new(NOTHING_SHARED));
+        return refused(Refusal::new(if cmd == Some("start") { NO_DESK } else { NOTHING_SHARED }));
     };
     match read(value).and_then(|request| share.reply(request)) {
         Ok(reply) => reply,
@@ -125,6 +142,8 @@ fn read(value: Value) -> Result<Request, Refusal> {
         "scroll" => (!given("amount")).then(|| "Missing amount.".to_owned()),
         "type" => (!text("text")).then(|| "Missing text.".to_owned()),
         "key" => (!text("keys")).then(|| "Missing keys.".to_owned()),
+        "start" if text("program") && text("url") => Some("Start takes a program or a url, not both.".to_owned()),
+        "start" => (!text("program") && !text("url")).then(|| "Start needs a program or a url.".to_owned()),
         _ => Some(format!("Unknown command: {cmd}")),
     };
     if let Some(missing) = missing {
@@ -152,13 +171,14 @@ pub fn serve(mut input: impl BufRead, mut output: impl Write, mut answer: impl F
 mod tests {
     use super::*;
     use crate::{Action, Look, Refusal};
-    use knightsight_protocol::{Delivered, decode};
+    use knightsight_protocol::{Delivered, Launch, decode};
     use serde_json::json;
 
     #[derive(Default)]
     struct FakeDesk {
         elements: Vec<Element>,
         done: Vec<Action>,
+        started: Vec<Launch>,
         refusal: Option<Refusal>,
     }
 
@@ -173,6 +193,24 @@ mod tests {
                 Some(refusal) => Err(refusal),
                 None => Ok("Done.".into()),
             }
+        }
+
+        fn start(&mut self, launch: &Launch) -> Result<String, Refusal> {
+            self.started.push(launch.clone());
+            Ok("Started.".into())
+        }
+    }
+
+    /// A share of the person's screen, which starts nothing.
+    struct Screen;
+
+    impl Desk for Screen {
+        fn look(&mut self) -> Result<Look, Refusal> {
+            unreachable!("a start never looks")
+        }
+
+        fn act(&mut self, _: &Action) -> Result<String, Refusal> {
+            unreachable!("a start is no action")
         }
     }
 
@@ -384,5 +422,57 @@ mod tests {
         serve(input.as_bytes(), &mut output, |line| answer(line, Some(&mut share), &mut no_notes)).unwrap();
         assert_eq!(share.desk.done, [Action::Click { x: 10.0, y: 10.0, right: false, double: false, foreground: false }]);
         assert!(String::from_utf8(output).unwrap().ends_with("{\"ok\":true,\"message\":\"Done.\"}\n"));
+    }
+
+    #[test]
+    fn a_start_reaches_a_desk_that_starts_programs() {
+        let mut share = Share::new(FakeDesk::default());
+        let reply = ask(&mut share, json!({"cmd": "start", "program": "notepad.exe", "args": ["a.txt"]}));
+        assert_eq!(reply.message.as_deref(), Some("Started."));
+        let reply = ask(&mut share, json!({"cmd": "start", "url": "https://example.org"}));
+        assert!(reply.ok);
+        assert_eq!(
+            share.desk.started,
+            [Launch::Program { program: "notepad.exe".into(), args: vec!["a.txt".into()] }, Launch::Page { url: "https://example.org".into() }]
+        );
+    }
+
+    #[test]
+    fn a_start_on_a_share_of_the_persons_screen_is_refused() {
+        let mut share = Share::new(Screen);
+        let reply = answer(r#"{"cmd":"start","program":"notepad.exe"}"#, Some(&mut share), &mut no_notes);
+        assert_eq!(refusal(&reply), "Programs start only on the own desk, and this share lies on the person's screen.");
+        assert_eq!(reply.delivered, None);
+    }
+
+    #[test]
+    fn a_start_while_nothing_is_shared_asks_for_the_own_desk() {
+        let reply = answer::<FakeDesk>(r#"{"cmd":"start","url":"about:blank"}"#, None, &mut no_notes);
+        assert_eq!(refusal(&reply), "Programs start only on the own desk, and it is not open. Ask the person to open it in KnightSight under In the background.");
+    }
+
+    #[test]
+    fn a_start_names_what_it_lacks() {
+        let mut share = Share::new(FakeDesk::default());
+        assert_eq!(refusal(&ask(&mut share, json!({"cmd": "start"}))), "Start needs a program or a url.");
+        assert_eq!(refusal(&ask(&mut share, json!({"cmd": "start", "program": 5}))), "Start needs a program or a url.");
+        let both = json!({"cmd": "start", "program": "firefox.exe", "url": "https://example.org"});
+        assert_eq!(refusal(&ask(&mut share, both)), "Start takes a program or a url, not both.");
+        assert!(share.desk.started.is_empty());
+    }
+
+    #[test]
+    fn requests_go_to_the_open_own_desk_while_nothing_on_the_screen_is_shared() {
+        let look = r#"{"cmd":"look"}"#;
+        assert!(for_own_desk(look, false, true));
+        assert!(for_own_desk(r#"{"cmd":"start","program":"notepad.exe"}"#, false, true));
+        assert!(!for_own_desk(look, true, true));
+        assert!(!for_own_desk(look, false, false));
+    }
+
+    #[test]
+    fn notes_stay_with_the_panel_while_the_own_desk_is_open() {
+        assert!(!for_own_desk(r#"{"cmd":"notes","unread":true}"#, false, true));
+        assert!(!for_own_desk(r#"{ "cmd" : "notes" }"#, false, true));
     }
 }

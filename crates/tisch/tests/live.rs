@@ -9,11 +9,16 @@
 //! sign out and back in once so the logon task has a session to fire in.
 #![cfg(windows)]
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use knightsight_protocol::Reply;
 use knightsight_tisch::session::{DisconnectReason, Event};
 use knightsight_tisch::{Desk, Options};
 use std::sync::mpsc::Receiver;
+use std::thread;
 use std::time::Duration;
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, POINT};
+use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 const PROMPT_TIME: Duration = Duration::from_secs(120);
 
@@ -109,5 +114,64 @@ fn programs_start_inside_the_child_session() {
     let _events = connect(&mut desk);
     assert!(desk.run("notepad.exe", &[]).expect("notepad") > 0);
     assert!(desk.firefox("about:blank").expect("firefox") > 0);
+    desk.close();
+}
+
+fn relay(line: &str) -> Reply {
+    let reply = Desk::relay(line);
+    assert!(reply.ok, "{line}: {reply:?}");
+    reply
+}
+
+/// Leaves the picture in the temp folder, where a person can check what the desk showed.
+fn keep(look: &Reply, name: &str) {
+    let png = STANDARD.decode(look.image.as_deref().expect("no picture")).expect("picture is no base64");
+    assert_eq!(&png[1..4], b"PNG");
+    std::fs::write(std::env::temp_dir().join(name), png).unwrap();
+}
+
+fn cursor() -> POINT {
+    let mut at = POINT::default();
+    unsafe { GetCursorPos(&mut at) }.unwrap();
+    at
+}
+
+/// Shows the credential prompt. Afterwards Notepad on the desk holds the typed line, which
+/// knightsight-desk-notepad.png in the temp folder shows, and the person's pointer never moved.
+#[test]
+#[ignore]
+fn the_assistant_sees_and_drives_the_desks_screen() {
+    let mut desk = desk();
+    let _events = connect(&mut desk);
+    let pointer = cursor();
+    assert_eq!(relay(r#"{"cmd":"look"}"#).title.as_deref(), Some("Own desk"));
+    relay(r#"{"cmd":"start","program":"notepad.exe"}"#);
+    thread::sleep(Duration::from_secs(3));
+    let look = relay(r#"{"cmd":"look"}"#);
+    // The text area of the newer Notepad is a document, which a look does not list.
+    let click = match look.elements.iter().find(|e| e.role == "edit") {
+        Some(field) => format!(r#"{{"cmd":"click","ref":"{}"}}"#, field.r#ref),
+        None => format!(r#"{{"cmd":"click","x":{},"y":{}}}"#, look.width.unwrap() / 2, look.height.unwrap() / 2),
+    };
+    relay(&click);
+    relay(r#"{"cmd":"type","text":"Typed on the own desk"}"#);
+    relay(r#"{"cmd":"key","keys":"enter"}"#);
+    keep(&relay(r#"{"cmd":"look"}"#), "knightsight-desk-notepad.png");
+    assert_eq!((cursor().x, cursor().y), (pointer.x, pointer.y));
+    desk.close();
+}
+
+/// Shows the credential prompt. Afterwards a Firefox of the desk's own shows example.org in
+/// knightsight-desk-firefox.png in the temp folder, next to any Firefox the person has open.
+#[test]
+#[ignore]
+fn a_page_opens_in_the_desks_own_firefox() {
+    let mut desk = desk();
+    let _events = connect(&mut desk);
+    relay(r#"{"cmd":"start","url":"https://example.org"}"#);
+    thread::sleep(Duration::from_secs(8));
+    keep(&relay(r#"{"cmd":"look"}"#), "knightsight-desk-firefox.png");
+    let refused = Desk::relay(r#"{"cmd":"start","url":"-headless"}"#);
+    assert_eq!(refused.error.as_deref(), Some("A url needs its scheme, such as https:// or about:."));
     desk.close();
 }

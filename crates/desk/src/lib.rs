@@ -10,8 +10,8 @@ pub mod win32;
 
 use std::fmt;
 
-pub use knightsight_protocol::Element;
-pub use serve::{NOTHING_SHARED, Pinboard, Share, answer, serve};
+pub use knightsight_protocol::{Element, Launch};
+pub use serve::{NOTHING_SHARED, Pinboard, Share, answer, for_own_desk, serve};
 
 /// One shared window, as the platform sees it.
 pub trait Desk {
@@ -20,6 +20,12 @@ pub trait Desk {
 
     /// Carries out one action and says how it went, in words for the assistant.
     fn act(&mut self, action: &Action) -> Result<String, Refusal>;
+
+    /// Starts a program or opens a page. Only the own desk does, since anywhere else it would
+    /// start on the person's screen.
+    fn start(&mut self, _launch: &Launch) -> Result<String, Refusal> {
+        Err(Refusal::new("Programs start only on the own desk, and this share lies on the person's screen."))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use knightsight_protocol::{Notes, Point, Request, Target, decode};
+use knightsight_protocol::{Launch, Notes, Point, Request, Target, decode};
 use rmcp::ServiceExt;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf};
@@ -512,4 +512,50 @@ fn finds_the_panel_in_tasklist_under_either_name_it_ships_with() {
     assert!(panel_listed(&row("KnightSight-arm64.exe")));
     assert!(!panel_listed(&row("knightsight-mcp.exe")));
     assert!(!panel_listed("INFO: No tasks are running which match the specified criteria.\r\n"));
+}
+
+#[tokio::test]
+async fn offers_a_start_with_a_program_and_its_args_or_a_url() {
+    let (_panel, mut c) = session(|_, _| json!({"ok": true})).await;
+    let tools = c.tools().await;
+    let start = tools.iter().find(|tool| tool["name"] == "start").expect("start is listed");
+    let fields = &start["inputSchema"]["properties"];
+    assert_eq!(fields["program"]["type"], "string");
+    assert_eq!(fields["args"]["items"]["type"], "string");
+    assert_eq!(fields["url"]["type"], "string");
+    assert_eq!(fields["look"]["type"], "boolean");
+}
+
+#[tokio::test]
+async fn starts_a_program_and_looks_once_it_had_time_to_show() {
+    let answer = |request: &Request, _| match request {
+        Request::Look => shot(),
+        _ => json!({"ok": true, "message": "Started notepad.exe."}),
+    };
+    let (panel, mut c) = session(answer).await;
+    let result = c.tool("start", json!({"program": "notepad.exe", "args": ["a.txt"], "look": true, "wait": 0})).await;
+    assert_eq!(result.get("isError"), None);
+    assert!(first_text(&result).starts_with("Started notepad.exe."));
+    assert_eq!(result["content"][1]["type"], "image");
+    let program = Launch::Program { program: "notepad.exe".into(), args: vec!["a.txt".into()] };
+    assert_eq!(panel.seen(), [Request::Start(program), Request::Look]);
+}
+
+#[tokio::test]
+async fn opens_a_page_on_the_own_desk() {
+    let (panel, mut c) = session(|_, _| json!({"ok": true, "message": "Opened."})).await;
+    let result = c.tool("start", json!({"url": "https://example.org"})).await;
+    assert_eq!(first_text(&result), "Opened.");
+    assert_eq!(panel.seen(), [Request::Start(Launch::Page { url: "https://example.org".into() })]);
+}
+
+#[tokio::test]
+async fn refuses_a_start_without_a_program_or_a_url_before_it_reaches_the_panel() {
+    let (panel, mut c) = session(|_, _| json!({"ok": true})).await;
+    let result = c.tool("start", json!({"args": ["a.txt"]})).await;
+    assert_eq!(result["isError"], true);
+    assert_eq!(first_text(&result), "Start needs a program or a url. Nothing reached the window, so it is safe to try again.");
+    let result = c.tool("start", json!({"program": "firefox.exe", "url": "https://example.org"})).await;
+    assert!(first_text(&result).starts_with("Start takes a program or a url, not both."));
+    assert!(panel.seen().is_empty());
 }

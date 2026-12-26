@@ -1941,6 +1941,9 @@ dependencies = [
 name = "knightsight-tisch"
 version = "2.0.0"
 dependencies = [
+ "base64 0.22.1",
+ "knightsight-desk",
+ "knightsight-protocol",
  "serde",
  "serde_json",
  "windows",

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant, SystemTime};
 use knightsight_app_core::keys::Hotkey;
 use knightsight_app_core::lang::Lang;
 use knightsight_app_core::rounds::Rounds;
-use knightsight_app_core::snapshot::{Action, ErrorCode, Snapshot, TargetKind};
+use knightsight_app_core::snapshot::{Action, Desk, ErrorCode, Snapshot, TargetKind};
 use knightsight_app_core::{App, Picture, overlay as mapping};
 use knightsight_overlay::{Event, Frame, Overlay, Pick, Pinboard, Share};
 use knightsight_protocol::Reply;
@@ -412,7 +412,8 @@ impl Shell {
                 self.overlay.doing(label);
             }
         }
-        let reply = self.platform.answer(line, &self.rounds);
+        let desk_open = lock(&self.app).desk() == Desk::Open;
+        let reply = self.platform.answer(line, &self.rounds, desk_open);
         self.update(|_| ());
         reply
     }
