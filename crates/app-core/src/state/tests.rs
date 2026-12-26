@@ -8,6 +8,7 @@ use knightsight_overlay::{self as overlay, Event};
 
 use super::*;
 use crate::snapshot::{SpotKind, TargetKind};
+use crate::legacy::Legacy;
 use crate::testing::Folder;
 
 fn window() -> Target {
@@ -176,6 +177,26 @@ fn work_shows_while_the_assistant_acts_and_fades_after_a_pause() {
 }
 
 #[test]
+fn each_click_of_the_assistant_shows_where_it_went_until_the_share_ends() {
+    let mut app = shared();
+    assert_eq!(app.snapshot().clicked, None);
+    app.clicked(0.25, 0.5);
+    let first = app.snapshot().clicked.unwrap();
+    assert_eq!((first.x, first.y), (0.25, 0.5));
+    app.clicked(0.25, 0.5);
+    assert_ne!(app.snapshot().clicked.unwrap().n, first.n);
+    app.stop_share();
+    assert_eq!(app.snapshot().clicked, None);
+}
+
+#[test]
+fn a_click_without_a_share_shows_nothing() {
+    let mut app = App::new("2.0.0", Desk::Absent);
+    app.clicked(0.5, 0.5);
+    assert_eq!(app.snapshot().clicked, None);
+}
+
+#[test]
 fn requests_without_a_share_show_no_work() {
     let mut app = App::new("2.0.0", Desk::Absent);
     app.request(Action::Look, Instant::now());
@@ -218,6 +239,41 @@ fn tool_colour_and_pen_width_are_kept_and_the_last_two_outlast_a_restart() {
     assert_eq!(app.snapshot().pinboard.tool, Tool::Pen);
     let again = App::open("2.0.0", Desk::Absent, folder.path().to_owned()).snapshot().pinboard;
     assert_eq!((again.colour.as_str(), again.pen_width, again.tool), ("teal", 12, Tool::Mark));
+}
+
+fn legacy(colour: &str, width: &str) -> Legacy {
+    Legacy { bar_colour: Some(colour.into()), pen_width: Some(width.into()), author: None }
+}
+
+#[test]
+fn the_bar_colour_and_pen_width_of_1x_carry_over_into_a_first_start() {
+    let folder = Folder::new();
+    let mut app = App::open("2.0.0", Desk::Absent, folder.path().to_owned());
+    app.carry_over(&legacy("pink", "9"));
+    let board = app.snapshot().pinboard;
+    assert_eq!((board.colour.as_str(), board.pen_width), ("magenta", 9));
+    let again = App::open("2.0.0", Desk::Absent, folder.path().to_owned()).snapshot().pinboard;
+    assert_eq!((again.colour.as_str(), again.pen_width), ("magenta", 9));
+}
+
+#[test]
+fn settings_of_its_own_win_over_those_of_1x() {
+    let folder = Folder::new();
+    let mut app = App::open("2.0.0", Desk::Absent, folder.path().to_owned());
+    app.set_bar_colour("");
+    app.set_pen_width(3.0);
+    let mut again = App::open("2.0.0", Desk::Absent, folder.path().to_owned());
+    again.carry_over(&legacy("violet", "20"));
+    let board = again.snapshot().pinboard;
+    assert_eq!((board.colour.as_str(), board.pen_width), ("", 3));
+}
+
+#[test]
+fn what_1x_left_unreadable_keeps_the_defaults() {
+    let mut app = App::new("2.0.0", Desk::Absent);
+    app.carry_over(&legacy("chartreuse", "99"));
+    let board = app.snapshot().pinboard;
+    assert_eq!((board.colour.as_str(), board.pen_width), ("", 5));
 }
 
 #[test]

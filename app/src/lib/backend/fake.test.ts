@@ -62,6 +62,32 @@ describe('fake backend', () => {
     expect(fake.current().working).toBeNull()
   })
 
+  it('shows where each click of the work went and forgets it when the share stops', async () => {
+    const { delay, advance } = clock()
+    const fake = createFakeBackend({ delay })
+    fake.scenario('picked')
+    await fake.startShare()
+    advance(2000)
+    expect(fake.current().clicked).toBeNull()
+    advance(1400)
+    expect(fake.current().working).toEqual({ kind: 'click' })
+    const click = fake.current().clicked
+    expect(click?.x).toBeGreaterThan(0)
+    expect(click?.x).toBeLessThan(1)
+    await fake.stopShare()
+    expect(fake.current().clicked).toBeNull()
+  })
+
+  it('shows a click in the working scenario', () => {
+    const fake = createFakeBackend({ delay: clock().delay })
+    fake.scenario('working')
+    expect(fake.current().clicked).toMatchObject({ x: expect.any(Number), y: expect.any(Number) })
+  })
+
+  it('has no name from 1.x', async () => {
+    expect(await createFakeBackend().legacyName()).toBe('')
+  })
+
   it('refuses to share without a target', async () => {
     const fake = createFakeBackend({ delay: clock().delay })
     await fake.startShare()

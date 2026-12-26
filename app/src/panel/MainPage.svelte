@@ -63,7 +63,7 @@
       <Card title={t('mode.foreground')} hint={t('share.hint')} hueIndex={0}>
         <div class="vf-body">
           <p class="vf-line">{t('mode.foregroundLine')}</p>
-          <Finder picture={snap.preview} target={snap.target} shared={snap.shared} working={snap.working !== null} class="vf-finder">
+          <Finder picture={snap.preview} target={snap.target} shared={snap.shared} working={snap.working !== null} clicked={snap.clicked} class="vf-finder">
             {#snippet empty()}
               <span class="vf-empty">
                 <span class="vf-empty-mark">{@render regionGlyph()}</span>

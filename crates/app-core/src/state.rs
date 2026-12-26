@@ -11,12 +11,13 @@ use std::time::{Duration, Instant, SystemTime};
 use knightsight_overlay::{Event, Key};
 use serde::{Deserialize, Serialize};
 
-use crate::notes::{MOST_MARKS, Mark, Note, Notes, Shot, write};
 use crate::lang::Lang;
+use crate::legacy::Legacy;
+use crate::notes::{MOST_MARKS, Mark, Note, Notes, Shot, write};
 use crate::page::page;
 use crate::rounds::Rounds;
 use crate::seal::{Cover, seal};
-use crate::snapshot::{self, Action, Desk, DeskFailure, ErrorCode, Sent, Snapshot, Target, Tool};
+use crate::snapshot::{self, Action, Click, Desk, DeskFailure, ErrorCode, Sent, Snapshot, Target, Tool};
 
 pub const PEN_MIN: u32 = 1;
 pub const PEN_MAX: u32 = 24;
@@ -50,17 +51,14 @@ pub struct Picture {
     pub title: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// What the person set, each `None` until it is set here or carried over from 1.x.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct Settings {
-    pen_width: u32,
-    bar_colour: String,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Settings { pen_width: PEN_DEFAULT, bar_colour: String::new() }
-    }
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pen_width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bar_colour: Option<String>,
 }
 
 pub struct App {
@@ -69,6 +67,8 @@ pub struct App {
     target: Option<Target>,
     shared: bool,
     working: Option<(Action, Instant)>,
+    clicked: Option<Click>,
+    clicks: u32,
     open: bool,
     tool: Tool,
     /// Every tool put down, so only the marks of the notes take clicks. The page keeps showing
@@ -107,6 +107,8 @@ impl App {
             target: None,
             shared: false,
             working: None,
+            clicked: None,
+            clicks: 0,
             open: false,
             tool: Tool::Mark,
             tool_down: false,
@@ -145,11 +147,12 @@ impl App {
             target: self.target.clone(),
             shared: self.shared,
             working: self.working.as_ref().map(|(action, _)| action.clone()),
+            clicked: self.clicked,
             pinboard: snapshot::Pinboard {
                 open: self.open,
                 tool: self.tool,
-                colour: self.settings.bar_colour.clone(),
-                pen_width: self.settings.pen_width,
+                colour: self.settings.bar_colour.clone().unwrap_or_default(),
+                pen_width: self.pen_width(),
                 notes: self.notes.views(),
                 list_open: self.list_open,
                 editing,
@@ -180,7 +183,7 @@ impl App {
     }
 
     pub fn pen_width(&self) -> u32 {
-        self.settings.pen_width
+        self.settings.pen_width.unwrap_or(PEN_DEFAULT)
     }
 
     pub fn notes(&self) -> &[Note] {
@@ -252,6 +255,7 @@ impl App {
     pub fn stop_share(&mut self) {
         self.shared = false;
         self.working = None;
+        self.clicked = None;
         self.sent = None;
         self.close_pinboard();
     }
@@ -295,6 +299,14 @@ impl App {
         }
     }
 
+    /// Where on the share the assistant just clicked, as fractions of its width and height.
+    pub fn clicked(&mut self, x: f64, y: f64) {
+        if self.shared {
+            self.clicks = self.clicks.wrapping_add(1);
+            self.clicked = Some(Click { x, y, n: self.clicks });
+        }
+    }
+
     /// Lets the work light go out once the assistant has paused long enough.
     pub fn tick(&mut self, now: Instant) {
         if self.working.as_ref().is_some_and(|(_, at)| now.duration_since(*at) >= WORK_SPAN) {
@@ -333,13 +345,27 @@ impl App {
     }
 
     pub fn set_bar_colour(&mut self, colour: &str) {
-        self.settings.bar_colour = colour.into();
+        self.settings.bar_colour = Some(colour.into());
         self.store_settings();
     }
 
     pub fn set_pen_width(&mut self, width: f64) {
-        self.settings.pen_width = (width.round().clamp(f64::from(PEN_MIN), f64::from(PEN_MAX))) as u32;
+        self.settings.pen_width = Some(width.round().clamp(f64::from(PEN_MIN), f64::from(PEN_MAX)) as u32);
         self.store_settings();
+    }
+
+    /// Takes over what 1.x kept wherever nothing is set here yet.
+    pub fn carry_over(&mut self, legacy: &Legacy) {
+        let before = self.settings.clone();
+        if self.settings.bar_colour.is_none() {
+            self.settings.bar_colour = legacy.hue().map(str::to_owned);
+        }
+        if self.settings.pen_width.is_none() {
+            self.settings.pen_width = legacy.pen_width();
+        }
+        if self.settings != before {
+            self.store_settings();
+        }
     }
 
     fn store_settings(&self) {

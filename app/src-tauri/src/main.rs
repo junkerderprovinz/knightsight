@@ -9,8 +9,9 @@ mod tray;
 
 use std::sync::Arc;
 
+use knightsight_app_core::bar::Solid;
 use knightsight_app_core::snapshot::{Snapshot, TargetKind, Tool};
-use knightsight_app_core::update;
+use knightsight_app_core::{instance, update};
 use tauri::{AppHandle, Manager, State, WebviewWindowBuilder, WindowEvent};
 
 use crate::platform::Platform;
@@ -76,6 +77,19 @@ async fn set_bar_colour(shell: Shared<'_>, colour: String) -> Done {
 async fn set_pen_width(shell: Shared<'_>, width: f64) -> Done {
     shell.update(|app| app.set_pen_width(width));
     Ok(())
+}
+
+/// The boxes the bar's page draws, which alone take the mouse.
+#[tauri::command]
+async fn set_bar_shape(shell: Shared<'_>, solids: Vec<Solid>) -> Done {
+    shell.set_bar_shape(solids);
+    Ok(())
+}
+
+/// The name 1.x put on new notes, for a page that has none of its own yet.
+#[tauri::command]
+fn legacy_name() -> String {
+    Platform::legacy().author().unwrap_or_default().to_owned()
 }
 
 #[tauri::command]
@@ -179,7 +193,7 @@ async fn check_for_update() -> Result<Option<String>, String> {
 /// where WebView2 hands a popup its opener, PayPal's wallet can log the donor in.
 fn panel(handle: &AppHandle) -> tauri::Result<()> {
     let Some(config) = handle.config().app.windows.iter().find(|window| window.label == "main").cloned() else { return Ok(()) };
-    let builder = WebviewWindowBuilder::from_config(handle, &config)?;
+    let builder = WebviewWindowBuilder::from_config(handle, &config)?.title(instance::panel_title(env!("CARGO_PKG_VERSION")));
     #[cfg(windows)]
     let builder = builder.on_new_window(|url, _| {
         use tauri::webview::NewWindowResponse;
@@ -203,13 +217,17 @@ fn main() {
         })
         // Closing the panel only hides it, so the assistant keeps its share and its notes
         // until the person quits from the tray.
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && window.label() == "main"
-            {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
                 api.prevent_close();
                 let _ = window.hide();
             }
+            WindowEvent::Moved(to) if window.label() == shell::BAR => {
+                if let Some(shell) = window.try_state::<Arc<Shell>>() {
+                    shell.bar_moved(*to);
+                }
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             snapshot,
@@ -222,6 +240,8 @@ fn main() {
             set_tool,
             set_bar_colour,
             set_pen_width,
+            set_bar_shape,
+            legacy_name,
             toggle_note_list,
             save_note,
             delete_note,

@@ -1,15 +1,15 @@
 const KEY = 'knightsight-name'
 
-function read(): string {
+function stored(): string | null {
   try {
-    return localStorage.getItem(KEY) ?? ''
+    return localStorage.getItem(KEY)
   } catch {
-    return ''
+    return null
   }
 }
 
 /** The name that goes on new notes, kept on this device. */
-export const savedName = $state({ value: read() })
+export const savedName = $state({ value: stored() ?? '' })
 
 export function setName(name: string): void {
   savedName.value = name
@@ -18,4 +18,11 @@ export function setName(name: string): void {
   } catch {
     // Without storage the name holds until the window closes.
   }
+}
+
+/** Takes the name 1.x put on new notes while none is kept here yet. */
+export async function carryOverName(legacy: () => Promise<string>): Promise<void> {
+  if (stored() !== null) return
+  const name = (await legacy()).trim()
+  if (name && stored() === null) setName(name)
 }

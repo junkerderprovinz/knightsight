@@ -6,16 +6,18 @@ use std::fs;
 use std::io::BufReader;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
+use knightsight_app_core::bar::{self, Solid, Spot};
 use knightsight_app_core::keys::Hotkey;
 use knightsight_app_core::lang::Lang;
 use knightsight_app_core::rounds::Rounds;
 use knightsight_app_core::snapshot::{Action, ErrorCode, Snapshot, TargetKind};
 use knightsight_app_core::{App, Picture, overlay as mapping};
+use knightsight_desk::geometry::Rect;
 use knightsight_overlay::{Event, Frame, Overlay, Pick, Pinboard, Share};
 use knightsight_protocol::Reply;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -34,9 +36,10 @@ const PREVIEW_EVERY: u32 = 4;
 /// The box the preview is shrunk into, about twice the finder's size for dense screens.
 const PREVIEW_BOX: (u32, u32) = (640, 400);
 
-const BAR: &str = "bar";
+pub const BAR: &str = "bar";
 const BAR_SIZE: (f64, f64) = (760.0, 480.0);
-const BAR_INSET: i32 = 16;
+/// How often the bar asks whether the pointer is over something it draws.
+const HOVER: Duration = Duration::from_millis(30);
 
 pub struct Shell {
     app: Mutex<App>,
@@ -51,6 +54,11 @@ pub struct Shell {
     changes: AtomicU64,
     shown: Mutex<Shown>,
     hotkeys: OnceLock<Hotkeys>,
+    spot: Mutex<Spot>,
+    /// Whether the bar shows, read apart from `shown`, whose lock is held while it is placed.
+    bar_open: AtomicBool,
+    /// What the bar's page draws, the only part of its window that takes the mouse.
+    solids: Mutex<Vec<Solid>>,
 }
 
 /// What the page, the overlay and the bar were last given.
@@ -85,10 +93,11 @@ impl Shell {
         let version = env!("CARGO_PKG_VERSION");
         let desk = platform.desk_state();
         let folder = Platform::folder().or_else(|| handle.path().app_local_data_dir().ok());
-        let app = match folder {
+        let mut app = match folder {
             Some(folder) => App::open(version, desk, folder),
             None => App::new(version, desk),
         };
+        app.carry_over(&Platform::legacy());
         let shell = Arc::new(Shell {
             rounds: app.rounds(),
             app: Mutex::new(app),
@@ -100,6 +109,9 @@ impl Shell {
             changes: AtomicU64::new(0),
             shown: Mutex::new(Shown::default()),
             hotkeys: OnceLock::new(),
+            spot: Mutex::new(Spot::default()),
+            bar_open: AtomicBool::new(false),
+            solids: Mutex::new(Vec::new()),
         });
 
         let listener = shell.clone();
@@ -118,6 +130,8 @@ impl Shell {
         thread::spawn(move || port.serve_port());
         let ticker = shell.clone();
         thread::spawn(move || ticker.tick());
+        let hover = shell.clone();
+        thread::spawn(move || hover.follow_pointer());
         shell
     }
 
@@ -168,6 +182,7 @@ impl Shell {
         }
         let open = snapshot.pinboard.open;
         if shown.bar != open {
+            self.bar_open.store(open, Ordering::SeqCst);
             self.bar(open, chosen);
             shown.bar = open;
         }
@@ -199,21 +214,57 @@ impl Shell {
             // macOS allows a see-through window only through its private API.
             #[cfg(not(target_os = "macos"))]
             let builder = builder.transparent(true);
-            builder.build().ok()
+            let window = builder.build().ok()?;
+            Platform::keep_out_of_pictures(&window);
+            Some(window)
         });
         let Some(window) = window else { return };
         if !open {
             let _ = window.hide();
             return;
         }
+        let _ = window.set_size(LogicalSize::new(BAR_SIZE.0, BAR_SIZE.1));
         if let Some(share) = chosen {
             let area = Platform::area(share);
             let width = window.outer_size().map_or(0, |size| size.width as i32);
-            let x = area.x + (area.width - width).max(0) / 2;
-            let _ = window.set_position(PhysicalPosition::new(x, area.y + BAR_INSET));
+            let work = self.handle.monitor_from_point(f64::from(area.x), f64::from(area.y)).ok().flatten().map(|monitor| {
+                let work = monitor.work_area();
+                Rect::new(work.position.x, work.position.y, work.size.width as i32, work.size.height as i32)
+            });
+            let (x, y) = lock(&self.spot).place(area, width, work);
+            let _ = window.set_position(PhysicalPosition::new(x, y));
         }
-        let _ = window.set_size(LogicalSize::new(BAR_SIZE.0, BAR_SIZE.1));
         let _ = window.show();
+    }
+
+    /// The bar's window moved, by the person dragging it or by being placed.
+    pub fn bar_moved(&self, to: PhysicalPosition<i32>) {
+        if let (true, Some(share)) = (self.bar_open.load(Ordering::SeqCst), *lock(&self.chosen)) {
+            lock(&self.spot).moved((to.x, to.y), Platform::area(share));
+        }
+    }
+
+    pub fn set_bar_shape(&self, solids: Vec<Solid>) {
+        *lock(&self.solids) = solids;
+    }
+
+    // The bar's window is larger than what it draws, so wherever the pointer is not over one of
+    // its boxes the window lets the mouse through to the share beneath.
+    fn follow_pointer(self: Arc<Self>) {
+        let mut through = false;
+        loop {
+            thread::sleep(HOVER);
+            if !self.bar_open.load(Ordering::SeqCst) {
+                continue;
+            }
+            let Some(window) = self.handle.get_webview_window(BAR) else { continue };
+            let (Ok(pointer), Ok(at), Ok(scale)) = (window.cursor_position(), window.inner_position(), window.scale_factor()) else { continue };
+            let (x, y) = ((pointer.x - f64::from(at.x)) / scale, (pointer.y - f64::from(at.y)) / scale);
+            let pass = !bar::holds(&lock(&self.solids), x, y);
+            if pass != through && window.set_ignore_cursor_events(pass).is_ok() {
+                through = pass;
+            }
+        }
     }
 
     fn on_overlay(&self, event: Event) {
@@ -413,7 +464,12 @@ impl Shell {
             }
         }
         let reply = self.platform.answer(line, &self.rounds);
-        self.update(|_| ());
+        let click = self.platform.take_click();
+        self.update(|app| {
+            if let Some((x, y)) = click {
+                app.clicked(x, y);
+            }
+        });
         reply
     }
 

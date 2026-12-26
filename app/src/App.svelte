@@ -2,7 +2,9 @@
   import { onMount } from 'svelte'
   import { connect } from './lib/backend'
   import { idleSnapshot, type Backend, type Snapshot } from './lib/backend/types'
+  import { carryOverName } from './lib/name.svelte'
   import PinboardView from './pinboard/PinboardView.svelte'
+  import { watchShape } from './pinboard/shape'
   import Shell from './Shell.svelte'
 
   let { view }: { view: 'panel' | 'bar' } = $props()
@@ -32,12 +34,20 @@
         backend = connected
         stop = connected.watch((next) => (snap = next))
         snap = await connected.load()
+        void carryOverName(() => connected.legacyName()).catch(() => {})
       })
       .catch(() => {
         snap ??= idleSnapshot(__APP_VERSION__)
         unreachable = true
       })
     return () => stop?.()
+  })
+
+  $effect(() => {
+    const root = document.getElementById('app')
+    if (view !== 'bar' || !backend || !root) return
+    const to = backend
+    return watchShape(root, (solids) => void to.setBarShape(solids).catch(() => {}))
   })
 </script>
 

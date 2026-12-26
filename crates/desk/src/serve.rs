@@ -30,11 +30,19 @@ impl<F: FnMut(&Notes) -> Map<String, Value>> Pinboard for F {
 pub struct Share<D> {
     pub desk: D,
     elements: Vec<Element>,
+    /// The size of the last look's picture, which points count in.
+    seen: Option<(u32, u32)>,
+    clicked: Option<(f64, f64)>,
 }
 
 impl<D: Desk> Share<D> {
     pub fn new(desk: D) -> Self {
-        Share { desk, elements: Vec::new() }
+        Share { desk, elements: Vec::new(), seen: None, clicked: None }
+    }
+
+    /// Where the last click went, as fractions of the share's width and height, told once.
+    pub fn take_click(&mut self) -> Option<(f64, f64)> {
+        self.clicked.take()
     }
 
     fn reply(&mut self, request: Request) -> Result<Reply, Refusal> {
@@ -42,6 +50,7 @@ impl<D: Desk> Share<D> {
             Request::Look => {
                 let look = self.desk.look()?;
                 self.elements = look.elements.clone();
+                self.seen = Some((look.width, look.height));
                 return Ok(Reply {
                     ok: true,
                     image: Some(STANDARD.encode(&look.png)),
@@ -66,6 +75,9 @@ impl<D: Desk> Share<D> {
             Request::Notes(_) => unreachable!("notes are answered before a share is asked"),
         };
         let message = self.desk.act(&action)?;
+        if let (Action::Click { x, y, .. }, Some((width, height))) = (&action, self.seen) {
+            self.clicked = Some(((x / f64::from(width.max(1))).clamp(0.0, 1.0), (y / f64::from(height.max(1))).clamp(0.0, 1.0)));
+        }
         Ok(Reply { ok: true, message: Some(message), ..Reply::default() })
     }
 
@@ -336,6 +348,31 @@ mod tests {
         let mut share = Share::new(FakeDesk { refusal: Some(Refusal::new("The point lies outside the share.")), ..Default::default() });
         let reply = ask(&mut share, json!({"cmd": "click", "x": 1, "y": 1}));
         assert_eq!(serde_json::to_value(&reply).unwrap(), json!({"ok": false, "error": "The point lies outside the share."}));
+    }
+
+    #[test]
+    fn a_click_tells_where_it_went_on_the_last_look_once() {
+        let mut share = Share::new(FakeDesk { elements: vec![button("e1", 20, 0, 20, 6)], ..Default::default() });
+        ask(&mut share, json!({"cmd": "look"}));
+        ask(&mut share, json!({"cmd": "click", "x": 10, "y": 15}));
+        assert_eq!(share.take_click(), Some((0.25, 0.5)));
+        assert_eq!(share.take_click(), None);
+        ask(&mut share, json!({"cmd": "click", "ref": "e1", "right": true}));
+        assert_eq!(share.take_click(), Some((0.75, 0.1)));
+    }
+
+    #[test]
+    fn no_click_is_told_without_a_look_or_after_a_refusal() {
+        let mut share = Share::new(FakeDesk::default());
+        ask(&mut share, json!({"cmd": "click", "x": 10, "y": 15}));
+        assert_eq!(share.take_click(), None);
+        ask(&mut share, json!({"cmd": "look"}));
+        ask(&mut share, json!({"cmd": "click", "ref": "e9"}));
+        ask(&mut share, json!({"cmd": "scroll", "x": 10, "y": 15, "amount": 1}));
+        assert_eq!(share.take_click(), None);
+        share.desk.refusal = Some(Refusal::new("The point lies outside the share."));
+        ask(&mut share, json!({"cmd": "click", "x": 10, "y": 15}));
+        assert_eq!(share.take_click(), None);
     }
 
     #[test]
