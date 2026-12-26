@@ -4,10 +4,10 @@
  *   knightsight-banner.svg/.png       light, logo, name and claim  (README)
  *   knightsight-banner-dark.svg/.png  dark, logo, name and claim   (README, GitHub dark)
  *   knightsight-banner-logo.svg/.png  light, logo only
+ *   logo.png, icon.png                the logo alone at 1024 and 512 px
  *
- * The logo is logo.png, which render-logo.ps1 draws from the program's own code; its steel
- * greys read on either background. Text becomes SVG paths, so the SVG renders the same
- * everywhere without the fonts.
+ * Everything starts from logo-knightsight.svg, whose steel greys read on either background.
+ * Text becomes SVG paths, so the SVG renders the same everywhere without the fonts.
  *
  * The name is set in Bree Serif Regular and the claim in Bree Light. Neither is committed, so
  * HOUSE_FONTS (default %LOCALAPPDATA%\halleluja-fonts) must hold them as TTF.
@@ -67,6 +67,10 @@ const namePath = pathData(nameFont.getPath(NAME, 0, 0, nameSize));
 const claimPath = pathData(claimFont.getPath(CLAIM, 0, 0, claimSize));
 if (/NaN/.test(namePath + claimPath)) throw new Error("a glyph came out as NaN");
 
+const master = readFileSync(join(__dir, "logo-knightsight.svg"));
+for (const [name, size] of [["logo", 1024], ["icon", 512]]) {
+  writeFileSync(join(__dir, `${name}.png`), new Resvg(master, { fitTo: { mode: "width", value: size } }).render().asPng());
+}
 const logo = `data:image/png;base64,${readFileSync(join(__dir, "logo.png")).toString("base64")}`;
 const image = (x, y) => `<image x="${x}" y="${y}" width="${LOGO}" height="${LOGO}" href="${logo}"/>`;
 
