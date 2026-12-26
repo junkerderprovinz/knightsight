@@ -32,6 +32,7 @@ fn serve() -> Result<(), Error> {
     if system::own_session()? == system::console_session() {
         return Ok(());
     }
+    knightsight_desk::win32::become_dpi_aware();
     pipe::serve()
 }
 

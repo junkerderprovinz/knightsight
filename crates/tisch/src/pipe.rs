@@ -3,12 +3,13 @@
 //! server sits in the child session, so a pipe squatted by someone else is refused.
 
 use crate::Error;
+use crate::screen::{self, Screen};
 use crate::system::{current_user, own_session, process_user};
 use crate::wire::{LineReader, Reply, Request, WireError, encode, pipe_name, pipe_sddl};
 use std::fs::File;
 use std::io::Write;
+use knightsight_desk::Share;
 use std::os::windows::io::FromRawHandle;
-use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{
@@ -44,7 +45,7 @@ pub fn request(session: u32, request: &Request) -> Result<Reply, Error> {
     }
 
     (&pipe).write_all(&encode(request)).map_err(Error::Io)?;
-    LineReader::new(&pipe).read()?.ok_or(Error::Wire(WireError::Truncated))
+    LineReader::replies(&pipe).read()?.ok_or(Error::Wire(WireError::Truncated))
 }
 
 fn open(name: &HSTRING) -> Result<HANDLE, Error> {
@@ -74,7 +75,8 @@ fn open(name: &HSTRING) -> Result<HANDLE, Error> {
     }
 }
 
-/// Answers clients one at a time until the session ends.
+/// Answers clients one at a time until the session ends. The share outlives each client, so
+/// the refs of one look still hold for the next request.
 pub fn serve() -> Result<(), Error> {
     let user = current_user()?;
     let session = own_session()?;
@@ -94,6 +96,7 @@ pub fn serve() -> Result<(), Error> {
         bInheritHandle: false.into(),
     };
 
+    let mut share = None;
     let result = loop {
         // A new first instance each round, so a second helper in the same session gives up.
         let handle = unsafe {
@@ -121,34 +124,26 @@ pub fn serve() -> Result<(), Error> {
             && process_user(client).is_ok_and(|client_user| client_user == user);
         if trusted {
             // A broken client only ends its own connection.
-            let _ = answer(&pipe, session);
+            let _ = answer(&pipe, session, &mut share);
         }
     };
     unsafe { LocalFree(Some(HLOCAL(descriptor.0))) };
     result
 }
 
-fn answer(pipe: &File, session: u32) -> Result<(), Error> {
+fn answer(pipe: &File, session: u32, share: &mut Option<Share<Screen>>) -> Result<(), Error> {
     let mut reader = LineReader::new(pipe);
     while let Some(request) = reader.read::<Request>()? {
         let reply = match request {
             Request::Ping => Reply::Pong { session },
-            Request::Run { program, args, dir } => start(&program, &args, dir.as_deref()),
+            Request::Run { program, args, dir } => match screen::run(&program, &args, dir.as_deref()) {
+                Ok(pid) => Reply::Started { pid },
+                Err(error) => Reply::Failed { error },
+            },
+            Request::Share { line } => Reply::Answer { answer: Box::new(screen::answer(&line, share)) },
         };
         let mut writer = pipe;
         writer.write_all(&encode(&reply)).map_err(Error::Io)?;
     }
     Ok(())
-}
-
-fn start(program: &str, args: &[String], dir: Option<&str>) -> Reply {
-    let mut command = Command::new(program);
-    command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    if let Some(dir) = dir {
-        command.current_dir(dir);
-    }
-    match command.spawn() {
-        Ok(child) => Reply::Started { pid: child.id() },
-        Err(err) => Reply::Failed { error: format!("{program}: {err}") },
-    }
 }
