@@ -10,6 +10,11 @@ body {
   font-family: var(--font-sans);
 }
 
+html[data-view='bar'],
+html[data-view='bar'] body {
+  background: transparent;
+}
+
 body {
   box-sizing: border-box;
 }

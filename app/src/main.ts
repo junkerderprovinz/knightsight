@@ -9,6 +9,7 @@ import { wireTooltips } from '@glimstone/core/tooltip'
 import { applyStoredLook } from './lib/look.svelte'
 import { lang } from './lib/locale.svelte'
 import { glyphForKey } from './lib/icons'
+import { takeView } from './lib/view'
 import App from './App.svelte'
 
 const root = document.getElementById('app')
@@ -29,5 +30,4 @@ for (const type of ['pointerover', 'focusin'] as const) {
   })
 }
 
-const view = new URLSearchParams(location.search).get('view') === 'bar' ? 'bar' : 'panel'
-mount(App, { target: root, props: { view } })
+mount(App, { target: root, props: { view: takeView(location.search) } })
