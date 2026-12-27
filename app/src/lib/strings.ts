@@ -583,3 +583,9 @@ export const keyNames: Record<'en' | 'de', Record<string, string>> = {
     del: 'Entf',
   },
 }
+
+// On a Mac the modifiers keep the names printed on its keys, in German too.
+export const macKeyNames: Record<'en' | 'de', Record<string, string>> = {
+  en: { control: 'Ctrl', ctrl: 'Ctrl', strg: 'Ctrl', alt: 'Option', option: 'Option', opt: 'Option', cmd: 'Cmd', command: 'Cmd', meta: 'Cmd' },
+  de: { control: 'Ctrl', ctrl: 'Ctrl', strg: 'Ctrl', alt: 'Alt', option: 'Alt', opt: 'Alt', cmd: 'Cmd', command: 'Cmd', meta: 'Cmd' },
+}

@@ -10,6 +10,8 @@ export function shortcuts(mac: boolean): Shortcuts {
     : { pinboard: ['ctrl', 'shift', 'a'], stop: ['ctrl', 'alt', 'shift', 'x'] }
 }
 
-const here = shortcuts(globalThis.navigator?.userAgent.includes('Mac') ?? false)
+export const ON_MAC = globalThis.navigator?.userAgent.includes('Mac') ?? false
+
+const here = shortcuts(ON_MAC)
 export const PINBOARD_KEYS = here.pinboard
 export const STOP_KEYS = here.stop

@@ -1,4 +1,5 @@
-import { de, en, keyNames, type Key, type Strings } from './strings'
+import { ON_MAC } from './keys'
+import { de, en, keyNames, macKeyNames, type Key, type Strings } from './strings'
 
 export type Lang = 'en' | 'de'
 export type Params = Record<string, string | number>
@@ -27,8 +28,8 @@ export function plural(lang: Lang, base: PluralKey, count: number, params?: Para
 }
 
 /** A chord such as ["ctrl", "s"] in the language's own key names: Strg+S. */
-export function keyChord(lang: Lang, keys: readonly string[]): string {
-  const names = keyNames[lang]
+export function keyChord(lang: Lang, keys: readonly string[], mac = ON_MAC): string {
+  const names = mac ? { ...keyNames[lang], ...macKeyNames[lang] } : keyNames[lang]
   return keys
     .map((key) => {
       const known = names[key.toLowerCase()]
