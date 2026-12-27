@@ -2,8 +2,7 @@ name: Rust on Linux
 
 # Builds the Rust panel for x64 and ARM64: the AppImage, the plain zip with the panel and
 # knightsight-mcp, and the Flatpak bundle made from the same build. Each architecture stays as
-# an artifact, so rust.yml proves every push packages and release-rust.yml attaches the same
-# files.
+# an artifact, so rust.yml proves every push packages and release.yml attaches the same files.
 on:
   workflow_call:
 
@@ -108,12 +107,15 @@ jobs:
           name: deb-linux-${{ matrix.arch }}
           path: linux/flatpak
 
+      - name: Check the metainfo
+        run: flatpak-builder-lint appstream linux/data/$ID.metainfo.xml
+
       - name: Build
         run: |
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --user --disable-rofiles-fuse --install-deps-from=flathub --force-clean \
             --state-dir=linux/flatpak/.state --repo=linux/flatpak/.repo \
-            linux/flatpak/.build linux/flatpak/$ID.rust.yml
+            linux/flatpak/.build linux/flatpak/$ID.yml
 
       - name: Bundle
         run: |

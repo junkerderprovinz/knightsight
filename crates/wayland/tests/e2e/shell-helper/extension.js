@@ -1,4 +1,4 @@
-// Lets smoke_wayland.py steer the headless shell through its Eval method: where windows
+// Lets driver.py steer the headless shell through its Eval method: where windows
 // are, moving them and a pointer of its own. It puts the shell in unsafe mode, which Eval
 // and the screenshot service need, so it belongs in a throwaway test session only.
 import Clutter from 'gi://Clutter';

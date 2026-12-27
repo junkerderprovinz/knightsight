@@ -1,12 +1,9 @@
-dist/
-obj/
-.build/
-__pycache__/
-# What flatpak-builder and linux/package.sh leave behind in the clone.
+# What flatpak-builder leaves behind in the clone.
+/linux/flatpak/.build/
 /linux/flatpak/.state/
 /linux/flatpak/.repo/
+/linux/flatpak/knightsight.deb
 *.flatpak
-knightsight-linux-*.zip
 /target/
 # The panel's front end and its Tauri shell.
 /app/node_modules/

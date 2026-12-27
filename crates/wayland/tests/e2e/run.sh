@@ -9,7 +9,7 @@ out=$(cd "${1:-e2e}" && pwd)
 home=$(mktemp -d)
 mkdir -m 700 "$home/run"
 mkdir -p "$home/config/glib-2.0/settings" "$home/data/gnome-shell/extensions"
-cp -r "$repo/linux/tests/shell-helper" "$home/data/gnome-shell/extensions/smoke-helper@knightsight.test"
+cp -r "$here/shell-helper" "$home/data/gnome-shell/extensions/smoke-helper@knightsight.test"
 cat > "$home/config/glib-2.0/settings/keyfile" <<'EOF'
 [org/gnome/shell]
 enabled-extensions=['smoke-helper@knightsight.test']

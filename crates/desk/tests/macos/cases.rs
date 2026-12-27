@@ -50,7 +50,7 @@ const CASES: &[(&str, fn())] = &[
 fn program() -> &'static PathBuf {
     static BUILT: OnceLock<PathBuf> = OnceLock::new();
     BUILT.get_or_init(|| {
-        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../macos/e2e/Target.swift");
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/macos/Target.swift");
         let program = env::temp_dir().join("knightsight-desk-target");
         let built = Command::new("swiftc").arg("-O").arg("-o").arg(&program).arg(&source).status().expect("swiftc runs");
         assert!(built.success(), "the target builds");
