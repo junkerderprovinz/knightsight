@@ -76,54 +76,6 @@
       </description>
       <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.2.0</url>
     </release>
-    <release version="1.1.8" date="2026-12-26">
-      <description>
-        <p>Typing into a shared Firefox window works again on Windows when another Firefox window is in front. The Linux build has no changes.</p>
-      </description>
-      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.1.8</url>
-    </release>
-    <release version="1.1.7" date="2026-12-09">
-      <description>
-        <p>Marking in WebView2 and Chromium windows works again on Windows. The Linux build has no changes.</p>
-      </description>
-      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.1.7</url>
-    </release>
-    <release version="1.1.6" date="2026-12-08">
-      <description>
-        <p>Each pinned note keeps a picture of the screen it was pinned on, so notes from different screens of an app each come with their own.</p>
-      </description>
-      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.1.6</url>
-    </release>
-    <release version="1.1.5" date="2026-12-07">
-      <description>
-        <p>The pinboard has a pen for freehand drawing with any stroke width from 1 to 24 px, and notes no longer ask for a kind.</p>
-      </description>
-      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.1.5</url>
-    </release>
-    <release version="1.1.4" date="2026-11-29">
-      <description>
-        <p>On Windows the assistant can click with the real pointer, which a page's file button needs, and its keys reach the file picker that opens.</p>
-      </description>
-      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.1.4</url>
-    </release>
-    <release version="1.1.3" date="2026-11-29">
-      <description>
-        <p>Notes on the pinboard and notes you sent are kept on disk until the assistant has them, so a crash or a restart no longer loses them. Linux gets an AppImage, and the Windows taskbar shows the logo when KnightSight runs from a network drive.</p>
-      </description>
-      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.1.3</url>
-    </release>
-    <release version="1.1.2" date="2026-11-19">
-      <description>
-        <p>The version number shows in the panel's title bar on Windows and in the properties of KnightSight.exe, and the app icon keeps a little transparent margin around it. Notes you send are kept on disk until the assistant fetches them, so closing KnightSight no longer loses them.</p>
-      </description>
-      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.1.2</url>
-    </release>
-    <release version="1.1.1" date="2026-11-18">
-      <description>
-        <p>Escape no longer closes the pinboard on Windows, it puts the tool down and lets the mouse through to the shared window. KnightSight comes back to the front after you pick a window or a region, and the stop button pulses while you share.</p>
-      </description>
-      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.1.1</url>
-    </release>
     <release version="1.1.0" date="2026-11-18">
       <description>
         <p>The pinboard: while you share, mark controls, pins or areas of the share, write a note to them and send them to your assistant, or tell it everything fits. A look lists the controls inside the share, a Screen button shares a whole monitor, a yellow pointer shows where your assistant acts on X11, and a new panel shows the share as a small live picture.</p>

@@ -14,121 +14,34 @@ KnightSight is rewritten from scratch, with a new panel on Windows, macOS and Li
 - **Windows on ARM.** `KnightSight-arm64.exe` runs natively on ARM PCs.
 - **An installer for Windows.** `KnightSight_1.2.0_x64-setup.exe` adds KnightSight to the Start menu for your user. The portable `KnightSight.exe` is still there, and both keep your notes where they always were.
 - **A desk of its own for your assistant (Windows).** Set it up once in the settings, and your assistant works in a hidden second Windows session while your mouse and keyboard stay yours.
+- **An AppImage for Linux.** Beside the zip and the Flatpak, each release carries `knightsight-linux-amd64.AppImage` and an ARM64 build, one file that runs without installing anything.
+- **A pen on the pinboard.** Pen (S) draws freehand on the share. A drawing gets a note like any other mark, and with Shift held you can add one to a note that already has other spots. Undo stroke, or Ctrl+Z (Cmd+Z on a Mac) in the empty note, takes the last stroke back, and drawing never clicks anything in the window underneath.
+- **Any stroke width from 1 to 24 px.** While the pen is in hand, a slider beside it sets the width, and KnightSight remembers it. Your assistant gets each drawing with its place, a picture and every stroke with its width and points.
+- **Every note keeps its own screen.** Pin one note on a dialog and the next on the settings page behind it, and each note's marks sit on a picture of the screen you pinned it on. Your assistant is told which notes are on which picture. On Windows and on Linux with X11, notes in a shared screen region go on the picture taken when you send them.
+- **Uploads through a page's file button (Windows).** A browser opens its file picker only for a click a person made. `click` and `steps` take `foreground`, which brings the shared window forward for a moment, clicks with the real pointer and then hands your window and pointer back.
+- **Keys reach an open dialog (Windows).** While the shared window waits on a dialog of its own, such as a file picker, `type` and `key` go to that dialog, and `look` names it.
 
 ## 🎨 Design
 
 - **A new panel.** It looks and works the same on Windows, macOS and Linux.
+- **Notes have no kind any more.** The Bug, Wish and Question buttons are gone from the note card and from what your assistant reads. Notes pinned with an earlier version still come back.
+- **Each sort of mark has its own colour:** a marked element yellow, a pin orange, an area violet and a drawing pink.
 
 ## ⚡ Improved
 
 - **KnightSight stays in the tray.** Closing the panel tucks it away, and the share and your notes stay until you quit from the tray. Stop in the tray menu ends the share, just like Ctrl+Alt+Shift+X.
 - **The pinboard's tool bar on macOS and Linux.** Mark, Pin, Area and Pen sit in the same bar over the share as on Windows.
-- **Flatpak users move over by themselves.** `flatpak update` brings the new version under the same app ID.
-
-## v1.1.8 (2026-12-26)
-
-On Windows, text your assistant types lands in the shared Firefox window, even when another Firefox window is in front.
-
-## 🐛 Fixed
-
-- **Typing and scrolling reached the wrong Firefox window (Windows).** All Firefox windows share one input thread. With one Firefox window shared and another in front, typed text and scrolling with the arrow keys could land in the one in front. When the input focus sits outside the shared window, KnightSight brings the shared window forward for a moment and types or scrolls there.
-
-## ⚡ Improved
-
-- **Flatpak updates.** The guide shows how to add the junkerderprovinz Flatpak repository, so new versions come with `flatpak update`.
-
-## v1.1.7 (2026-12-09)
-
-On Windows, Mark reaches the page inside WebView2 and Chromium windows again, even after Chromium has switched its accessibility off.
-
-## 🐛 Fixed
-
-- **Mark and look reach the page in WebView2 and Chromium windows (Windows).** Chromium links a page into its window's list of controls only while its accessibility is on, and it turns that off again after a while. From then on, Mark found the window but nothing on the page. KnightSight also reads the page from the window Chromium draws it into, so you can mark its cards, buttons and links, and your assistant sees them in a look.
-
-## v1.1.6 (2026-12-08)
-
-Notes you pin while clicking through an app each keep the screen they were pinned on. On Windows the pinboard holds still over desktop apps, and Mark reaches the cards and sections of a page inside a WebView2 window.
-
-## ✨ Added
-
-- **Every note keeps its own screen.** Pin one note on a dialog and the next on the settings page behind it, and each note's marks sit on a picture of the screen you pinned it on. Until now they all landed on the one picture taken when you sent the notes. Your assistant gets one picture per screen and is told which notes are on which, and the saved HTML page shows each picture with its notes. On Windows and on Linux with X11, notes in a shared screen region still go on the picture taken when you send them.
-
-## 🐛 Fixed
-
-- **The pinboard flickered over desktop apps (Windows).** Selecting something in a shared app window made the pinboard and the note card flicker, because KnightSight took one of its own hidden windows for another program's and kept restacking the marks. The marks stay put over the share.
-- **Cards and sections in WebView2 and Chromium windows can be marked (Windows).** Windows leaves these parts of a page out of its list of controls, so Mark could only reach the buttons, links and text inside them.
-
-## v1.1.5 (2026-12-07)
-
-The pinboard has a pen now: circle a spot or strike something out on the share, and your assistant gets every stroke. Notes no longer ask whether they are a bug, a wish or a question.
-
-## ✨ Added
-
-- **A pen on the pinboard.** Pen (S) draws freehand on the share, on Windows, macOS and Linux. A drawing gets a note like any other mark, and with Shift held you can add one to a note that already has other spots. Undo stroke, or Ctrl+Z (Cmd+Z on a Mac) in the empty note, takes the last stroke back. Drawing never clicks anything in the window underneath.
-- **Any stroke width from 1 to 24 px.** While the pen is in hand, a small menu beside it has a slider and a sample line in the width you pick. KnightSight remembers the width.
-- **Your assistant gets the whole drawing.** Each drawing arrives with its place, a picture and every stroke with its width and points. The saved HTML page lists the widths under the picture.
-
-## 🎨 Changed
-
-- **Notes have no kind any more.** The Bug, Wish and Question buttons are gone from the note card, and so is the label in the saved page and in what your assistant reads. Notes you pinned with an earlier version still come back.
-- **Each sort of mark has its own colour,** as on the web pinboard: a marked element yellow, a pin orange, an area violet and a drawing pink. On Windows the pen wears GlimStone's pencil glyph and Mark its note glyph.
-
-## v1.1.4 (2026-11-29)
-
-Your assistant can upload files now: on Windows a click can come from the real pointer, and keys reach the file picker it opens.
-
-## ✨ Added
-
-- **Uploads through a page's file button (Windows).** A browser opens its file picker only for a click a person made. `click` and `steps` take `foreground`, which brings the shared window forward for a moment, clicks with the real pointer and then hands your window and pointer back.
-- **Keys reach an open dialog (Windows).** While the shared window waits on a dialog of its own, such as a file picker, `type` and `key` go to that dialog, and `look` names it. The assistant types a path, presses Enter and the file is on the page.
-
-## v1.1.3 (2026-11-29)
-
-KnightSight holds on to every note now, the ones on the pinboard as well as the ones you sent, until your assistant has them. Linux gets an AppImage, and the taskbar shows the logo wherever KnightSight starts from.
-
-## ✨ Added
-
-- **An AppImage for Linux.** Beside the zip and the Flatpak, each release carries `knightsight-linux-amd64.AppImage` and an ARM64 build, one file that runs without installing anything. The panel also runs on GTK 4.6, so Ubuntu 22.04 works.
-
-## 🐛 Fixed
-
-- **Pinned notes survive a closed KnightSight.** Each note goes to disk the moment you pin or edit it. After a crash, a restart or a sleep that KnightSight did not wake up from, the panel says how many notes from last time are waiting, and they are back on the pinboard as soon as you share the same window or region again.
-- **Sent notes wait until your assistant confirms them.** A round stays on disk until the assistant says it has read it, so an answer lost on the way comes again. Rounds you send while the assistant cannot be reached wait in turn and arrive together, where a newer one used to replace the one before.
-- **A busy port no longer looks like KnightSight is gone.** If another program holds the port the assistant talks to, KnightSight keeps trying until it is free. The assistant can now tell a KnightSight that runs but does not answer from one that is not running.
-- **The taskbar shows the logo when KnightSight runs from a network drive.** Started from a share, the taskbar button showed a blank icon, because Windows could not read the icon from the file there. The window now tells the taskbar its own app id, icon and how to start it again.
-
-## v1.1.2 (2026-11-19)
-
-KnightSight keeps the notes you send until they are picked up, tells you which version you are running, and its icon sits a little smaller.
-
-## 🎨 Design
-
-- **The app icon has room to breathe.** It keeps a little transparent margin, so it no longer looks larger than the icons beside it.
-
-## ⚡ Improved
-
-- **The version is in sight.** On Windows the panel's title bar shows it next to the name, and the properties of KnightSight.exe list it as file and product version.
-
-## 🐛 Fixed
-
-- **Sent notes survive a closed KnightSight.** A round you sent stays on disk until the assistant fetches it, so quitting KnightSight or a crash no longer loses it. It comes back with the next start.
-
-## v1.1.1 (2026-11-18)
-
-The pinboard stays put when you stop marking, and KnightSight comes back to the front once you pick what to share.
-
-## 🎨 Design
-
-- **The stop button breathes while you share.** A soft pulse in the accent colour shows the share is open. With reduced motion it keeps a steady tint.
-- **The note card and the note list have no edge line**, only their shadow.
-
-## ⚡ Improved
-
+- **Flatpak users move over by themselves.** `flatpak update` brings the new version under the same app ID, once the junkerderprovinz Flatpak repository is added as the guide shows.
 - **KnightSight comes back after a pick.** Once you click a window or draw a region, the panel returns to the front, so Start sharing is right there.
+- **The version is in sight.** The panel's title shows it next to the name, and on Windows the properties of KnightSight.exe list it as file and product version.
 
 ## 🐛 Fixed
 
-- **Escape no longer closes the pinboard on Windows.** It closes an open note or puts the tool down, the same as clicking the chosen tool again. With no tool in hand your notes stay on the share and the mouse reaches the window under them, so you can click around and scroll between notes. A click on a note's badge still opens it, and a tool on the bar picks up where you left off. The close button on the bar closes the pinboard.
+- **Escape no longer closes the pinboard.** It closes an open note or puts the tool down. With no tool in hand your notes stay on the share and the mouse reaches the window under them. The close button on the bar closes the pinboard.
+- **Notes survive a closed KnightSight.** Each note goes to disk the moment you pin or edit it, and after a crash or a restart the panel says how many notes from last time are waiting. A round you send stays on disk until your assistant says it has read it, and rounds sent while it cannot be reached arrive together.
+- **A busy port no longer looks like KnightSight is gone.** If another program holds the port the assistant talks to, KnightSight keeps trying until it is free, and the assistant can tell a KnightSight that does not answer from one that is not running.
+- **Mark and look reach the page in WebView2 and Chromium windows (Windows).** KnightSight also reads the page from the window Chromium draws it into, so cards, sections, buttons and links can be marked even after Chromium has switched its accessibility off.
+- **Typing and scrolling reach the shared Firefox window (Windows).** All Firefox windows share one input thread, so text could land in another Firefox window in front. When the input focus sits outside the shared window, KnightSight brings the shared window forward for a moment and types or scrolls there.
 
 ## v1.1.0 (2026-11-18)
 
