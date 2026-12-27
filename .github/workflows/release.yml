@@ -1,71 +1,68 @@
 name: Release
 
-# Fires on a 1.x version tag, builds KnightSight for Windows, macOS and Linux and
-# publishes the hand-written notes as the GitHub release, with every build, the MCP
-# server and their checksums. A failed build leaves no release; re-running the
-# failed jobs finishes it.
+# Fires on a version tag, builds KnightSight for Windows and Linux on x64 and ARM64 and for
+# macOS as one app for Apple silicon and Intel, and publishes the hand-written notes as the
+# GitHub release, with the portable exe, the installer, the macOS zip, the AppImage, the
+# Flatpak, the Linux zip, both MCP servers and their checksums. A failed build leaves no
+# release; re-running the failed jobs finishes it.
+#
+# Started by hand, it builds and checks the same files for the version in Cargo.toml and keeps
+# them as an artifact instead of publishing them, to try a version before its tag.
 on:
   push:
     tags:
-      - "v1.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  notes:
+  check:
     # While GitHub's runners are all busy, GitHub-Runner sets CI_RUNNER and own
     # events run on its fallback runner. Pull requests from forks never do.
     runs-on: ${{ (contains(fromJSON('["push", "release", "workflow_dispatch", "schedule"]'), github.event_name) || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Check that the notes exist
+      # The Flatpak takes its version from the newest release in the metainfo, and the Node MCP
+      # server reports its own, so each of them has to say what the tag says.
+      - name: Check that the notes exist and every version matches
         run: |
           set -eu
-          notes=".github/release-notes/${GITHUB_REF_NAME}.md"
+          crates=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          tag=$GITHUB_REF_NAME
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            tag=v$crates
+          fi
+          notes=".github/release-notes/$tag.md"
           if [ ! -s "$notes" ]; then
             echo "no release notes at $notes" >&2
             echo "A release without notes is a tag, and a tag is not a release." >&2
             exit 1
           fi
+          app=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' app/package.json)
+          node=$(sed -n "s/.*serverInfo: { name: 'knightsight', version: '\([^']*\)' }.*/\1/p" mcp/knightsight-mcp.mjs)
+          metainfo=$(sed -n 's|.*<release version="\([^"]*\)".*|\1|p' linux/data/io.github.junkerderprovinz.knightsight.metainfo.xml | head -1)
+          for found in "Cargo.toml $crates" "app/package.json $app" "knightsight-mcp.mjs $node" "metainfo $metainfo"; do
+            if [ "v${found#* }" != "$tag" ]; then
+              echo "::error::${found% *} says ${found#* }, the release is $tag"
+              exit 1
+            fi
+          done
+          echo "every file says $tag"
 
   windows:
-    needs: notes
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Check that the version matches the tag
-        shell: bash
-        run: |
-          set -eu
-          version=$(sed -n 's/.*const string Version = "\(.*\)";.*/\1/p' src/KnightSight.cs)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::KnightSight.cs says $version, the tag says $GITHUB_REF_NAME"
-            exit 1
-          fi
-
-      - name: Build KnightSight.exe
-        shell: powershell
-        run: .\build.ps1
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: knightsight-windows
-          path: dist/KnightSight.exe
-          if-no-files-found: error
+    needs: check
+    uses: ./.github/workflows/rust-windows.yml
 
   macos:
-    needs: notes
-    uses: ./.github/workflows/macos.yml
-    with:
-      version: ${{ github.ref_name }}
+    needs: check
+    uses: ./.github/workflows/rust-macos.yml
 
   linux:
-    needs: notes
-    uses: ./.github/workflows/linux.yml
+    needs: check
+    uses: ./.github/workflows/rust-linux.yml
 
   publish:
     needs: [windows, macos, linux]
@@ -76,33 +73,46 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Check the MCP server
-        run: node --check mcp/knightsight-mcp.mjs
-
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          path: artifacts
+          path: dist
+          pattern: knightsight-*
           merge-multiple: true
+
+      # Many assistants are registered with the Node server, and it is the one for an assistant
+      # on macOS.
+      - name: Check and test the Node MCP server
+        run: |
+          node --check mcp/knightsight-mcp.mjs
+          node --test mcp/knightsight-mcp.test.mjs
 
       - name: Checksums
         run: |
           set -eu
-          mkdir -p dist
-          # A failed smoke test of an earlier attempt leaves its screenshots among the artifacts.
-          cp artifacts/*.exe artifacts/*.zip artifacts/*.AppImage artifacts/*.flatpak mcp/knightsight-mcp.mjs dist/
+          cp mcp/knightsight-mcp.mjs dist/
           (cd dist && sha256sum * > checksums.txt)
           cat dist/checksums.txt
 
       - name: Publish
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/publish-release.sh dist/*
+
+      - name: Keep the files of the trial run
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-files
+          path: dist/*
+          if-no-files-found: error
 
   # The Flatpak repository rebuilds from the newest release of every app and
   # would otherwise only see this one on its weekly run. A job of its own, so
   # an expired token cannot hold up the release.
   flatpak-repo:
     needs: publish
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

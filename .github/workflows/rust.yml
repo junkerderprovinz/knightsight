@@ -2,9 +2,9 @@ name: Rust
 
 on:
   push:
-    branches: [rust, "rust-*"]
+    branches: [main, rust, "rust-*"]
   pull_request:
-    branches: [rust]
+    branches: [main, rust]
 
 permissions:
   contents: read
@@ -117,6 +117,18 @@ jobs:
       - name: Lint the shell
         run: cargo clippy -p knightsight-app --all-targets --locked -- -D warnings
 
+  # Many assistants are registered with the Node server, so it stays tested.
+  mcp-node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Check and test the Node MCP server
+        run: |
+          node --check mcp/knightsight-mcp.mjs
+          node --test mcp/knightsight-mcp.test.mjs
+
   app-linux:
     strategy:
       fail-fast: false
@@ -208,3 +220,6 @@ jobs:
 
   package-linux:
     uses: ./.github/workflows/rust-linux.yml
+
+  package-macos:
+    uses: ./.github/workflows/rust-macos.yml
