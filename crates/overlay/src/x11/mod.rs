@@ -524,7 +524,7 @@ pub(crate) fn press_of(keysym: u32) -> Option<Press> {
 #[cfg(test)]
 mod tests {
     use knightsight_desk::Overlay as _;
-    use x11rb::protocol::xproto::{CreateWindowAux, WindowClass};
+    use x11rb::protocol::xproto::{CreateWindowAux, ImageFormat, WindowClass};
     use x11rb::rust_connection::RustConnection;
 
     use super::*;
@@ -542,7 +542,8 @@ mod tests {
         let (conn, screen) = x11rb::connect(None).expect("an X display");
         let root = conn.setup().roots[screen].root;
         let id = conn.generate_id().unwrap();
-        conn.create_window(0, id, root, x, y, 320, 200, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new().override_redirect(1)).unwrap();
+        let aux = CreateWindowAux::new().override_redirect(1).background_pixel(0xFF_FF_FF);
+        conn.create_window(0, id, root, x, y, 320, 200, 0, WindowClass::INPUT_OUTPUT, 0, &aux).unwrap();
         conn.map_window(id).unwrap();
         conn.flush().unwrap();
         settle();
@@ -606,6 +607,19 @@ mod tests {
         overlay.step_back();
         settle();
         assert!(overlay.lies_over(area));
+    }
+
+    #[test]
+    #[ignore = "needs an X display"]
+    fn the_region_picker_shows_the_screen_dimmed() {
+        let (conn, _id) = plain_window(200, 200);
+        let (overlay, _events) = Overlay::start();
+        overlay.pick(Pick::Region);
+        settle();
+        let root = conn.setup().roots[0].root;
+        let image = conn.get_image(ImageFormat::Z_PIXMAP, root, 300, 300, 1, 1, !0).unwrap().reply().unwrap();
+        overlay.cancel_pick();
+        assert_eq!(image.data[..3], [102, 102, 102]);
     }
 
     #[test]
