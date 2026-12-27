@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use knightsight_desk::geometry::{self, Found, Rect};
+use knightsight_desk::geometry::{self, Found, Rect, Stream};
 use knightsight_desk::keysym::{self, Keysym};
 use knightsight_desk::{Action, Desk, Look, Refusal, Shot, atspi};
 
@@ -47,10 +47,10 @@ struct Cast {
 }
 
 impl Cast {
-    /// The stream's size in the desktop's logical units, which pointer motion counts in.
-    fn logical(&self, frame: &Frame) -> (f64, f64) {
-        let (w, h) = self.session.stream.size.unwrap_or((frame.width, frame.height));
-        (f64::from(w), f64::from(h))
+    /// The frame against the desktop's logical units, which pointer motion counts in.
+    fn stream(&self, frame: &Frame) -> Stream {
+        let (w, h) = logical_size(&self.session, frame);
+        Stream { filled: frame.area, logical: (f64::from(w), f64::from(h)) }
     }
 }
 
@@ -84,7 +84,7 @@ pub fn choose(kind: Kind) -> Result<Option<Chosen>, Refusal> {
     };
     let size = (frame.area.width, frame.area.height);
     let (title, area) = match kind {
-        Kind::Window => (atspi::read(None, None, size).map(|c| c.title).unwrap_or_default(), Rect::new(0, 0, size.0, size.1)),
+        Kind::Window => (atspi::read(None, None, logical_size(&session, &frame)).map(|c| c.title).unwrap_or_default(), Rect::new(0, 0, size.0, size.1)),
         Kind::Screen => {
             let (x, y) = session.stream.position.unwrap_or((0, 0));
             let (width, height) = session.stream.size.unwrap_or(size);
@@ -159,21 +159,20 @@ impl PortalDesk {
     fn area(&self, frame: &Frame) -> Rect {
         let Some(region) = self.region else { return frame.area };
         let (x, y) = self.cast.session.stream.position.unwrap_or((0, 0));
-        let scale = f64::from(frame.width) / self.cast.logical(frame).0;
-        let px = |v: i32| (f64::from(v) * scale).round() as i32;
-        Rect::new(px(region.x - x), px(region.y - y), px(region.width), px(region.height)).intersect(Rect::new(0, 0, frame.width, frame.height))
+        self.cast.stream(frame).to_frame(Rect { x: region.x - x, y: region.y - y, ..region }).intersect(frame.area)
     }
 
     /// The window's controls in frame pixels. The portal tells nothing about where a region's
-    /// screen lies among the windows, so only a window is read.
-    fn controls(&self, area: Rect) -> Option<Vec<Found>> {
+    /// screen lies among the windows, so only a window is read, by its title where it has one.
+    fn controls(&self, frame: &Frame) -> Option<Vec<Found>> {
         if self.region.is_some() {
             return None;
         }
-        let size = (area.width, area.height);
-        let controls = atspi::read(None, None, size)?;
+        let stream = self.cast.stream(frame);
+        let size = logical_size(&self.cast.session, frame);
+        let controls = atspi::read(None, Some(self.cast.title.as_str()).filter(|t| !t.is_empty()), size)?;
         let (dx, dy) = controls.cast_offset(size);
-        Some(controls.found.into_iter().map(|f| Found { bounds: Rect { x: f.bounds.x + dx + area.x, y: f.bounds.y + dy + area.y, ..f.bounds }, ..f }).collect())
+        Some(controls.found.into_iter().map(|f| Found { bounds: stream.to_frame(Rect { x: f.bounds.x + dx, y: f.bounds.y + dy, ..f.bounds }), ..f }).collect())
     }
 
     /// Moves the pointer to a point of the last look's picture.
@@ -182,10 +181,9 @@ impl PortalDesk {
             return Err(Refusal::new("This desktop lets KnightSight look, but not click or type."));
         }
         let frame = self.frame()?;
-        let (px, py) = geometry::to_screen(self.area(&frame), x, y)?;
-        let (w, h) = self.cast.logical(&frame);
-        let to = (f64::from(px) * w / f64::from(frame.width), f64::from(py) * h / f64::from(frame.height));
-        self.cast.session.move_to(to.0, to.1).map_err(|_| stopped(false))?;
+        let spot = geometry::to_screen(self.area(&frame), x, y)?;
+        let (x, y) = self.cast.stream(&frame).to_logical(spot);
+        self.cast.session.move_to(x, y).map_err(|_| stopped(false))?;
         thread::sleep(SETTLE);
         Ok(())
     }
@@ -257,6 +255,11 @@ impl PortalDesk {
     }
 }
 
+/// The window's size in logical units, which its accessibility tree counts in.
+fn logical_size(session: &Session, frame: &Frame) -> (i32, i32) {
+    session.stream.size.unwrap_or((frame.area.width, frame.area.height))
+}
+
 fn stopped(delivered: bool) -> Refusal {
     Refusal { delivered, ..Refusal::new("The desktop stopped taking input for the share.") }
 }
@@ -267,7 +270,7 @@ impl Desk for PortalDesk {
         let area = self.area(&frame);
         let shot = frame.cut(area);
         let (width, height) = geometry::picture_size(shot.width as i32, shot.height as i32);
-        let elements = self.controls(area).map(|found| geometry::arrange(&found, area, geometry::scale(area.width, area.height))).unwrap_or_default();
+        let elements = self.controls(&frame).map(|found| geometry::arrange(&found, area, geometry::scale(area.width, area.height))).unwrap_or_default();
         Ok(Look { png: shot.png(width, height), width, height, title: self.title(), note: None, elements })
     }
 

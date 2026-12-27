@@ -50,6 +50,36 @@ impl Rect {
     }
 }
 
+/// A screen cast's frames against the desktop's logical units, in which the portals place the
+/// screens and move the pointer. The stream fills `filled` in each frame: GNOME sends a window
+/// in a frame as large as the screen, with the window in a corner.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stream {
+    pub filled: Rect,
+    pub logical: (f64, f64),
+}
+
+impl Stream {
+    /// The frame's pixels to one logical unit.
+    pub fn density(&self) -> f64 {
+        f64::from(self.filled.width) / self.logical.0
+    }
+
+    /// A pixel of the frame as a point of the stream.
+    pub fn to_logical(&self, (x, y): (i32, i32)) -> (f64, f64) {
+        let f = self.filled;
+        (f64::from(x - f.x) * self.logical.0 / f64::from(f.width), f64::from(y - f.y) * self.logical.1 / f64::from(f.height))
+    }
+
+    /// A rectangle of the stream in logical units as the frame's pixels.
+    pub fn to_frame(&self, r: Rect) -> Rect {
+        let (kx, ky) = (f64::from(self.filled.width) / self.logical.0, f64::from(self.filled.height) / self.logical.1);
+        let x = |v: i32| (f64::from(v) * kx).round() as i32;
+        let y = |v: i32| (f64::from(v) * ky).round() as i32;
+        Rect::new(self.filled.x + x(r.x), self.filled.y + y(r.y), x(r.width), y(r.height))
+    }
+}
+
 /// A control as a walk finds it, in screen pixels.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
@@ -243,6 +273,22 @@ mod tests {
         assert_eq!(clear_of(&own, 1260, 500), Ok(()));
         assert_eq!(clear_of(&own, 700, 417), Ok(()));
         assert_eq!(clear_of(&[], 700, 500), Ok(()));
+    }
+
+    // GNOME sends a window at twice the density in a frame as large as the screen.
+    #[test]
+    fn a_window_cast_counts_in_the_part_of_the_frame_it_fills() {
+        let stream = Stream { filled: Rect::new(0, 0, 1600, 1000), logical: (800.0, 500.0) };
+        assert_eq!(stream.density(), 2.0);
+        assert_eq!(stream.to_logical((800, 500)), (400.0, 250.0));
+        let shifted = Stream { filled: Rect::new(10, 20, 800, 500), logical: (800.0, 500.0) };
+        assert_eq!(shifted.to_logical((410, 270)), (400.0, 250.0));
+    }
+
+    #[test]
+    fn logical_units_of_a_stream_land_on_the_pixels_it_fills() {
+        let stream = Stream { filled: Rect::new(10, 20, 1600, 1000), logical: (800.0, 500.0) };
+        assert_eq!(stream.to_frame(Rect::new(100, 50, 200, 100)), Rect::new(210, 120, 400, 200));
     }
 
     #[test]
