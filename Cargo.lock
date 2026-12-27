@@ -2096,7 +2096,7 @@ dependencies = [
 
 [[package]]
 name = "knightsight-app"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "dispatch2",
  "global-hotkey",
@@ -2119,7 +2119,7 @@ dependencies = [
 
 [[package]]
 name = "knightsight-app-core"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -2133,7 +2133,7 @@ dependencies = [
 
 [[package]]
 name = "knightsight-desk"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -2155,7 +2155,7 @@ dependencies = [
 
 [[package]]
 name = "knightsight-mcp"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "futures",
  "knightsight-protocol",
@@ -2167,7 +2167,7 @@ dependencies = [
 
 [[package]]
 name = "knightsight-overlay"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "dispatch2",
  "fontdue",
@@ -2188,7 +2188,7 @@ dependencies = [
 
 [[package]]
 name = "knightsight-protocol"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2196,7 +2196,7 @@ dependencies = [
 
 [[package]]
 name = "knightsight-tisch"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "base64 0.22.1",
  "knightsight-desk",
@@ -2209,7 +2209,7 @@ dependencies = [
 
 [[package]]
 name = "knightsight-wayland"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "gstreamer",
  "gstreamer-app",

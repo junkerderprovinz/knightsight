@@ -70,6 +70,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.2.1" date="2026-12-27">
+      <description>
+        <p>The note card stands beside its first mark again, and what you type right after a new mark goes into the note.</p>
+      </description>
+      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.2.1</url>
+    </release>
     <release version="1.2.0" date="2026-12-27">
       <description>
         <p>KnightSight is rebuilt from the ground up, with a new panel that stays in the tray, the pinboard tool bar on every system and an MCP server that runs without Node.js.</p>
