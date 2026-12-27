@@ -217,6 +217,8 @@ fn main() {
             if let Ok(built) = panic::catch_unwind(AssertUnwindSafe(|| tray::build(app.handle(), &shell))) {
                 built?;
             }
+            let handle = app.handle().clone();
+            Platform::on_second_start(move || tray::show(&handle));
             app.manage(shell);
             Ok(())
         })

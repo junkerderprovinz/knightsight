@@ -117,6 +117,8 @@ impl Platform {
         true
     }
 
+    pub fn on_second_start(_knocked: impl Fn() + Send + 'static) {}
+
     pub fn raise(_handle: isize) {}
 
     pub fn open_url(url: &str) {

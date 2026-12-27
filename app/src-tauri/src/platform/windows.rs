@@ -236,6 +236,9 @@ impl Platform {
         !taken
     }
 
+    /// The second start raises the panel itself.
+    pub fn on_second_start(_knocked: impl Fn() + Send + 'static) {}
+
     pub fn raise(handle: isize) {
         win32::raise(handle);
     }

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::os::linux::net::SocketAddrExt;
-use std::os::unix::net::{SocketAddr, UnixListener};
+use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -37,6 +37,8 @@ use x11rb::rust_connection::RustConnection;
 
 /// The name of the abstract socket the running panel holds, gone with its process.
 const INSTANCE: &[u8] = b"knightsight-panel";
+
+static HELD: OnceLock<UnixListener> = OnceLock::new();
 
 pub struct Platform {
     overlay: Overlay,
@@ -235,23 +237,32 @@ impl Platform {
     pub fn close_desk(&self) {}
 
     /// Holds the abstract socket for as long as the process runs. When another panel holds
-    /// it, that one comes forward and this start ends. GTK gives the panel a window class of
-    /// its own, so the title alone finds it.
+    /// it, this start knocks there and ends, and that panel comes forward. On X11 it is also
+    /// raised from here, as a window manager may not let a program raise itself. GTK gives the
+    /// panel a window class of its own, so the title alone finds it.
     pub fn first_instance() -> bool {
-        static HELD: OnceLock<UnixListener> = OnceLock::new();
-        let held = SocketAddr::from_abstract_name(INSTANCE).and_then(|name| UnixListener::bind_addr(&name));
-        match held {
-            Ok(listener) => {
-                let _ = HELD.set(listener);
-                true
-            }
-            Err(_) => {
-                if let Some(panel) = x11::find_window(|title, _| instance::is_panel(title, instance::PANEL_CLASS)) {
-                    x11::raise(panel);
-                }
-                false
-            }
+        let name = SocketAddr::from_abstract_name(INSTANCE).expect("the name fits an abstract socket");
+        if let Ok(listener) = UnixListener::bind_addr(&name) {
+            let _ = HELD.set(listener);
+            return true;
         }
+        let _ = UnixStream::connect_addr(&name);
+        if !knightsight_wayland::is_session()
+            && let Some(panel) = x11::find_window(|title, _| instance::is_panel(title, instance::PANEL_CLASS))
+        {
+            x11::raise(panel);
+        }
+        false
+    }
+
+    /// Calls `knocked` whenever another start finds this panel running.
+    pub fn on_second_start(knocked: impl Fn() + Send + 'static) {
+        let Some(listener) = HELD.get() else { return };
+        thread::spawn(move || {
+            for _ in listener.incoming().flatten() {
+                knocked();
+            }
+        });
     }
 
     pub fn raise(handle: isize) {
