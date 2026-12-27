@@ -25,28 +25,37 @@ fn load(name: &str) -> Option<fontdue::Font> {
     fontdue::Font::from_bytes(bytes, FontSettings { collection_index: index.trim().parse().unwrap_or(0), ..FontSettings::default() }).ok()
 }
 
-/// Helvetica Neue, which every Mac has in its system fonts. The system face itself comes as a
-/// variable font, whose heavier weights fontdue cannot reach.
+/// Helvetica Neue, which every Mac has in its system fonts, or Arial where a face cannot be
+/// found by its name. The system face itself comes as a variable font, whose heavier weights
+/// fontdue cannot reach.
 #[cfg(target_os = "macos")]
 fn face(semibold: bool) -> Option<&'static fontdue::Font> {
     static FACES: [OnceLock<Option<fontdue::Font>>; 2] = [OnceLock::new(), OnceLock::new()];
-    let names: &[&str] = if semibold { &["HelveticaNeue-Medium", "Helvetica-Bold"] } else { &["HelveticaNeue", "Helvetica"] };
-    FACES[usize::from(semibold)].get_or_init(|| names.iter().find_map(|name| load(name))).as_ref()
+    let wanted: &[(&str, Option<&str>)] = if semibold {
+        &[("HelveticaNeue.ttc", Some("HelveticaNeue-Medium")), ("Helvetica.ttc", Some("Helvetica-Bold")), ("Supplemental/Arial Bold.ttf", None)]
+    } else {
+        &[("HelveticaNeue.ttc", Some("HelveticaNeue")), ("Helvetica.ttc", Some("Helvetica")), ("Supplemental/Arial.ttf", None)]
+    };
+    FACES[usize::from(semibold)].get_or_init(|| wanted.iter().find_map(|&(file, name)| load(file, name))).as_ref()
 }
 
-/// The face with this PostScript name from the system's font collections.
+/// The face with this PostScript name from one of the system's font files, or its first face.
 #[cfg(target_os = "macos")]
-fn load(postscript: &str) -> Option<fontdue::Font> {
-    for file in ["/System/Library/Fonts/HelveticaNeue.ttc", "/System/Library/Fonts/Helvetica.ttc"] {
-        let Ok(bytes) = std::fs::read(file) else { continue };
-        let found = (0..ttf_parser::fonts_in_collection(&bytes).unwrap_or(1)).find(|&index| {
-            ttf_parser::Face::parse(&bytes, index).is_ok_and(|face| face.names().into_iter().any(|name| name.name_id == ttf_parser::name_id::POST_SCRIPT_NAME && name.to_string().as_deref() == Some(postscript)))
-        });
-        if let Some(index) = found {
-            return fontdue::Font::from_bytes(bytes, FontSettings { collection_index: index, ..FontSettings::default() }).ok();
-        }
-    }
-    None
+fn load(file: &str, postscript: Option<&str>) -> Option<fontdue::Font> {
+    let bytes = std::fs::read(format!("/System/Library/Fonts/{file}")).ok()?;
+    // Apple's faces may carry their names in the Mac's own records only, which hold a
+    // PostScript name in plain ASCII.
+    let named = |face: ttf_parser::Face| {
+        face.names().into_iter().filter(|name| name.name_id == ttf_parser::name_id::POST_SCRIPT_NAME).any(|name| {
+            let ascii = name.platform_id == ttf_parser::PlatformId::Macintosh && std::str::from_utf8(name.name).ok() == postscript;
+            ascii || name.to_string().as_deref() == postscript
+        })
+    };
+    let index = match postscript {
+        Some(_) => (0..ttf_parser::fonts_in_collection(&bytes).unwrap_or(1)).find(|&index| ttf_parser::Face::parse(&bytes, index).is_ok_and(named))?,
+        None => 0,
+    };
+    fontdue::Font::from_bytes(bytes, FontSettings { collection_index: index, ..FontSettings::default() }).ok()
 }
 
 pub struct Font {
