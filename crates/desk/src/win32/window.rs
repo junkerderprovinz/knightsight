@@ -56,7 +56,7 @@ pub(crate) fn root_at(x: i32, y: i32) -> HWND {
 pub(crate) fn other_at(x: i32, y: i32) -> Option<HWND> {
     let mut found = None;
     each(None, |h| {
-        let passed = !is_visible(h) || is_cloaked(h) || is_own(h) || ex_style(h) & WS_EX_TRANSPARENT.0 != 0 || !bounds(h).contains(x, y);
+        let passed = !is_visible(h) || is_cloaked(h) || is_own(h) || !takes_clicks(h) || !bounds(h).contains(x, y);
         if !passed {
             found = Some(h);
         }
@@ -140,6 +140,17 @@ pub(crate) fn is_topmost(h: HWND) -> bool {
 
 pub(crate) fn is_tool_window(h: HWND) -> bool {
     ex_style(h) & WS_EX_TOOLWINDOW.0 != 0
+}
+
+/// Whether the window is one a person would pick: visible, titled and standing on its own.
+pub(crate) fn offered(h: HWND) -> bool {
+    let owned = unsafe { GetWindow(h, GW_OWNER) }.is_ok_and(|o| !o.is_invalid());
+    is_visible(h) && !is_cloaked(h) && !is_tool_window(h) && takes_clicks(h) && !owned && title(h) != UNTITLED
+}
+
+/// Click-through windows let the press reach whatever lies under them.
+pub(crate) fn takes_clicks(h: HWND) -> bool {
+    ex_style(h) & WS_EX_TRANSPARENT.0 == 0
 }
 
 pub(crate) fn is_cloaked(h: HWND) -> bool {
