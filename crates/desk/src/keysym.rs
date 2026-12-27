@@ -6,6 +6,8 @@ use crate::chord::{self, Key, Modifier, Named};
 pub type Keysym = u32;
 
 pub const SHIFT_L: Keysym = 0xFFE1;
+/// AltGr on the layouts that have it.
+pub const LEVEL3_SHIFT: Keysym = 0xFE03;
 const CONTROL_L: Keysym = 0xFFE3;
 const ALT_L: Keysym = 0xFFE9;
 const RETURN: Keysym = 0xFF0D;
