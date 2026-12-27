@@ -60,7 +60,12 @@ fn allowed() -> bool {
     !asked.is_ok_and(|out| out.stdout.starts_with(b"false"))
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
+fn allowed() -> bool {
+    !objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn allowed() -> bool {
     true
 }

@@ -2,7 +2,7 @@
 //! they come and ticks every 15 ms. Frame, label and arrow are windows that let clicks through;
 //! the pinboard's window takes them while a tool is in hand.
 
-pub(crate) mod paint;
+pub(crate) use crate::skia as paint;
 mod picker;
 mod window;
 

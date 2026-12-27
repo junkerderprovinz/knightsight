@@ -47,6 +47,22 @@ impl Drag {
     }
 }
 
+/// The screen around a hole cut out of it, as four strips: above and below span the screen, the
+/// sides fit between them. Strips without room come out empty.
+#[cfg(any(target_os = "macos", test))]
+pub fn around(screen: Rect, hole: Rect) -> [Rect; 4] {
+    let hole = hole.intersect(screen);
+    if hole.is_empty() {
+        return [screen, Rect::default(), Rect::default(), Rect::default()];
+    }
+    [
+        Rect::from_edges(screen.x, screen.y, screen.right(), hole.y),
+        Rect::from_edges(screen.x, hole.bottom(), screen.right(), screen.bottom()),
+        Rect::from_edges(screen.x, hole.y, hole.x, hole.bottom()),
+        Rect::from_edges(hole.right(), hole.y, screen.right(), hole.bottom()),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,6 +104,20 @@ mod tests {
         let mut drag = Drag::default();
         drag.press((10, 10));
         assert_eq!(drag.release((40, 25)), None);
+    }
+
+    #[test]
+    fn the_screen_around_a_selection_is_four_strips() {
+        let screen = Rect::new(0, 0, 1000, 800);
+        let strips = around(screen, Rect::new(100, 200, 300, 400));
+        assert_eq!(strips, [Rect::new(0, 0, 1000, 200), Rect::new(0, 600, 1000, 200), Rect::new(0, 200, 100, 400), Rect::new(400, 200, 600, 400)]);
+    }
+
+    #[test]
+    fn a_selection_on_another_screen_leaves_this_one_whole() {
+        let screen = Rect::new(-1920, 0, 1920, 1080);
+        assert_eq!(around(screen, Rect::new(100, 100, 300, 300))[0], screen);
+        assert!(around(screen, Rect::new(100, 100, 300, 300))[1..].iter().all(Rect::is_empty));
     }
 
     #[test]

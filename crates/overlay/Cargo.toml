@@ -14,6 +14,18 @@ knightsight-wayland = { path = "../wayland" }
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
 x11rb = { version = "0.13", features = ["image", "shape"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+dispatch2 = "0.3"
+fontdue = "0.9"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-quartz-core", "NSAccessibility", "NSApplication", "NSColor", "NSCursor", "NSEvent", "NSGraphics", "NSResponder", "NSScreen", "NSView", "NSWindow", "NSWorkspace"] }
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSGeometry", "NSString", "NSUserDefaults"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "CALayer", "CATransaction"] }
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+ttf-parser = "0.25"
+
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62"
 features = [

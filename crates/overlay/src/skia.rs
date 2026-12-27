@@ -1,7 +1,6 @@
 //! Drawing into memory with tiny-skia, and text with the system's sans face through fontdue.
-//! The X server only ever gets the finished pixels.
+//! The window system only ever gets the finished pixels.
 
-use std::process::Command;
 use std::sync::OnceLock;
 
 use fontdue::FontSettings;
@@ -10,18 +9,44 @@ use tiny_skia::{Color, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pi
 use crate::canvas::{Align, Area};
 
 /// The faces fontconfig picks for these names, the house face first.
+#[cfg(target_os = "linux")]
 fn face(semibold: bool) -> Option<&'static fontdue::Font> {
     static FACES: [OnceLock<Option<fontdue::Font>>; 2] = [OnceLock::new(), OnceLock::new()];
     let names: &[&str] = if semibold { &["Noto Sans:style=SemiBold", "sans-serif:bold"] } else { &["Noto Sans:style=Regular", "sans-serif"] };
     FACES[usize::from(semibold)].get_or_init(|| names.iter().find_map(|name| load(name))).as_ref()
 }
 
+#[cfg(target_os = "linux")]
 fn load(name: &str) -> Option<fontdue::Font> {
-    let found = Command::new("fc-match").args(["-f", "%{file}\n%{index}", name]).output().ok()?;
+    let found = std::process::Command::new("fc-match").args(["-f", "%{file}\n%{index}", name]).output().ok()?;
     let found = String::from_utf8(found.stdout).ok()?;
     let (file, index) = found.split_once('\n')?;
     let bytes = std::fs::read(file).ok()?;
     fontdue::Font::from_bytes(bytes, FontSettings { collection_index: index.trim().parse().unwrap_or(0), ..FontSettings::default() }).ok()
+}
+
+/// Helvetica Neue, which every Mac has in its system fonts. The system face itself comes as a
+/// variable font, whose heavier weights fontdue cannot reach.
+#[cfg(target_os = "macos")]
+fn face(semibold: bool) -> Option<&'static fontdue::Font> {
+    static FACES: [OnceLock<Option<fontdue::Font>>; 2] = [OnceLock::new(), OnceLock::new()];
+    let names: &[&str] = if semibold { &["HelveticaNeue-Medium", "Helvetica-Bold"] } else { &["HelveticaNeue", "Helvetica"] };
+    FACES[usize::from(semibold)].get_or_init(|| names.iter().find_map(|name| load(name))).as_ref()
+}
+
+/// The face with this PostScript name from the system's font collections.
+#[cfg(target_os = "macos")]
+fn load(postscript: &str) -> Option<fontdue::Font> {
+    for file in ["/System/Library/Fonts/HelveticaNeue.ttc", "/System/Library/Fonts/Helvetica.ttc"] {
+        let Ok(bytes) = std::fs::read(file) else { continue };
+        let found = (0..ttf_parser::fonts_in_collection(&bytes).unwrap_or(1)).find(|&index| {
+            ttf_parser::Face::parse(&bytes, index).is_ok_and(|face| face.names().into_iter().any(|name| name.name_id == ttf_parser::name_id::POST_SCRIPT_NAME && name.to_string().as_deref() == Some(postscript)))
+        });
+        if let Some(index) = found {
+            return fontdue::Font::from_bytes(bytes, FontSettings { collection_index: index, ..FontSettings::default() }).ok();
+        }
+    }
+    None
 }
 
 pub struct Font {
@@ -221,8 +246,15 @@ impl Canvas {
         (font.width(text), font.line().1)
     }
 
+    /// The pixels as they lie in memory: red, green, blue and alpha, premultiplied.
+    #[cfg(target_os = "macos")]
+    pub fn rgba(&self) -> &[u8] {
+        self.pixmap.data()
+    }
+
     /// The pixels as 32-bit X images hold them, least significant byte first: blue, green, red
     /// and alpha, premultiplied, with every value scaled by `alpha` on the way.
+    #[cfg(target_os = "linux")]
     pub fn bgra(&self, alpha: u8) -> Vec<u8> {
         let scale = |v: u8| (u32::from(v) * u32::from(alpha) / 255) as u8;
         self.pixmap.data().as_chunks::<4>().0.iter().flat_map(|&[r, g, b, a]| [scale(b), scale(g), scale(r), scale(a)]).collect()

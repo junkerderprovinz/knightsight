@@ -8,13 +8,13 @@
 //! clicks and strokes into events. The notes themselves, the editor and the list belong to the
 //! shell, which answers an event by sending the pinboard again.
 
-// Only the Windows and Linux engines draw, so elsewhere the logic of what they draw stands unused.
-#![cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+// Only the Windows, Linux and Mac engines draw, so elsewhere the logic of what they draw stands unused.
+#![cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(dead_code))]
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod canvas;
 mod colour;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod draw;
 mod glow;
 mod motion;
@@ -25,8 +25,14 @@ mod surface;
 
 #[cfg(not(windows))]
 mod elsewhere;
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 use elsewhere as engine;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as engine;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod skia;
 #[cfg(windows)]
 mod win32;
 #[cfg(windows)]
