@@ -77,35 +77,31 @@ If it has earned a place on your computer, toss a coin to your knight: it helps 
 
 The app and the quests in these pictures are made up.
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/pick.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/pick-light.png" alt="A made-up to-do app in a grey frame next to the KnightSight panel, which names the chosen window and says it is not shared yet" width="100%"></picture></p>
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/pick.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/pick-light.png" alt="A made-up to-do app in a grey frame next to the KnightSight panel, which names the chosen window and says it is not shared yet" width="100%"></picture><br>
+  A grey frame marks the window you chose.
+</p>
 
-### Pick a window. It sees nothing else.
+<br><br>
 
-A grey frame marks the window you chose. Nothing is shared until you click Start sharing.
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/share.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/share-light.png" alt="The same app in a yellow frame with a label reading Taking a screenshot, and the panel showing the same activity next to a Stop sharing button" width="100%"></picture><br>
+  Once you share, the frame turns yellow and pulses while your assistant works.
+</p>
 
-<br>
+<br><br>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/share.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/share-light.png" alt="The same app in a yellow frame with a label reading Taking a screenshot, and the panel showing the same activity next to a Stop sharing button" width="100%"></picture></p>
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/region.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/region-light.png" alt="A yellow frame around part of the to-do app while text appears in its input field, and the panel showing Region 480 x 364" width="100%"></picture><br>
+  You can share a part of the screen instead of a whole window.
+</p>
 
-### No secret clicks. The frame tells on it.
+<br><br>
 
-Once you share, the frame turns yellow and pulses while your assistant works. A label at its corner says what it's doing.
-
-<br>
-
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/region.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/region-light.png" alt="A yellow frame around part of the to-do app while text appears in its input field, and the panel showing Region 480 x 364" width="100%"></picture></p>
-
-### Just a corner? Drag a box.
-
-You can share a part of the screen instead of a whole window. Here the assistant types into a field inside the box.
-
-<br>
-
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/pinboard.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/pinboard-light.png" alt="The to-do app under the pinboard, with a marked element, a pin, a red box and an open note card" width="100%"></picture></p>
-
-### Point at it. Leave a note.
-
-Ctrl+Shift+A lays the pinboard over the shared window. Click an element, set a pin or drag a box, then write down what you noticed.
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/pinboard.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/pinboard-light.png" alt="The to-do app under the pinboard, with a marked element, a pin, a red box and an open note card" width="100%"></picture><br>
+  Ctrl+Shift+A lays the pinboard over the shared window.
+</p>
 
 <br>
 
