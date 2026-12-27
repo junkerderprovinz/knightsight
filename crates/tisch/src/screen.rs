@@ -10,7 +10,7 @@ use knightsight_protocol::{Notes, Reply};
 use serde_json::Map;
 
 use crate::Error;
-use crate::setup::{firefox_args, firefox_candidates, is_url};
+use crate::setup::{firefox_args, firefox_candidates, firefox_prefs, is_url};
 
 pub struct Screen(WindowsDesk);
 
@@ -70,5 +70,6 @@ pub fn firefox(url: &str) -> Result<(PathBuf, Vec<String>), Error> {
         .ok_or(Error::NoFirefox)?;
     let profile = local.as_deref().unwrap_or(Path::new(".")).join("KnightSight").join("desk").join("firefox");
     std::fs::create_dir_all(&profile).map_err(Error::Io)?;
+    std::fs::write(profile.join("user.js"), firefox_prefs()).map_err(Error::Io)?;
     Ok((exe, firefox_args(&profile, url)))
 }
