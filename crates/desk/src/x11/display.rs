@@ -23,6 +23,7 @@ use crate::geometry::Rect;
 
 const ICONIC_STATE: u32 = 3;
 const SKIPPED_TYPES: [&str; 2] = ["_NET_WM_WINDOW_TYPE_DESKTOP", "_NET_WM_WINDOW_TYPE_DOCK"];
+const POPUP_TYPES: [&str; 4] = ["_NET_WM_WINDOW_TYPE_DROPDOWN_MENU", "_NET_WM_WINDOW_TYPE_POPUP_MENU", "_NET_WM_WINDOW_TYPE_TOOLTIP", "_NET_WM_WINDOW_TYPE_COMBO"];
 
 pub(crate) const UNTITLED: &str = "(untitled)";
 
@@ -176,6 +177,18 @@ impl X {
 
     pub fn is_viewable(&self, w: Window) -> bool {
         self.conn.get_window_attributes(w).ok().and_then(|c| c.reply().ok()).is_some_and(|a| a.map_state == MapState::VIEWABLE && !a.override_redirect)
+    }
+
+    /// Whether w is a menu, a tooltip or another window the window manager leaves alone. It
+    /// never comes to the front, and takes a click wherever it shows.
+    pub fn is_popup(&self, w: Window) -> bool {
+        let attributes = self.conn.get_window_attributes(w).ok().and_then(|c| c.reply().ok());
+        let kinds = self.numbers(w, "_NET_WM_WINDOW_TYPE").unwrap_or_default();
+        attributes.is_some_and(|a| a.override_redirect) || POPUP_TYPES.iter().any(|name| kinds.contains(&self.atom(name)))
+    }
+
+    pub fn is_mapped(&self, w: Window) -> bool {
+        self.conn.get_window_attributes(w).ok().and_then(|c| c.reply().ok()).is_some_and(|a| a.map_state == MapState::VIEWABLE)
     }
 
     pub fn is_minimized(&self, w: Window) -> bool {

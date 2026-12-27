@@ -34,6 +34,11 @@ impl Target {
         Target::create(title, area, colour, false)
     }
 
+    /// A window the window manager leaves alone, as a menu is.
+    fn popup(area: Rect, colour: u32) -> Target {
+        Target::create("", area, colour, true)
+    }
+
     fn create(title: &str, area: Rect, colour: u32, popup: bool) -> Target {
         let (conn, screen) = x11rb::connect(None).expect("an X display");
         let root = conn.setup().roots[screen].root;
@@ -193,6 +198,17 @@ fn a_closed_window_counts_as_gone_and_is_refused() {
     std::thread::sleep(Duration::from_millis(100));
     assert!(desk.is_gone());
     assert_eq!(desk.look(), Err(Refusal::new("The shared window has closed, so the share has ended.")));
+}
+
+#[test]
+#[ignore = "needs an X display"]
+fn a_click_in_a_region_reaches_a_menu_that_never_comes_to_the_front() {
+    let _owner = Target::open("KnightSight menu owner", Rect::new(100, 100, 300, 200), RED);
+    let menu = Target::popup(Rect::new(150, 150, 100, 80), BLUE);
+    let mut desk = X11Desk::region(Rect::new(100, 100, 300, 200), "Region 300 x 200", ());
+    desk.act(&Action::Click { x: 75.0, y: 75.0, right: false, double: false, foreground: false }).unwrap();
+    let Event::ButtonPress(press) = menu.wait_for(|e| matches!(e, Event::ButtonPress(_))) else { unreachable!() };
+    assert_eq!((press.event_x, press.event_y), (25, 25));
 }
 
 // A second program in the same Flatpak sandbox writes the same small pid into its windows.

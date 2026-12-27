@@ -221,7 +221,10 @@ impl X11Desk {
         }
         let x = x()?;
         let w = x.at(px, py).filter(|&w| !x.is_own(w)).ok_or_else(|| Refusal::new("No window that takes input lies at this point."))?;
-        if let Shared::Region { focus, .. } = &mut self.shared {
+        // Keys go on to the window the menu belongs to, which keeps the focus.
+        if let Shared::Region { focus, .. } = &mut self.shared
+            && !x.is_popup(w)
+        {
             *focus = Some(w);
         }
         Ok(w)
@@ -249,6 +252,9 @@ impl X11Desk {
             thread::sleep(Duration::from_millis(100));
         }
         let (cx, cy) = x.pointer();
+        if x.is_popup(w) {
+            return self.on_popup(w, input, (cx, cy), act);
+        }
         let front = self.lent.unwrap_or_else(|| x.front());
         self.overlay.step_aside();
         if !x.activate(w) {
@@ -269,6 +275,26 @@ impl X11Desk {
         }
         self.lent = None;
         if front != w {
+            x.activate(front);
+        }
+        Ok(String::new())
+    }
+
+    /// A menu shows over the window that opened it, which keeps the front while the click goes
+    /// in. Once the menu has closed, the window in front before it gets the front back.
+    fn on_popup(&mut self, w: Xid, input: &mut Input, pointer: (i32, i32), act: impl FnOnce(&mut Input) -> Result<(), Refusal>) -> Result<String, Refusal> {
+        let x = x()?;
+        self.overlay.step_aside();
+        let done = act(input).map(|()| {
+            x.sync();
+            thread::sleep(Duration::from_millis(150));
+        });
+        input.move_to(pointer.0, pointer.1);
+        self.overlay.step_back();
+        done?;
+        if !x.is_mapped(w)
+            && let Some(front) = self.lent.take()
+        {
             x.activate(front);
         }
         Ok(String::new())
