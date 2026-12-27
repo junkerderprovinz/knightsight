@@ -1,7 +1,9 @@
 <script lang="ts">
   import { Button } from '@glimstone/svelte'
   import type { Snapshot } from '../lib/backend/types'
-  import { t } from '../lib/locale.svelte'
+  import { keyChord } from '../lib/i18n'
+  import { STOP_KEYS } from '../lib/keys'
+  import { lang, t } from '../lib/locale.svelte'
   import type { Control } from '../lib/status'
   import type { Act } from './types'
 
@@ -11,7 +13,7 @@
 </script>
 
 {#if snap.shared}
-  <Button label={t('share.stop')} labelKey="share.stop" title={t('share.stopTip')} class="start-stop is-live" onClick={() => act((b) => b.stopShare())}>
+  <Button label={t('share.stop')} labelKey="share.stop" title={t('share.stopTip', { keys: keyChord(lang(), STOP_KEYS) })} class="start-stop is-live" onClick={() => act((b) => b.stopShare())}>
     {#snippet after()}<span class="live-dot" aria-hidden="true"></span>{/snippet}
   </Button>
 {:else}
