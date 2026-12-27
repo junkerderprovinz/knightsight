@@ -4,6 +4,7 @@
 
 use knightsight_overlay::Words;
 
+use crate::keys::Hotkey;
 use crate::snapshot::Action;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -117,6 +118,14 @@ impl Lang {
         self.say("Stop sharing", "Freigabe beenden")
     }
 
+    /// What the desktop lists a global shortcut as, where it asks the person to allow it.
+    pub fn shortcut(self, key: Hotkey) -> &'static str {
+        match key {
+            Hotkey::StopShare => self.tray_stop(),
+            Hotkey::Pinboard => self.say("Pinboard", "Pinnwand"),
+        }
+    }
+
     pub fn tray_quit(self) -> &'static str {
         self.say("Quit", "Beenden")
     }
@@ -146,6 +155,12 @@ mod tests {
     fn a_region_and_a_screen_are_named_as_the_page_names_them() {
         assert_eq!(Lang::En.region(960, 540), "Region 960 x 540");
         assert_eq!(Lang::De.screen(2, 1920, 1080), "Bildschirm 2 (1920 x 1080)");
+    }
+
+    #[test]
+    fn the_desktop_lists_the_shortcuts_in_the_persons_words() {
+        assert_eq!(Lang::En.shortcut(Hotkey::StopShare), "Stop sharing");
+        assert_eq!(Lang::De.shortcut(Hotkey::Pinboard), "Pinnwand");
     }
 
     #[test]

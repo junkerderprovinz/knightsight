@@ -1,5 +1,6 @@
-//! The ScreenCast and RemoteDesktop portals over D-Bus. A portal answers a request later,
-//! through a Response signal on a path of its own, which is watched before the call goes out.
+//! The ScreenCast, RemoteDesktop and GlobalShortcuts portals over D-Bus. A portal answers a
+//! request later, through a Response signal on a path of its own, which is watched before the
+//! call goes out.
 
 use std::collections::{HashMap, HashSet};
 use std::os::fd::OwnedFd;
@@ -19,6 +20,7 @@ const BUS: &str = "org.freedesktop.portal.Desktop";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const SCREEN_CAST: &str = "org.freedesktop.portal.ScreenCast";
 const REMOTE_DESKTOP: &str = "org.freedesktop.portal.RemoteDesktop";
+const SHORTCUTS: &str = "org.freedesktop.portal.GlobalShortcuts";
 const APP_ID: &str = "io.github.junkerderprovinz.knightsight";
 
 pub const MONITOR: u32 = 1;
@@ -72,6 +74,9 @@ pub struct Stream {
 
 /// The results of a request that tells nothing worth keeping.
 type Ignored = HashMap<String, zvariant::OwnedValue>;
+
+/// Hears the id of each shortcut of one session pressed.
+type Pressed = Box<dyn Fn(&str) + Send>;
 
 /// One screen cast, with clicks and keys where the desktop allows them. It ends when dropped.
 pub struct Session {
@@ -163,7 +168,42 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        let _ = self.bus.conn.call_method(Some(BUS), self.handle.as_str(), Some("org.freedesktop.portal.Session"), "Close", &());
+        self.bus.close(&self.handle);
+    }
+}
+
+/// Global shortcuts the desktop holds for KnightSight. It frees them only with the session,
+/// which ends when this is dropped.
+pub struct Shortcuts {
+    bus: &'static Bus,
+    handle: OwnedObjectPath,
+}
+
+impl Shortcuts {
+    /// Asks the desktop for each shortcut as its id, a description and the keys it would like.
+    /// The desktop may ask the person first, and lets them choose other keys.
+    pub fn bind(wanted: &[(&str, &str, String)], pressed: impl Fn(&str) + Send + 'static) -> Result<Shortcuts, Failure> {
+        let bus = bus()?;
+        if bus.property::<u32>(SHORTCUTS, "version").is_none() {
+            return Err(Failure::Refused);
+        }
+        let session_token = bus.token();
+        let created: Created = bus.ask(SHORTCUTS, "CreateSession", |token| (options(vec![("handle_token", token.into()), ("session_handle_token", session_token.into())]),))?;
+        let shortcuts = Shortcuts { bus, handle: OwnedObjectPath::try_from(created.session_handle.ok_or(Failure::Refused)?)? };
+        bus.pressed.lock().unwrap_or_else(PoisonError::into_inner).insert(shortcuts.handle.clone(), Box::new(pressed));
+        let list: Vec<(String, HashMap<&str, Value>)> = wanted
+            .iter()
+            .map(|(id, description, trigger)| ((*id).to_owned(), options(vec![("description", Value::from((*description).to_owned())), ("preferred_trigger", Value::from(trigger.clone()))])))
+            .collect();
+        bus.ask::<_, Ignored>(SHORTCUTS, "BindShortcuts", |token| (&shortcuts.handle, list, "", options(vec![("handle_token", token.into())])))?;
+        Ok(shortcuts)
+    }
+}
+
+impl Drop for Shortcuts {
+    fn drop(&mut self) {
+        self.bus.pressed.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.handle);
+        self.bus.close(&self.handle);
     }
 }
 
@@ -171,13 +211,15 @@ fn options(entries: Vec<(&'static str, Value<'static>)>) -> HashMap<&'static str
     entries.into_iter().collect()
 }
 
-/// The session bus as the portals know KnightSight, with the sessions the desktop has closed.
+/// The session bus as the portals know KnightSight, with the sessions the desktop has closed
+/// and those whose shortcuts it reports.
 struct Bus {
     conn: Connection,
     /// The caller's part of every request's path.
     sender: String,
     tokens: AtomicU32,
     closed: Mutex<HashSet<OwnedObjectPath>>,
+    pressed: Mutex<HashMap<OwnedObjectPath, Pressed>>,
 }
 
 fn bus() -> Result<&'static Bus, Failure> {
@@ -202,7 +244,8 @@ fn bus() -> Result<&'static Bus, Failure> {
         &conn,
         None,
     )?;
-    let bus = SHARED.get_or_init(|| Bus { conn, sender, tokens: AtomicU32::new(0), closed: Mutex::default() });
+    let activations = MessageIterator::for_match_rule(MatchRule::builder().msg_type(Kind::Signal).sender(BUS)?.interface(SHORTCUTS)?.member("Activated")?.build(), &conn, None)?;
+    let bus = SHARED.get_or_init(|| Bus { conn, sender, tokens: AtomicU32::new(0), closed: Mutex::default(), pressed: Mutex::default() });
     thread::spawn(move || {
         for closing in closings.flatten() {
             if let Some(path) = closing.header().path() {
@@ -210,10 +253,22 @@ fn bus() -> Result<&'static Bus, Failure> {
             }
         }
     });
+    thread::spawn(move || {
+        for activation in activations.flatten() {
+            let Ok((session, id, _, _)) = activation.body().deserialize::<(OwnedObjectPath, String, u64, Ignored)>() else { continue };
+            if let Some(pressed) = bus.pressed.lock().unwrap_or_else(PoisonError::into_inner).get(&session) {
+                pressed(&id);
+            }
+        }
+    });
     Ok(bus)
 }
 
 impl Bus {
+    fn close(&self, session: &OwnedObjectPath) {
+        let _ = self.conn.call_method(Some(BUS), session.as_str(), Some("org.freedesktop.portal.Session"), "Close", &());
+    }
+
     fn token(&self) -> String {
         format!("knightsight{}_{}", std::process::id(), self.tokens.fetch_add(1, Ordering::Relaxed))
     }

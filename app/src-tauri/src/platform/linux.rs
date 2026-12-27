@@ -1,6 +1,6 @@
 //! The platform on Linux: the share's desk on the X server or, in a Wayland session, through
-//! the desktop portals, its pictures, the global shortcuts as key grabs on the root window and
-//! the one panel that may run. The own desk is Windows only.
+//! the desktop portals, its pictures, the global shortcuts as key grabs on the root window or
+//! through the portal and the one panel that may run. The own desk is Windows only.
 
 use std::collections::HashMap;
 use std::env;
@@ -27,7 +27,7 @@ use knightsight_desk::x11::{self, X11Desk};
 use knightsight_desk::{Action, Look, Refusal, Share as Shared, answer};
 use knightsight_overlay::{Overlay, Share};
 use knightsight_protocol::Reply;
-use knightsight_wayland::PortalDesk;
+use knightsight_wayland::{PortalDesk, Shortcuts};
 use serde_json::Value;
 use tauri::WebviewWindow;
 use x11rb::connection::Connection;
@@ -274,16 +274,19 @@ impl Platform {
     }
 }
 
-/// The thread that grabs the global shortcuts on the root window and hears them pressed.
+/// The thread that holds the global shortcuts and hears them pressed: as key grabs on the root
+/// window, or in a Wayland session through the desktop.
 pub struct Hotkeys {
     hold: Sender<bool>,
 }
 
 impl Hotkeys {
-    pub fn start(pressed: impl Fn(Hotkey) + Send + 'static) -> Hotkeys {
+    pub fn start(pressed: impl Fn(Hotkey) + Send + Sync + 'static) -> Hotkeys {
         let (hold, held) = mpsc::channel();
         thread::spawn(move || {
-            if let Ok((conn, screen)) = x11rb::connect(None) {
+            if knightsight_wayland::is_session() {
+                ask_desktop(&held, Arc::new(pressed));
+            } else if let Ok((conn, screen)) = x11rb::connect(None) {
                 let root = conn.setup().roots[screen].root;
                 Grabs { conn, root, released: HashMap::new() }.listen(&held, pressed);
             }
@@ -293,6 +296,27 @@ impl Hotkeys {
 
     pub fn hold_pinboard(&self, hold: bool) {
         let _ = self.hold.send(hold);
+    }
+}
+
+// Both shortcuts are asked for only while sharing. Other programs use Ctrl+Shift+A too, and the
+// portal frees a shortcut only with its session.
+fn ask_desktop(held: &Receiver<bool>, pressed: Arc<dyn Fn(Hotkey) + Send + Sync>) {
+    let lang = Platform::lang();
+    let wanted: Vec<_> = [Hotkey::StopShare, Hotkey::Pinboard].into_iter().map(|key| (key.portal_id(), lang.shortcut(key), key.trigger())).collect();
+    let mut bound = None;
+    for hold in held {
+        // The session before ends first, so the desktop frees its keys.
+        drop(bound.take());
+        if hold {
+            let pressed = Arc::clone(&pressed);
+            bound = Shortcuts::bind(&wanted, move |id| {
+                if let Some(key) = Hotkey::of_portal(id) {
+                    pressed(key);
+                }
+            })
+            .ok();
+        }
     }
 }
 
