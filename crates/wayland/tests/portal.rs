@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use knightsight_desk::geometry::centre;
 use knightsight_desk::{Action, Desk};
-use knightsight_wayland::{Kind, PortalDesk, choose};
+use knightsight_wayland::{Kind, PortalDesk, choose, screens};
 
 const LINE: &str = "A line typed through the portal.";
 
@@ -36,4 +36,11 @@ fn a_window_chosen_in_the_dialog_is_seen_and_typed_into() {
     ] {
         println!("{action:?}: {}", desk.act(&action).unwrap());
     }
+}
+
+#[test]
+#[ignore = "needs a Wayland desktop"]
+fn the_compositor_lists_its_screens_with_their_size() {
+    let screens = screens();
+    assert!(!screens.is_empty() && screens.iter().all(|s| s.width > 0 && s.height > 0), "{screens:?}");
 }

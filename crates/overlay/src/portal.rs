@@ -348,10 +348,16 @@ fn to_screen(r: Rect, still: Rect, screen: Rect) -> Rect {
     Rect::new(screen.x + x(r.x), screen.y + y(r.y), x(r.width), y(r.height))
 }
 
-/// Where a screen stands among the screens, counted from 1. Xwayland, where it runs, lists them
-/// in the desktop's own layout.
+/// Where a screen stands among the screens, counted from 1.
 fn number(area: Rect) -> usize {
-    x11::screens().iter().position(|s| (s.x, s.y) == (area.x, area.y)).map_or(1, |i| i + 1)
+    number_among(x11::screens(), knightsight_wayland::screens, area)
+}
+
+// Xwayland, where it runs, lists the screens in the desktop's own layout. A Flatpak on Wayland
+// gets no X11 at all, so there the compositor lists them.
+fn number_among(x11: Vec<Rect>, wayland: impl FnOnce() -> Vec<Rect>, area: Rect) -> usize {
+    let screens = if x11.is_empty() { wayland() } else { x11 };
+    screens.iter().position(|s| (s.x, s.y) == (area.x, area.y)).map_or(1, |i| i + 1)
 }
 
 fn ended(share: Share) -> bool {
@@ -364,6 +370,18 @@ fn ended(share: Share) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_screen_counts_among_the_wayland_outputs_where_x11_lists_none() {
+        let outputs = vec![Rect::new(0, 0, 1920, 1080), Rect::new(1920, 0, 2560, 1440)];
+        assert_eq!(number_among(Vec::new(), || outputs, Rect::new(1920, 0, 2560, 1440)), 2);
+    }
+
+    #[test]
+    fn a_screen_counts_among_the_x11_screens_where_there_are_some() {
+        let x11 = vec![Rect::new(1920, 0, 2560, 1440), Rect::new(0, 0, 1920, 1080)];
+        assert_eq!(number_among(x11, Vec::new, Rect::new(1920, 0, 2560, 1440)), 1);
+    }
 
     #[test]
     fn a_region_dragged_on_a_dense_still_lands_among_the_screens_in_logical_units() {
