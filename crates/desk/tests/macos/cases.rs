@@ -11,9 +11,17 @@ use knightsight_desk::geometry::Rect;
 use knightsight_desk::macos::{self, MacDesk};
 use knightsight_desk::{Action, Desk};
 
+#[link(name = "AppKit", kind = "framework")]
+unsafe extern "C" {
+    fn NSApplicationLoad() -> bool;
+}
+
 /// Runs every case on a thread of its own and ends the process with the verdict. The main
 /// thread serves the main queue meanwhile, where the desk asks for the keyboard layout.
 pub fn run() {
+    // The window server tells which window lies at a point only to a process it knows as an
+    // app, as the panel always is.
+    unsafe { NSApplicationLoad() };
     thread::spawn(|| {
         let mut failed = 0;
         for (name, case) in CASES {
@@ -130,7 +138,7 @@ fn a_look_pictures_the_window_and_names_its_button() {
     let look = desk.look().unwrap();
     let scale = f64::from(look.width) / f64::from(desk.area().width);
     let band = (desk.area().height - 300 + 50) as f64 * scale;
-    assert_eq!(look.title, "KnightSightLook");
+    assert_eq!((look.title.as_str(), look.note), ("KnightSightLook", None));
     assert!(red(&look.png, (200.0 * scale) as u32, band as u32), "the band shows red");
     assert!(look.elements.iter().any(|e| e.role == "button" && e.name == "Go"), "the Go button is named among {:?}", look.elements);
 }
