@@ -49,7 +49,9 @@
     background-color: color-mix(in srgb, var(--accent) 28%, var(--stone-surface));
   }
 
-  /* The dot keeps to the button's edge, apart from the words and the glyph. */
+  /* The dot keeps to the button's edge, apart from the words and the glyph. It
+     pulses a few times as the share starts, then stays: a share can run for hours,
+     and an endless pulse keeps the window drawing all that time. */
   :global(.start-stop .live-dot) {
     position: absolute;
     inset-inline-start: 1rem;
@@ -59,7 +61,7 @@
     height: 0.625rem;
     border-radius: 50%;
     background: var(--accent-ink);
-    animation: live 2s ease-in-out infinite;
+    animation: live 2s ease-in-out 3;
   }
 
   @keyframes live {
