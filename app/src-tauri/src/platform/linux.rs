@@ -57,7 +57,7 @@ impl LinuxDesk {
         if knightsight_wayland::is_session() {
             let desk = match share {
                 Share::Window(id) => PortalDesk::window(id),
-                Share::Region(area) => PortalDesk::region(area),
+                Share::Region(area) => PortalDesk::region(area, overlay),
             };
             return desk.map(LinuxDesk::Portal);
         }

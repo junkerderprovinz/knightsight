@@ -15,8 +15,6 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 use x11rb::{COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, NONE};
 
-use knightsight_desk::Shot;
-
 use super::paint::Canvas;
 use crate::Rect;
 use crate::colour::Rgb;
@@ -215,19 +213,6 @@ impl Screen {
     }
 }
 
-/// The premultiplied picture laid over a still of what lies below it.
-pub fn over(bgra: &[u8], still: &Shot) -> Vec<u8> {
-    bgra.as_chunks::<4>()
-        .0
-        .iter()
-        .zip(still.pixels.as_chunks::<3>().0)
-        .flat_map(|(&[b, g, r, a], &[sr, sg, sb])| {
-            let under = |top: u8, below: u8| (u32::from(top) + u32::from(below) * (255 - u32::from(a)) / 255) as u8;
-            [under(b, sb), under(g, sg), under(r, sr), 255]
-        })
-        .collect()
-}
-
 /// The rows of pixels whose alpha reaches `threshold`, as rectangles one pixel high.
 fn opaque_runs(bgra: &[u8], width: i32, threshold: u16) -> Vec<Rectangle> {
     let mut found = Vec::new();
@@ -259,12 +244,5 @@ mod tests {
         let pixels: Vec<u8> = [clear, solid, solid, clear, solid, clear].concat();
         let runs: Vec<_> = opaque_runs(&pixels, 3, 128).iter().map(|r| (r.x, r.y, r.width, r.height)).collect();
         assert_eq!(runs, [(1, 0, 2, 1), (1, 1, 1, 1)]);
-    }
-
-    #[test]
-    fn a_picture_over_the_still_lets_it_through_where_it_is_clear() {
-        let still = Shot { width: 2, height: 1, pixels: vec![10, 20, 30, 10, 20, 30] };
-        let out = over(&[0, 0, 0, 0, 255, 0, 0, 255], &still);
-        assert_eq!(out, [30, 20, 10, 255, 255, 0, 0, 255]);
     }
 }

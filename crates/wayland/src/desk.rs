@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use knightsight_desk::geometry::{self, Found, Rect, Stream};
 use knightsight_desk::keysym::{self, Keysym};
-use knightsight_desk::{Action, Desk, Look, Refusal, Shot, atspi};
+use knightsight_desk::marking::{Marking, Part};
+use knightsight_desk::{Action, Desk, Look, Overlay, Refusal, Shot, atspi};
 
 use crate::frames::{Frame, Frames};
 use crate::portal::{self, Failure, Session};
@@ -119,19 +120,22 @@ pub struct PortalDesk {
     region: Option<Rect>,
     /// Keys go wherever the keyboard focus is, so they wait for a click into the share.
     clicked: bool,
+    /// The pinboard's window, which the cast of a screen shows wherever it lies.
+    overlay: Box<dyn Overlay>,
 }
 
 impl PortalDesk {
     /// The window chosen as `id`, while its cast runs.
     pub fn window(id: isize) -> Option<PortalDesk> {
         let cast = current().filter(|c| c.id == id && c.kind == Kind::Window)?;
-        Some(PortalDesk { cast, region: None, clicked: false })
+        Some(PortalDesk { cast, region: None, clicked: false, overlay: Box::new(()) })
     }
 
-    /// A part of the screen that the running cast shows, or all of it.
-    pub fn region(area: Rect) -> Option<PortalDesk> {
+    /// A part of the screen that the running cast shows, or all of it. Its pictures are taken
+    /// with the overlay stepped aside.
+    pub fn region(area: Rect, overlay: impl Overlay + 'static) -> Option<PortalDesk> {
         let cast = current().filter(|c| c.kind == Kind::Screen)?;
-        Some(PortalDesk { cast, region: Some(area), clicked: false })
+        Some(PortalDesk { cast, region: Some(area), clicked: false, overlay: Box::new(overlay) })
     }
 
     pub fn title(&self) -> String {
@@ -144,13 +148,24 @@ impl PortalDesk {
     }
 
     pub fn shot(&self) -> Result<Shot, Refusal> {
-        let frame = self.frame()?;
+        let frame = self.clear_frame()?;
         Ok(frame.cut(self.area(&frame)))
+    }
+
+    /// The newest frame without the overlay in it.
+    fn clear_frame(&self) -> Result<Frame, Refusal> {
+        if !self.region.is_some_and(|r| self.overlay.lies_over(r)) {
+            return self.frame();
+        }
+        self.overlay.step_aside();
+        let frame = self.frame();
+        self.overlay.step_back();
+        frame
     }
 
     /// Frames come in pixels, while the desktop places screens in logical units.
     pub fn density(&self) -> f32 {
-        self.frame().ok().map_or(1.0, |frame| (f64::from(frame.width) / self.cast.logical(&frame).0) as f32)
+        self.frame().ok().map_or(1.0, |frame| self.cast.stream(&frame).density() as f32)
     }
 
     fn frame(&self) -> Result<Frame, Refusal> {
@@ -269,9 +284,33 @@ fn stopped(delivered: bool) -> Refusal {
     Refusal { delivered, ..Refusal::new("The desktop stopped taking input for the share.") }
 }
 
+impl Marking for PortalDesk {
+    /// The window's elements in the pixels of its picture. Only a window is read, as for a look.
+    fn parts(&self) -> Option<Vec<Part>> {
+        if self.region.is_some() {
+            return None;
+        }
+        let frame = self.frame().ok()?;
+        let stream = self.cast.stream(&frame);
+        let size = logical_size(&self.cast.session, &frame);
+        let parts = atspi::parts(None, Some(self.cast.title.as_str()).filter(|t| !t.is_empty()), size)?;
+        let (dx, dy) = atspi::cast_offset(parts.first()?.bounds, size);
+        let origin = frame.area;
+        Some(
+            parts
+                .into_iter()
+                .map(|p| {
+                    let r = stream.to_frame(Rect { x: p.bounds.x + dx, y: p.bounds.y + dy, ..p.bounds });
+                    Part { bounds: Rect { x: r.x - origin.x, y: r.y - origin.y, ..r }, ..p }
+                })
+                .collect(),
+        )
+    }
+}
+
 impl Desk for PortalDesk {
     fn look(&mut self) -> Result<Look, Refusal> {
-        let frame = self.frame()?;
+        let frame = self.clear_frame()?;
         let area = self.area(&frame);
         let shot = frame.cut(area);
         let (width, height) = geometry::picture_size(shot.width as i32, shot.height as i32);

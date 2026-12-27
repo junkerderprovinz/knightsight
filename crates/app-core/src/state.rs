@@ -425,6 +425,7 @@ impl App {
             }
             Event::Key(Key::Escape) if self.draft.is_some() => self.draft = None,
             Event::Key(Key::Escape) => self.tool_down = true,
+            Event::Dismissed => self.close_pinboard(),
             Event::Picked(_) | Event::FocusNote | Event::Gone => {}
         }
     }

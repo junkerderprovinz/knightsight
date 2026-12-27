@@ -34,6 +34,10 @@ use win32 as engine;
 #[cfg(target_os = "linux")]
 mod portal;
 #[cfg(target_os = "linux")]
+mod still;
+#[cfg(target_os = "linux")]
+mod viewer;
+#[cfg(target_os = "linux")]
 mod x11;
 #[cfg(target_os = "linux")]
 use x11 as engine;
@@ -203,6 +207,9 @@ pub enum Event {
     FocusNote,
     /// A key the shell answers, pressed while the pinboard had the focus.
     Key(Key),
+    /// The person closed the pinboard's own window, which it has where nothing can be drawn
+    /// over the share.
+    Dismissed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -285,6 +292,8 @@ pub struct Words {
     pub no_parts: String,
     /// The quotation marks around an element's name.
     pub quotes: (String, String),
+    /// The title of the pinboard's own window, where it has one.
+    pub window: String,
 }
 
 impl Default for Words {
@@ -293,6 +302,7 @@ impl Default for Words {
             walk_up: "Scroll up or press ↑ for the part around it".to_owned(),
             no_parts: "This window shows no elements here. Drag a box instead, just like with Area (B).".to_owned(),
             quotes: ("\"".to_owned(), "\"".to_owned()),
+            window: "Pinboard".to_owned(),
         }
     }
 }

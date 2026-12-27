@@ -21,12 +21,13 @@ use x11rb::protocol::Event as XEvent;
 use x11rb::protocol::xproto::{ConnectionExt as _, EventMask, InputFocus, KeyButMask};
 
 use self::picker::Picker;
-use self::window::{Layer, Screen, over};
+use self::window::{Layer, Screen};
 use crate::colour::{Rgb, Theme};
 use crate::draw::{self, Fonts};
 use crate::glow::{self, BUSY_SPAN, Glow};
 use crate::motion::Motion;
 use crate::pointer::Pointer;
+use crate::still::over;
 use crate::surface::{Outcome, Press, Surface};
 use crate::{Command, Event, Frame, Pick, Placed, Rect, Share, Shown, Tool};
 
@@ -66,12 +67,12 @@ pub fn start(commands: Receiver<Command>, events: Sender<Event>, shown: Arc<Mute
 }
 
 /// Whether the desktop asks for dark colours, as GNOME and the desktops that follow it say.
-fn dark_theme() -> bool {
+pub(crate) fn dark_theme() -> bool {
     Process::new("gsettings").args(["get", "org.gnome.desktop.interface", "color-scheme"]).output().is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains("dark"))
 }
 
 /// The elements of the share as a reading found them, and the area they were read in.
-type Reading = (Vec<Part>, Rect);
+pub(crate) type Reading = (Vec<Part>, Rect);
 
 struct Engine {
     screen: Screen,
@@ -484,19 +485,10 @@ impl Engine {
                 outcome
             }
             XEvent::ButtonRelease(release) if release.event == self.board.id && release.detail == 1 => self.surface.released((release.root_x.into(), release.root_y.into())),
-            XEvent::KeyPress(key) if key.event == self.board.id => {
-                let press = match self.screen.keysym(key.detail) {
-                    0x6E => Press::Tool(Tool::Mark),
-                    0x70 => Press::Tool(Tool::Pin),
-                    0x62 => Press::Tool(Tool::Area),
-                    0x73 => Press::Tool(Tool::Pen),
-                    0xFF52 => Press::Up,
-                    0xFF54 => Press::Down,
-                    0xFF1B => Press::Escape,
-                    _ => return,
-                };
-                self.surface.key(press)
-            }
+            XEvent::KeyPress(key) if key.event == self.board.id => match press_of(self.screen.keysym(key.detail)) {
+                Some(press) => self.surface.key(press),
+                None => return,
+            },
             _ => return,
         };
         self.apply(outcome, now);
@@ -513,6 +505,20 @@ impl Engine {
             self.draw_board(now);
         }
     }
+}
+
+/// What a key pressed on the pinboard does, by its keysym: N, P, B and S pick the tools.
+pub(crate) fn press_of(keysym: u32) -> Option<Press> {
+    Some(match keysym {
+        0x6E => Press::Tool(Tool::Mark),
+        0x70 => Press::Tool(Tool::Pin),
+        0x62 => Press::Tool(Tool::Area),
+        0x73 => Press::Tool(Tool::Pen),
+        0xFF52 => Press::Up,
+        0xFF54 => Press::Down,
+        0xFF1B => Press::Escape,
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

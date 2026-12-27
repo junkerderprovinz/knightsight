@@ -2138,6 +2138,7 @@ name = "knightsight-overlay"
 version = "2.0.0"
 dependencies = [
  "fontdue",
+ "gtk",
  "knightsight-desk",
  "knightsight-wayland",
  "tiny-skia",

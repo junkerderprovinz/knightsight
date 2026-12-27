@@ -107,6 +107,7 @@ impl Lang {
                 Lang::En => ("\"".to_owned(), "\"".to_owned()),
                 Lang::De => ("„".to_owned(), "“".to_owned()),
             },
+            window: self.say("Pinboard", "Pinnwand").to_owned(),
         }
     }
 
@@ -161,6 +162,11 @@ mod tests {
     fn the_desktop_lists_the_shortcuts_in_the_persons_words() {
         assert_eq!(Lang::En.shortcut(Hotkey::StopShare), "Stop sharing");
         assert_eq!(Lang::De.shortcut(Hotkey::Pinboard), "Pinnwand");
+    }
+
+    #[test]
+    fn the_pinboards_own_window_is_titled_in_the_persons_words() {
+        assert_eq!(Lang::De.words().window, "Pinnwand");
     }
 
     #[test]

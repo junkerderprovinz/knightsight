@@ -11,18 +11,17 @@ use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{ConnectionExt as _, EventMask, GrabMode, Window};
 use x11rb::CURRENT_TIME;
 
-use super::window::{Layer, Screen, over};
+use super::window::{Layer, Screen};
 use crate::colour::{ACCENT, Theme};
 use crate::draw::{self, Fonts};
 use crate::glow::edges;
 use crate::picking::{self, Drag};
+use crate::still::{dimmed, over};
 use crate::{Pick, Picked, Rect};
 
 const ESCAPE: u32 = 0xFF1B;
 const LEFT: u8 = 1;
 const RIGHT: u8 = 3;
-/// How much of the screen shows through where the region picker dims it, out of 255.
-const DIMMED: u32 = 153;
 
 pub enum Picker {
     Window { catcher: Window, outline: [Layer; 4], windows: Vec<(isize, Rect)>, lit: Option<usize> },
@@ -199,41 +198,4 @@ impl Picker {
 
 fn pointer(screen: &Screen) -> (i32, i32) {
     screen.conn.query_pointer(screen.root).ok().and_then(|c| c.reply().ok()).map_or((0, 0), |p| (p.root_x.into(), p.root_y.into()))
-}
-
-/// The part `r` of the still, dimmed outside the selection, which gets a white edge.
-fn dimmed(still: &Shot, r: Rect, selection: Rect) -> Vec<u8> {
-    let inner = Rect::new(selection.x + 2, selection.y + 2, selection.width - 4, selection.height - 4);
-    let mut out = Vec::with_capacity((r.width * r.height * 4) as usize);
-    for y in r.y..r.bottom() {
-        for x in r.x..r.right() {
-            let i = 3 * (y as usize * still.width as usize + x as usize);
-            let [red, green, blue] = [still.pixels[i], still.pixels[i + 1], still.pixels[i + 2]];
-            let pixel = if !selection.contains(x, y) {
-                let dim = |v: u8| (u32::from(v) * (255 - DIMMED) / 255) as u8;
-                [dim(blue), dim(green), dim(red)]
-            } else if inner.contains(x, y) {
-                [blue, green, red]
-            } else {
-                [255, 255, 255]
-            };
-            out.extend([pixel[0], pixel[1], pixel[2], 255]);
-        }
-    }
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_region_picker_dims_all_but_the_selection_and_edges_it_in_white() {
-        let still = Shot { width: 10, height: 10, pixels: vec![200; 300] };
-        let out = dimmed(&still, Rect::new(0, 0, 10, 10), Rect::new(2, 2, 6, 6));
-        let at = |x: usize, y: usize| out[4 * (y * 10 + x)];
-        assert_eq!(at(0, 0), 80);
-        assert_eq!(at(2, 2), 255);
-        assert_eq!(at(5, 5), 200);
-    }
 }

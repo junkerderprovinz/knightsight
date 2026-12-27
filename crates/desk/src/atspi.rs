@@ -157,10 +157,15 @@ impl Controls {
     /// Where the window's own coordinates start in a picture of this size from the portal,
     /// which keeps some of the shadow around the window. The frame is taken to sit in its
     /// middle.
-    pub fn cast_offset(&self, (width, height): (i32, i32)) -> (i32, i32) {
-        let f = self.frame;
-        ((width - f.width) / 2 - f.x, (height - f.height) / 2 - f.y)
+    pub fn cast_offset(&self, size: (i32, i32)) -> (i32, i32) {
+        cast_offset(self.frame, size)
     }
+}
+
+/// Where a window's own coordinates start in a picture of this size from the portal, for a
+/// window whose frame lies at `frame` in them.
+pub fn cast_offset(frame: Rect, (width, height): (i32, i32)) -> (i32, i32) {
+    ((width - frame.width) / 2 - frame.x, (height - frame.height) / 2 - frame.y)
 }
 
 /// The controls of the window of this size that process `pid` shows, or any process but this

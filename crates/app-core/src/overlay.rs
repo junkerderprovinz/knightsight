@@ -245,6 +245,14 @@ mod tests {
     }
 
     #[test]
+    fn closing_the_pinboards_own_window_closes_the_pinboard() {
+        let mut app = board();
+        app.on_pinboard(Event::Dismissed, || None);
+        assert!(!app.snapshot().pinboard.open);
+        assert!(app.surface(Lang::En).is_none());
+    }
+
+    #[test]
     fn a_tool_picked_on_the_bar_is_in_hand_even_after_it_was_put_down() {
         let mut app = board();
         app.on_pinboard(Event::Key(Key::Escape), || None);
