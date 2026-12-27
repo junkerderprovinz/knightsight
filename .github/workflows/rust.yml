@@ -79,7 +79,7 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Test the Mac desk
-        run: cargo test --locked -p knightsight-desk --test macos -- --ignored --test-threads=1
+        run: cargo test --locked -p knightsight-desk --test macos -- --ignored
 
       - name: Picture of the whole screen
         if: always()

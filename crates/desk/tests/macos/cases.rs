@@ -1,14 +1,8 @@
-//! The Mac desk against a real window: the target program the 1.x end-to-end test drives, which
-//! writes every click and key it gets into a log. The tests share the screen, the pointer and
-//! the focus, so they run one at a time, and the process that runs them needs Screen Recording
-//! and Accessibility:
-//! `cargo test -p knightsight-desk --test macos -- --ignored --test-threads=1`
-#![cfg(target_os = "macos")]
-
 use std::env;
 use std::fs;
+use std::panic;
 use std::path::PathBuf;
-use std::process::{Child, Command};
+use std::process::{self, Child, Command};
 use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -16,6 +10,33 @@ use std::time::{Duration, Instant};
 use knightsight_desk::geometry::Rect;
 use knightsight_desk::macos::{self, MacDesk};
 use knightsight_desk::{Action, Desk};
+
+/// Runs every case on a thread of its own and ends the process with the verdict. The main
+/// thread serves the main queue meanwhile, where the desk asks for the keyboard layout.
+pub fn run() {
+    thread::spawn(|| {
+        let mut failed = 0;
+        for (name, case) in CASES {
+            let passed = panic::catch_unwind(case).is_ok();
+            println!("test {name} ... {}", if passed { "ok" } else { "FAILED" });
+            failed += usize::from(!passed);
+        }
+        println!("test result: {} passed; {failed} failed", CASES.len() - failed);
+        process::exit(i32::from(failed > 0));
+    });
+    dispatch2::dispatch_main();
+}
+
+const CASES: &[(&str, fn())] = &[
+    ("the_tests_may_record_the_screen_and_send_input", the_tests_may_record_the_screen_and_send_input),
+    ("an_open_window_is_offered_with_its_title_and_place", an_open_window_is_offered_with_its_title_and_place),
+    ("a_look_pictures_the_window_and_names_its_button", a_look_pictures_the_window_and_names_its_button),
+    ("a_click_on_the_button_presses_it", a_click_on_the_button_presses_it),
+    ("typed_text_reaches_the_window_in_the_background", typed_text_reaches_the_window_in_the_background),
+    ("a_shortcut_with_cmd_reaches_the_window", a_shortcut_with_cmd_reaches_the_window),
+    ("a_region_pictures_what_shows_there", a_region_pictures_what_shows_there),
+    ("a_closed_window_ends_the_share", a_closed_window_ends_the_share),
+];
 
 /// The target, built once from its Swift source.
 fn program() -> &'static PathBuf {
@@ -91,15 +112,11 @@ fn red(png: &[u8], x: u32, y: u32) -> bool {
     r > 150 && g < 110 && b < 110
 }
 
-#[test]
-#[ignore = "needs a Mac desktop"]
 fn the_tests_may_record_the_screen_and_send_input() {
     assert!(macos::allowed_screen(), "Screen Recording is allowed");
     assert!(macos::allowed_input(), "Accessibility is allowed");
 }
 
-#[test]
-#[ignore = "needs a Mac desktop"]
 fn an_open_window_is_offered_with_its_title_and_place() {
     let target = Target::open("KnightSightList", (200, 200));
     let listed = macos::open_windows().into_iter().find(|w| w.handle == target.handle).unwrap();
@@ -107,8 +124,6 @@ fn an_open_window_is_offered_with_its_title_and_place() {
     assert_eq!(macos::window_at(300, 300), Some(target.handle));
 }
 
-#[test]
-#[ignore = "needs a Mac desktop"]
 fn a_look_pictures_the_window_and_names_its_button() {
     let target = Target::open("KnightSightLook", (220, 180));
     let mut desk = target.desk();
@@ -120,8 +135,6 @@ fn a_look_pictures_the_window_and_names_its_button() {
     assert!(look.elements.iter().any(|e| e.role == "button" && e.name == "Go"), "the Go button is named among {:?}", look.elements);
 }
 
-#[test]
-#[ignore = "needs a Mac desktop"]
 fn a_click_on_the_button_presses_it() {
     let target = Target::open("KnightSightClick", (240, 160));
     let mut desk = target.desk();
@@ -133,24 +146,18 @@ fn a_click_on_the_button_presses_it() {
     target.hears("the press", |heard| heard.iter().any(|line| line == "pressed Go"));
 }
 
-#[test]
-#[ignore = "needs a Mac desktop"]
 fn typed_text_reaches_the_window_in_the_background() {
     let target = Target::open("KnightSightType", (260, 140));
     assert_eq!(target.desk().act(&Action::Type("hello".into())).unwrap(), "Typed.");
     target.hears("the letters", |_| target.typed().contains("hello"));
 }
 
-#[test]
-#[ignore = "needs a Mac desktop"]
 fn a_shortcut_with_cmd_reaches_the_window() {
     let target = Target::open("KnightSightKey", (280, 120));
     assert_eq!(target.desk().act(&Action::Key("cmd+a".into())).unwrap(), "Pressed, briefly in the foreground.");
     target.hears("the shortcut", |heard| heard.iter().any(|line| line == "key a cmd"));
 }
 
-#[test]
-#[ignore = "needs a Mac desktop"]
 fn a_region_pictures_what_shows_there() {
     let target = Target::open("KnightSightRegion", (300, 200));
     let top = target.desk().area().bottom() - 300;
@@ -158,8 +165,6 @@ fn a_region_pictures_what_shows_there() {
     assert!(red(&look.png, look.width / 2, look.height / 2), "the region shows the red band");
 }
 
-#[test]
-#[ignore = "needs a Mac desktop"]
 fn a_closed_window_ends_the_share() {
     let target = Target::open("KnightSightGone", (320, 220));
     let mut desk = target.desk();
