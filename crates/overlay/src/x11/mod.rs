@@ -354,8 +354,8 @@ impl Engine {
         } else {
             let Some(backdrop) = self.backdrop(area) else { return };
             self.screen.place(&mut self.board, area);
-            self.screen.put(&self.board, canvas.width, canvas.height, over(&canvas.bgra(255), &backdrop), (0, 0));
             self.screen.show(&mut self.board);
+            self.screen.put(&self.board, canvas.width, canvas.height, over(&canvas.bgra(255), &backdrop), (0, 0));
         }
         self.screen.take_clicks_where_drawn(&self.board, &canvas);
     }
@@ -524,7 +524,7 @@ pub(crate) fn press_of(keysym: u32) -> Option<Press> {
 #[cfg(test)]
 mod tests {
     use knightsight_desk::Overlay as _;
-    use x11rb::protocol::xproto::{CreateWindowAux, WindowClass};
+    use x11rb::protocol::xproto::{CreateWindowAux, ImageFormat, WindowClass};
     use x11rb::rust_connection::RustConnection;
 
     use super::*;
@@ -542,7 +542,8 @@ mod tests {
         let (conn, screen) = x11rb::connect(None).expect("an X display");
         let root = conn.setup().roots[screen].root;
         let id = conn.generate_id().unwrap();
-        conn.create_window(0, id, root, x, y, 320, 200, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new().override_redirect(1)).unwrap();
+        let aux = CreateWindowAux::new().override_redirect(1).background_pixel(0xFF_FF_FF);
+        conn.create_window(0, id, root, x, y, 320, 200, 0, WindowClass::INPUT_OUTPUT, 0, &aux).unwrap();
         conn.map_window(id).unwrap();
         conn.flush().unwrap();
         settle();
@@ -606,6 +607,32 @@ mod tests {
         overlay.step_back();
         settle();
         assert!(overlay.lies_over(area));
+    }
+
+    #[test]
+    #[ignore = "needs an X display"]
+    fn the_region_picker_shows_the_screen_dimmed() {
+        let (conn, _id) = plain_window(200, 200);
+        let (overlay, _events) = Overlay::start();
+        overlay.pick(Pick::Region);
+        thread::sleep(Duration::from_millis(600));
+        let root = conn.setup().roots[0].root;
+        let image = conn.get_image(ImageFormat::Z_PIXMAP, root, 300, 300, 1, 1, !0).unwrap().reply().unwrap();
+        overlay.cancel_pick();
+        assert_eq!(image.data[..3], [102, 102, 102]);
+    }
+
+    #[test]
+    #[ignore = "needs an X display"]
+    fn the_pinboard_lets_the_shared_window_show_through() {
+        let (conn, _id) = plain_window(200, 200);
+        let (overlay, _events) = Overlay::start();
+        overlay.frame(Some(Frame { share: Share::Region(Rect::new(220, 220, 200, 120)), shared: true }));
+        overlay.pinboard(Some(crate::Pinboard { tool: Some(Tool::Pin), pen_width: 5.0, notes: Vec::new(), open: None, words: crate::Words::default() }));
+        thread::sleep(Duration::from_millis(600));
+        let root = conn.setup().roots[0].root;
+        let image = conn.get_image(ImageFormat::Z_PIXMAP, root, 300, 300, 1, 1, !0).unwrap().reply().unwrap();
+        assert!(image.data[..3].iter().all(|&v| v > 200), "{:?}", &image.data[..3]);
     }
 
     #[test]

@@ -51,7 +51,6 @@ impl Picker {
                 let mut layer = screen.layer(false, input);
                 screen.place(&mut layer, whole);
                 screen.set_cursor(layer.id, crate::surface::Cursor::Cross);
-                screen.put(&layer, still.width as i32, still.height as i32, dimmed(&still, Rect::new(0, 0, still.width as i32, still.height as i32), Rect::default()), (0, 0));
                 Picker::Region { layer, still, drag: Drag::default() }
             }
             Pick::Screen { hint } => {
@@ -67,13 +66,17 @@ impl Picker {
                 Picker::Screen { screens, hint, lit: None, fonts: HashMap::new(), theme }
             }
         };
-        let (x, y) = pointer(screen);
-        picker.hover(screen, (x, y), k);
+        // X keeps nothing drawn into a window before it is mapped.
         let first = picker.windows().first().copied();
         for id in picker.windows() {
             let _ = screen.conn.map_window(id);
             screen.stack_above(id, None);
         }
+        if let Picker::Region { layer, still, .. } = &picker {
+            screen.put(layer, still.width as i32, still.height as i32, dimmed(still, Rect::new(0, 0, still.width as i32, still.height as i32), Rect::default()), (0, 0));
+        }
+        let (x, y) = pointer(screen);
+        picker.hover(screen, (x, y), k);
         if let Some(first) = first {
             screen.flush();
             let _ = screen.conn.grab_keyboard(false, first, CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC);
