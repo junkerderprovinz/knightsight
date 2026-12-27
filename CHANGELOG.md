@@ -4,6 +4,27 @@ Every release is written by hand. The full notes for each release are in
 [`.github/release-notes/`](.github/release-notes/) and on the
 [releases page](https://github.com/junkerderprovinz/knightsight/releases).
 
+## v1.2.0 (2026-12-27)
+
+KnightSight is rewritten from scratch, with a new panel on Windows, macOS and Linux. It waits in the tray, runs natively on Windows on ARM and comes with an MCP server that needs no Node.js. Your notes and your MCP setup carry over, so there's nothing to do after the update.
+
+## ✨ Added
+
+- **An MCP server without Node.js.** Windows gets `knightsight-mcp.exe` (`knightsight-mcp-arm64.exe` on ARM), and the Linux zip has `knightsight-mcp` inside. It has the same tools as `knightsight-mcp.mjs`, which keeps working, so you only switch if you want to.
+- **Windows on ARM.** `KnightSight-arm64.exe` runs natively on ARM PCs.
+- **An installer for Windows.** `KnightSight_1.2.0_x64-setup.exe` adds KnightSight to the Start menu for your user. The portable `KnightSight.exe` is still there, and both keep your notes where they always were.
+- **A desk of its own for your assistant (Windows).** Set it up once in the settings, and your assistant works in a hidden second Windows session while your mouse and keyboard stay yours.
+
+## 🎨 Design
+
+- **A new panel.** It looks and works the same on Windows, macOS and Linux.
+
+## ⚡ Improved
+
+- **KnightSight stays in the tray.** Closing the panel tucks it away, and the share and your notes stay until you quit from the tray. Stop in the tray menu ends the share, just like Ctrl+Alt+Shift+X.
+- **The pinboard's tool bar on macOS and Linux.** Mark, Pin, Area and Pen sit in the same bar over the share as on Windows.
+- **Flatpak users move over by themselves.** `flatpak update` brings the new version under the same app ID.
+
 ## v1.1.8 (2026-12-26)
 
 On Windows, text your assistant types lands in the shared Firefox window, even when another Firefox window is in front.
