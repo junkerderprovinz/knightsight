@@ -624,6 +624,19 @@ mod tests {
 
     #[test]
     #[ignore = "needs an X display"]
+    fn the_pinboard_lets_the_shared_window_show_through() {
+        let (conn, _id) = plain_window(200, 200);
+        let (overlay, _events) = Overlay::start();
+        overlay.frame(Some(Frame { share: Share::Region(Rect::new(220, 220, 200, 120)), shared: true }));
+        overlay.pinboard(Some(crate::Pinboard { tool: Some(Tool::Pin), pen_width: 5.0, notes: Vec::new(), open: None, words: crate::Words::default() }));
+        thread::sleep(Duration::from_millis(600));
+        let root = conn.setup().roots[0].root;
+        let image = conn.get_image(ImageFormat::Z_PIXMAP, root, 300, 300, 1, 1, !0).unwrap().reply().unwrap();
+        assert!(image.data[..3].iter().all(|&v| v > 200), "{:?}", &image.data[..3]);
+    }
+
+    #[test]
+    #[ignore = "needs an X display"]
     fn a_cancelled_picker_answers_with_nothing() {
         for kind in [Pick::Window, Pick::Region, Pick::Screen { hint: "Click to share this screen".into() }] {
             let (overlay, events) = Overlay::start();
