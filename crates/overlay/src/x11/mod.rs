@@ -615,7 +615,7 @@ mod tests {
         let (conn, _id) = plain_window(200, 200);
         let (overlay, _events) = Overlay::start();
         overlay.pick(Pick::Region);
-        settle();
+        thread::sleep(Duration::from_millis(600));
         let root = conn.setup().roots[0].root;
         let image = conn.get_image(ImageFormat::Z_PIXMAP, root, 300, 300, 1, 1, !0).unwrap().reply().unwrap();
         overlay.cancel_pick();
