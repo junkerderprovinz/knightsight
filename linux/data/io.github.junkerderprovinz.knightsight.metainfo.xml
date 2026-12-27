@@ -70,6 +70,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.1.8" date="2026-12-26">
+      <description>
+        <p>Typing into a shared Firefox window works again on Windows when another Firefox window is in front. The Linux build has no changes.</p>
+      </description>
+      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.1.8</url>
+    </release>
     <release version="1.1.7" date="2026-12-09">
       <description>
         <p>Marking in WebView2 and Chromium windows works again on Windows. The Linux build has no changes.</p>

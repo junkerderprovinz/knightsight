@@ -4,6 +4,18 @@ Every release is written by hand. The full notes for each release are in
 [`.github/release-notes/`](.github/release-notes/) and on the
 [releases page](https://github.com/junkerderprovinz/knightsight/releases).
 
+## v1.1.8 (2026-12-26)
+
+On Windows, text your assistant types lands in the shared Firefox window, even when another Firefox window is in front.
+
+## 🐛 Fixed
+
+- **Typing and scrolling reached the wrong Firefox window (Windows).** All Firefox windows share one input thread. With one Firefox window shared and another in front, typed text and scrolling with the arrow keys could land in the one in front. When the input focus sits outside the shared window, KnightSight brings the shared window forward for a moment and types or scrolls there.
+
+## ⚡ Improved
+
+- **Flatpak updates.** The guide shows how to add the junkerderprovinz Flatpak repository, so new versions come with `flatpak update`.
+
 ## v1.1.7 (2026-12-09)
 
 On Windows, Mark reaches the page inside WebView2 and Chromium windows again, even after Chromium has switched its accessibility off.

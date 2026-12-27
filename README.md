@@ -160,7 +160,7 @@ Then ask your assistant to take a look. While nothing is shared, it gets a short
 
 - **macOS:** the app isn't notarized, so the first start needs a nudge. On macOS 13 and 14, Control-click `KnightSight.app` in Finder and choose **Open**. On macOS 15 and newer, open it once, close the warning, then click **Open Anyway** under **System Settings > Privacy & Security**. Allow Screen Recording and Accessibility when you start sharing. After an update macOS may ask for both again.
 - **Linux zip:** unzip it and run `knightsight/bin/knightsight`, or `sh knightsight/install.sh` for a menu entry and a `knightsight` command. It needs GTK 4 and GStreamer with PipeWire from your system, on Debian and Ubuntu `python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-gstreamer-1.0 gstreamer1.0-pipewire`. If something is missing, KnightSight names the packages for Fedora and Arch too.
-- **Flatpak:** `flatpak install --user knightsight-linux-amd64.flatpak` (or the ARM file), then `flatpak run io.github.junkerderprovinz.knightsight`. The runtime comes from Flathub.
+- **Flatpak:** add the Flatpak repository once with `flatpak remote-add --user --if-not-exists junkerderprovinz https://junkerderprovinz.github.io/flatpak/junkerderprovinz.flatpakrepo` and `flatpak install junkerderprovinz io.github.junkerderprovinz.knightsight`, and new versions come with `flatpak update`. The single file works too: `flatpak install --user knightsight-linux-amd64.flatpak` (or the ARM file), then `flatpak run io.github.junkerderprovinz.knightsight`. The runtime comes from Flathub.
 
 ### From another machine
 
