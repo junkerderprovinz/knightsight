@@ -31,6 +31,7 @@ describe('tauri backend', () => {
     await backend.approve(true)
     await backend.setUpDesk()
     await backend.setBarShape([{ x: 0, y: 0, width: 600, height: 56 }])
+    await backend.setCardSize(464, 302)
     await backend.legacyName()
     await backend.openUrl('https://example.org')
     expect(invoke.mock.calls).toEqual([
@@ -41,6 +42,7 @@ describe('tauri backend', () => {
       ['approve', { withNotes: true }],
       ['set_up_desk', undefined],
       ['set_bar_shape', { solids: [{ x: 0, y: 0, width: 600, height: 56 }] }],
+      ['set_card_size', { width: 464, height: 302 }],
       ['legacy_name'],
       ['open_url', { url: 'https://example.org' }],
     ])

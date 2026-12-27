@@ -165,6 +165,14 @@ impl Platform {
         }
     }
 
+    /// How many of the share's pixels make one unit of its notes, which is one for a region.
+    pub fn density(share: Share) -> f32 {
+        match share {
+            Share::Window(_) => LinuxDesk::of(share, ()).map_or(1.0, |desk| desk.density()),
+            Share::Region(_) => 1.0,
+        }
+    }
+
     /// The share as it looks, with the overlay stepping aside for a region so the notes go out
     /// without the pinboard on them.
     pub fn picture(&self, share: Share, title: &str) -> Option<Picture> {

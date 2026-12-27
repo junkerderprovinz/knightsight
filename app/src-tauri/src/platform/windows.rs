@@ -124,6 +124,11 @@ impl Platform {
         Self::desk_for(share, ()).area()
     }
 
+    /// How many of the share's pixels make one unit of its notes.
+    pub fn density(share: Share) -> f32 {
+        Self::desk_for(share, ()).density()
+    }
+
     /// The share as it looks, with the overlay stepping aside for a region so the notes go out
     /// without the pinboard on them.
     pub fn picture(&self, share: Share, title: &str) -> Option<Picture> {

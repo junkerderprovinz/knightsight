@@ -53,6 +53,7 @@ export function createTauriBackend(invoke: Invoke, listen: Listen, win: WindowCo
     approve: (withNotes: boolean) => call('approve', { withNotes }),
     saveNotesFile: () => call('save_notes_file'),
     setBarShape: (solids: Solid[]) => call('set_bar_shape', { solids }),
+    setCardSize: (width: number, height: number) => call('set_card_size', { width, height }),
     legacyName: () => invoke<string>('legacy_name'),
 
     setUpDesk: () => call('set_up_desk'),

@@ -97,6 +97,11 @@ impl Platform {
         desk_for(share, ()).area()
     }
 
+    /// Notes count in points, as the share's place does.
+    pub fn density(_share: Share) -> f32 {
+        1.0
+    }
+
     /// The share as it looks, at the density of its screen.
     pub fn picture(&self, share: Share, title: &str) -> Option<Picture> {
         let desk = desk_for(share, self.overlay.clone());

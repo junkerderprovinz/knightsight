@@ -11,7 +11,9 @@ body {
 }
 
 html[data-view='bar'],
-html[data-view='bar'] body {
+html[data-view='bar'] body,
+html[data-view='card'],
+html[data-view='card'] body {
   background: transparent;
 }
 

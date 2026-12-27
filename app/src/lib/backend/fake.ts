@@ -228,6 +228,7 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
     },
     async saveNotesFile() {},
     async setBarShape() {},
+    async setCardSize() {},
     async legacyName() {
       return ''
     },

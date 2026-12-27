@@ -87,6 +87,13 @@ async fn set_bar_shape(shell: Shared<'_>, solids: Vec<Solid>) -> Done {
     Ok(())
 }
 
+/// The open note's card as its page draws it, which its window takes on.
+#[tauri::command]
+async fn set_card_size(shell: Shared<'_>, width: f64, height: f64) -> Done {
+    shell.set_card_size(width, height);
+    Ok(())
+}
+
 /// The name 1.x put on new notes, for a page that has none of its own yet.
 #[tauri::command]
 fn legacy_name() -> String {
@@ -249,6 +256,7 @@ fn main() {
             set_bar_colour,
             set_pen_width,
             set_bar_shape,
+            set_card_size,
             legacy_name,
             toggle_note_list,
             save_note,

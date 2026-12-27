@@ -22,6 +22,13 @@ describe('every state renders', () => {
   }
 })
 
+it('shows the open note beside the pinboard', () => {
+  const fake = createFakeBackend({ delay: () => () => {} })
+  fake.scenario('editing')
+  const snap = fake.current()
+  expect(render(Preview, { props: { snap, error: null, backend: fake, act: () => {} } }).body).toContain('<textarea')
+})
+
 it('draws the logo inline', () => {
   const fake = createFakeBackend({ delay: () => () => {} })
   const panel = render(Shell, { props: { snap: fake.current(), error: null, backend: fake, act: () => {}, frame: true } })

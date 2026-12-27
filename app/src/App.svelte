@@ -3,11 +3,13 @@
   import { connect } from './lib/backend'
   import { idleSnapshot, type Backend, type Snapshot } from './lib/backend/types'
   import { carryOverName } from './lib/name.svelte'
+  import NoteCard from './pinboard/NoteCard.svelte'
   import PinboardView from './pinboard/PinboardView.svelte'
   import { watchShape } from './pinboard/shape'
   import Shell from './Shell.svelte'
+  import type { View } from './lib/view'
 
-  let { view }: { view: 'panel' | 'bar' } = $props()
+  let { view }: { view: View } = $props()
 
   const web = import.meta.env.MODE === 'web'
   // macOS keeps its own title bar, and the browser preview draws the bar to
@@ -54,6 +56,8 @@
 {#if snap}
   {#if view === 'bar'}
     <PinboardView {snap} {act} />
+  {:else if view === 'card'}
+    <NoteCard {snap} {act} />
   {:else if web}
     {#await import('./preview/Preview.svelte') then { default: Preview }}
       <Preview {snap} {error} {backend} {act} />

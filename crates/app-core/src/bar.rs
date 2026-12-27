@@ -8,6 +8,23 @@ use serde::Deserialize;
 /// How far below the share's top edge the bar stands until it is dragged.
 pub const INSET: i32 = 16;
 
+/// How far a note's card stands off the mark it belongs to.
+const GAP: i32 = 12;
+
+/// Where a card of `size` goes beside `spot`, as in 1.x: right of it, else left, else below,
+/// and on `work` either way.
+pub fn beside(spot: Rect, (width, height): (i32, i32), work: Rect) -> (i32, i32) {
+    let (right, bottom) = (work.x + work.width, work.y + work.height);
+    let y = spot.y.max(work.y).min(bottom - height);
+    if spot.x + spot.width + GAP + width <= right {
+        return (spot.x + spot.width + GAP, y);
+    }
+    if spot.x - GAP - width >= work.x {
+        return (spot.x - GAP - width, y);
+    }
+    (spot.x.max(work.x).min(right - width), (spot.y + spot.height + GAP).min(bottom - height))
+}
+
 /// A box the page draws, in the window's logical pixels from its top left corner.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct Solid {
@@ -100,6 +117,26 @@ mod tests {
     fn without_a_known_screen_the_place_is_taken_as_it_is() {
         let wide = Rect { x: -50, y: 0, width: 400, height: 300 };
         assert_eq!(Spot::default().place(wide, 600, None), (-50, INSET));
+    }
+
+    const CARD: (i32, i32) = (300, 200);
+    const LAPTOP: Rect = Rect { x: 0, y: 0, width: 1440, height: 900 };
+
+    #[test]
+    fn a_card_stands_right_of_its_mark() {
+        assert_eq!(beside(Rect::new(100, 100, 50, 50), CARD, LAPTOP), (162, 100));
+    }
+
+    #[test]
+    fn a_card_without_room_on_the_right_stands_left_and_stays_on_the_screen() {
+        assert_eq!(beside(Rect::new(1200, 800, 50, 50), CARD, LAPTOP), (888, 700));
+    }
+
+    #[test]
+    fn a_card_without_room_on_either_side_goes_below_its_mark() {
+        let narrow = Rect { width: 400, ..LAPTOP };
+        assert_eq!(beside(Rect::new(100, 100, 50, 50), CARD, narrow), (100, 162));
+        assert_eq!(beside(Rect::new(250, 800, 140, 50), CARD, narrow), (100, 700));
     }
 
     #[test]

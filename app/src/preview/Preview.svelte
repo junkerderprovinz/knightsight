@@ -5,6 +5,7 @@
   import type { Lang } from '../lib/i18n'
   import type { Key } from '../lib/strings'
   import { lang, setLang, t } from '../lib/locale.svelte'
+  import NoteCard from '../pinboard/NoteCard.svelte'
   import PinboardView from '../pinboard/PinboardView.svelte'
   import Shell from '../Shell.svelte'
 
@@ -58,6 +59,7 @@
     <section class="preview-stage" aria-label={t('preview.stage')}>
       <span class="preview-stage-caption">{t('preview.stage')}</span>
       <PinboardView {snap} {act} />
+      <NoteCard {snap} {act} />
       {#if snap.shared && snap.preview}
         <img class="preview-share" src={snap.preview} alt="" />
       {:else}

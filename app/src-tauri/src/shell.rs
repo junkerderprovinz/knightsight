@@ -41,6 +41,10 @@ const BAR_SIZE: (f64, f64) = (760.0, 480.0);
 /// How often the bar asks whether the pointer is over something it draws.
 const HOVER: Duration = Duration::from_millis(30);
 
+pub const CARD: &str = "card";
+/// The card's size until its page reports it, about what a new note's card takes.
+const CARD_SIZE: (f64, f64) = (464.0, 320.0);
+
 pub struct Shell {
     app: Mutex<App>,
     rounds: Arc<Mutex<Rounds>>,
@@ -59,6 +63,8 @@ pub struct Shell {
     bar_open: AtomicBool,
     /// What the bar's page draws, the only part of its window that takes the mouse.
     solids: Mutex<Vec<Solid>>,
+    /// The open note's card as its page last reported it, in logical pixels.
+    card_size: Mutex<Option<(f64, f64)>>,
 }
 
 /// What the page, the overlay and the bar were last given.
@@ -71,6 +77,8 @@ struct Shown {
     bar: bool,
     /// Whether the pinboard's shortcut is held, which it is only while sharing.
     pinboard_key: bool,
+    /// The box on the screen the open note's card stands beside.
+    card: Option<Rect>,
 }
 
 /// The state after one change, as it is to be shown.
@@ -80,6 +88,7 @@ struct Outcome {
     surface: Option<Pinboard>,
     frame: Option<Frame>,
     chosen: Option<Share>,
+    card: Option<Rect>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -112,6 +121,7 @@ impl Shell {
             spot: Mutex::new(Spot::default()),
             bar_open: AtomicBool::new(false),
             solids: Mutex::new(Vec::new()),
+            card_size: Mutex::new(None),
         });
 
         let listener = shell.clone();
@@ -159,6 +169,7 @@ impl Shell {
                 snapshot: app.snapshot(),
                 surface: app.surface(self.lang),
                 chosen,
+                card: chosen.filter(|_| app.draft().is_some()).and_then(|share| app.card_spot(Platform::area(share), Platform::density(share))),
             };
             (result, outcome)
         };
@@ -166,7 +177,7 @@ impl Shell {
         result
     }
 
-    fn show(&self, Outcome { change, snapshot, surface, frame, chosen }: Outcome) {
+    fn show(&self, Outcome { change, snapshot, surface, frame, chosen, card }: Outcome) {
         let mut shown = lock(&self.shown);
         if change < shown.change {
             return;
@@ -186,6 +197,10 @@ impl Shell {
             self.bar(open, chosen);
             shown.bar = open;
         }
+        if shown.card != card {
+            self.card(card);
+            shown.card = card;
+        }
         if shown.pinboard_key != snapshot.shared
             && let Some(hotkeys) = self.hotkeys.get()
         {
@@ -198,13 +213,13 @@ impl Shell {
         }
     }
 
-    /// The pinboard's tools, notes and list live in a window of their own over the share.
-    fn bar(&self, open: bool, chosen: Option<Share>) {
-        let window = self.handle.get_webview_window(BAR).or_else(|| {
-            let url = WebviewUrl::App(PathBuf::from("index.html?view=bar"));
-            let builder = WebviewWindowBuilder::new(&self.handle, BAR, url)
+    /// A see-through window over the share, made the first time it is needed.
+    fn over_share(&self, label: &str, view: &str, (width, height): (f64, f64)) -> Option<WebviewWindow> {
+        self.handle.get_webview_window(label).or_else(|| {
+            let url = WebviewUrl::App(PathBuf::from(format!("index.html?view={view}")));
+            let builder = WebviewWindowBuilder::new(&self.handle, label, url)
                 .title("KnightSight")
-                .inner_size(BAR_SIZE.0, BAR_SIZE.1)
+                .inner_size(width, height)
                 .decorations(false)
                 .shadow(false)
                 .always_on_top(true)
@@ -217,8 +232,19 @@ impl Shell {
             let window = builder.build().ok()?;
             Platform::keep_out_of_pictures(&window);
             Some(window)
-        });
-        let Some(window) = window else { return };
+        })
+    }
+
+    /// The part of the screen at a point that windows may cover, without the taskbar or dock.
+    fn work_at(&self, x: i32, y: i32) -> Option<Rect> {
+        let monitor = self.handle.monitor_from_point(f64::from(x), f64::from(y)).ok().flatten()?;
+        let work = monitor.work_area();
+        Some(Rect::new(work.position.x, work.position.y, work.size.width as i32, work.size.height as i32))
+    }
+
+    /// The pinboard's tools and list live in a window of their own over the share.
+    fn bar(&self, open: bool, chosen: Option<Share>) {
+        let Some(window) = self.over_share(BAR, "bar", BAR_SIZE) else { return };
         if !open {
             let _ = window.hide();
             return;
@@ -227,14 +253,38 @@ impl Shell {
         if let Some(share) = chosen {
             let area = Platform::area(share);
             let width = window.outer_size().map_or(0, |size| size.width as i32);
-            let work = self.handle.monitor_from_point(f64::from(area.x), f64::from(area.y)).ok().flatten().map(|monitor| {
-                let work = monitor.work_area();
-                Rect::new(work.position.x, work.position.y, work.size.width as i32, work.size.height as i32)
-            });
-            let (x, y) = lock(&self.spot).place(area, width, work);
+            let (x, y) = lock(&self.spot).place(area, width, self.work_at(area.x, area.y));
             let _ = window.set_position(PhysicalPosition::new(x, y));
         }
         let _ = window.show();
+    }
+
+    /// The open note's card stands in a window of its own beside the note's first mark, as in
+    /// 1.x, and waits for its page to report its size before it shows.
+    fn card(&self, spot: Option<Rect>) {
+        let Some(spot) = spot else {
+            if let Some(window) = self.handle.get_webview_window(CARD) {
+                let _ = window.hide();
+            }
+            return;
+        };
+        let Some(window) = self.over_share(CARD, "card", CARD_SIZE) else { return };
+        let Some((width, height)) = *lock(&self.card_size) else { return };
+        let _ = window.set_size(LogicalSize::new(width, height));
+        let Ok(size) = window.outer_size() else { return };
+        let work = self.work_at(spot.x, spot.y).unwrap_or(spot);
+        let (x, y) = bar::beside(spot, (size.width as i32, size.height as i32), work);
+        let _ = window.set_position(PhysicalPosition::new(x, y));
+        if !window.is_visible().unwrap_or(false) {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    }
+
+    pub fn set_card_size(&self, width: f64, height: f64) {
+        *lock(&self.card_size) = Some((width, height));
+        let spot = lock(&self.shown).card;
+        self.card(spot);
     }
 
     /// The bar's window moved, by the person dragging it or by being placed.
@@ -281,7 +331,7 @@ impl Shell {
                     let _ = main.set_focus();
                 }
             }
-            Event::FocusNote => self.focus_bar(),
+            Event::FocusNote => self.focus_card(),
             Event::Gone => {
                 self.platform.stop();
                 *lock(&self.chosen) = None;
@@ -290,15 +340,15 @@ impl Shell {
             event => {
                 let chosen = *lock(&self.chosen);
                 if self.update(|app| app.on_pinboard(event, || chosen.and_then(Platform::note_shot))) {
-                    self.focus_bar();
+                    self.focus_card();
                 }
             }
         }
     }
 
-    fn focus_bar(&self) {
-        if let Some(bar) = self.handle.get_webview_window(BAR) {
-            let _ = bar.set_focus();
+    fn focus_card(&self) {
+        if let Some(card) = self.handle.get_webview_window(CARD) {
+            let _ = card.set_focus();
         }
     }
 

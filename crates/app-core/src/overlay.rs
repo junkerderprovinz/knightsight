@@ -88,7 +88,23 @@ fn marks(marks: &[Mark]) -> Vec<overlay::Mark> {
     marks.iter().map(overlay::Mark::from).collect()
 }
 
+/// How far a pin's badge reaches around its point, in the share's units.
+const PIN_REACH: f32 = 16.0;
+
 impl App {
+    /// The box on the screen the open note's card stands beside: its first mark, with a pin's
+    /// badge around it. `area` is where the share lies and `density` how many of its pixels
+    /// make one unit.
+    pub fn card_spot(&self, area: Rect, density: f32) -> Option<Rect> {
+        let mark = self.draft()?.marks.first()?;
+        let mut spot = mark.area();
+        if mark.is_pin() {
+            spot = Area::new(spot.x - PIN_REACH, spot.y - PIN_REACH, 2.0 * PIN_REACH, 2.0 * PIN_REACH);
+        }
+        let round = |v: f32| v.round() as i32;
+        Some(Rect::new(round(area.x as f32 + spot.x * density), round(area.y as f32 + spot.y * density), round(spot.width * density), round(spot.height * density)))
+    }
+
     /// The pinboard as the overlay draws it, `None` while it is closed.
     pub fn surface(&self, lang: Lang) -> Option<overlay::Pinboard> {
         if !self.is_shared() || !self.pinboard_open() {
@@ -252,6 +268,23 @@ mod tests {
         assert!(app.on_pinboard(Event::Removed(1), || None));
         app.save_note(1, "Saved", "");
         assert!(app.on_pinboard(Event::Opened(1), || None));
+    }
+
+    #[test]
+    fn the_card_keeps_beside_the_first_mark_of_its_note() {
+        let mut app = board();
+        let window = Rect::new(100, 50, 800, 600);
+        assert_eq!(app.card_spot(window, 1.5), None);
+        app.on_pinboard(Event::Began(overlay::Mark::Area(bounds(10.0, 20.0, 100.0, 40.0))), || None);
+        app.on_pinboard(Event::Added(overlay::Mark::Pin { x: 300.0, y: 300.0 }), || None);
+        assert_eq!(app.card_spot(window, 1.5), Some(Rect::new(115, 80, 150, 60)));
+    }
+
+    #[test]
+    fn a_pins_card_keeps_clear_of_its_badge() {
+        let mut app = board();
+        app.on_pinboard(Event::Began(overlay::Mark::Pin { x: 40.0, y: 30.0 }), || None);
+        assert_eq!(app.card_spot(Rect::new(100, 50, 800, 600), 2.0), Some(Rect::new(148, 78, 64, 64)));
     }
 
     #[test]

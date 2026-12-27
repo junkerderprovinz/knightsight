@@ -68,6 +68,10 @@ impl Platform {
         }
     }
 
+    pub fn density(_share: Share) -> f32 {
+        1.0
+    }
+
     pub fn picture(&self, _share: Share, _title: &str) -> Option<Picture> {
         None
     }

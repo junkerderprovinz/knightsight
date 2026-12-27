@@ -1,8 +1,10 @@
-export type View = 'bar' | 'panel'
+export type View = 'bar' | 'card' | 'panel'
 
-// The bar's window is see-through, and style.css keys the ground off this mark.
+// The bar's and the note card's windows are see-through, and style.css keys
+// the ground off this mark.
 export function takeView(search: string): View {
-  const view = new URLSearchParams(search).get('view') === 'bar' ? 'bar' : 'panel'
+  const asked = new URLSearchParams(search).get('view')
+  const view = asked === 'bar' || asked === 'card' ? asked : 'panel'
   document.documentElement.dataset.view = view
   return view
 }

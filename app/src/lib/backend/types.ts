@@ -129,6 +129,8 @@ export interface Backend {
   /** The boxes the pinboard's bar draws, in its window's pixels. Everywhere
    *  else the window lets the mouse through to the share. */
   setBarShape(solids: Solid[]): Promise<void>
+  /** The open note's card in CSS pixels, so its window fits it. */
+  setCardSize(width: number, height: number): Promise<void>
   /** The name 1.x put on new notes, '' where it kept none. */
   legacyName(): Promise<string>
 
