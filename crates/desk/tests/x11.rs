@@ -222,10 +222,12 @@ fn a_window_of_another_process_with_our_pid_can_be_shared() {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let lines = BufReader::new(other.stdout.take().unwrap()).lines();
-    let id = lines.map_while(Result::ok).find_map(|line| line.strip_prefix("window ")?.parse::<isize>().ok()).expect("the other process shows its window");
+    // The harness prints the test's name on the same line before the test's own output.
+    let mut lines = BufReader::new(other.stdout.take().unwrap()).lines().map_while(Result::ok);
+    let id = lines.find_map(|line| line.rsplit_once("window ")?.1.parse::<isize>().ok()).expect("the other process shows its window");
     assert!(x11::open_windows().iter().any(|w| w.handle == id));
     drop(other.stdin.take());
+    lines.for_each(drop);
     other.wait().unwrap();
 }
 
