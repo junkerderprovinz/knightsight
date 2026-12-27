@@ -167,11 +167,12 @@ impl Screen {
             let rects = opaque_runs(&pixels, canvas.width, if alpha < 128 { 256 } else { 128 });
             let _ = self.conn.shape_rectangles(SO::SET, SK::BOUNDING, ClipOrdering::UNSORTED, layer.id, 0, 0, &rects);
         }
-        self.put(layer, canvas.width, canvas.height, pixels, (0, 0));
         self.show(layer);
+        self.put(layer, canvas.width, canvas.height, pixels, (0, 0));
     }
 
-    /// Writes blue, green, red and alpha bytes into the layer at a spot inside it.
+    /// Writes blue, green, red and alpha bytes into the layer at a spot inside it. A layer that
+    /// is not shown keeps none of them.
     pub fn put(&self, layer: &Layer, width: i32, height: i32, bgra: Vec<u8>, at: (i32, i32)) {
         let depth = if layer.argb { 32 } else { self.conn.setup().roots[0].root_depth };
         let Ok(image) = Image::new(width as u16, height as u16, ScanlinePad::Pad32, depth, BitsPerPixel::B32, ImageOrder::LsbFirst, Cow::Owned(bgra)) else { return };

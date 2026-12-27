@@ -354,8 +354,8 @@ impl Engine {
         } else {
             let Some(backdrop) = self.backdrop(area) else { return };
             self.screen.place(&mut self.board, area);
-            self.screen.put(&self.board, canvas.width, canvas.height, over(&canvas.bgra(255), &backdrop), (0, 0));
             self.screen.show(&mut self.board);
+            self.screen.put(&self.board, canvas.width, canvas.height, over(&canvas.bgra(255), &backdrop), (0, 0));
         }
         self.screen.take_clicks_where_drawn(&self.board, &canvas);
     }
