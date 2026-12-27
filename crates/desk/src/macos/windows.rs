@@ -102,7 +102,7 @@ pub fn display_for(area: Rect) -> CGDirectDisplayID {
         let r = display_bounds(*id).intersect(area);
         i64::from(r.width) * i64::from(r.height)
     };
-    displays().into_iter().max_by_key(overlap).filter(|id| overlap(id) > 0).unwrap_or_else(|| CGMainDisplayID())
+    displays().into_iter().max_by_key(overlap).filter(|id| overlap(id) > 0).unwrap_or(CGMainDisplayID())
 }
 
 /// Pixels per point on a display, 2 on a Retina screen.
