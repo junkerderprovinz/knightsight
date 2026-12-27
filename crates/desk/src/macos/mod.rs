@@ -1,0 +1,28 @@
+//! The desk on a Mac: a window or a region of the screen, pictured through ScreenCaptureKit,
+//! read through accessibility and driven by Quartz events. Clicks, wheel turns and Cmd
+//! shortcuts count only as real input, so for those the window comes to the front for a moment.
+
+// The rules need no Mac, so they build and run their tests on any machine.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+
+pub mod keys;
+pub mod roles;
+pub mod rules;
+
+#[cfg(target_os = "macos")]
+mod ax;
+#[cfg(target_os = "macos")]
+mod capture;
+#[cfg(target_os = "macos")]
+mod desk;
+#[cfg(target_os = "macos")]
+mod input;
+#[cfg(target_os = "macos")]
+mod layout;
+#[cfg(target_os = "macos")]
+mod windows;
+
+#[cfg(target_os = "macos")]
+pub use capture::has_screenshots;
+#[cfg(target_os = "macos")]
+pub use desk::{MacDesk, Window, allowed_input, allowed_screen, ask_for_input, ask_for_screen, density_at, open_windows, raise, screens, window_at};

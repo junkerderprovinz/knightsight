@@ -4,6 +4,7 @@ use image::codecs::png::PngEncoder;
 use image::imageops::{self, FilterType};
 use image::{ExtendedColorType, ImageEncoder, RgbImage};
 
+#[cfg(any(windows, target_os = "linux", test))]
 use crate::geometry::Rect;
 
 /// A picture in rows of RGB pixels from the top.
@@ -25,6 +26,7 @@ impl Shot {
     }
 
     /// Lays `other` over this picture with its top left corner at `x`, `y`, clipped to the edges.
+    #[cfg(any(windows, target_os = "linux", test))]
     pub(crate) fn paint(&mut self, other: &Shot, x: i32, y: i32) {
         let overlap = Rect::new(x, y, other.width as i32, other.height as i32).intersect(Rect::new(0, 0, self.width as i32, self.height as i32));
         if overlap.is_empty() {

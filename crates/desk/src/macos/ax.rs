@@ -1,0 +1,247 @@
+//! Accessibility: the windows of an app, their trees of elements, and the calls that raise a
+//! window, bring an app to the front or bring a minimized window back.
+
+use std::ptr::{self, NonNull};
+use std::time::{Duration, Instant};
+
+use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
+use objc2_application_services::{AXCopyMultipleAttributeOptions, AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType, CGPoint, CGSize, Type};
+
+use super::roles::{self, Node};
+use super::rules::{self, WindowInfo};
+use crate::geometry::Rect;
+use crate::marking::Part;
+
+/// The deepest a walk goes, well below anything an app nests.
+const DEEPEST: usize = 40;
+
+pub fn trusted() -> bool {
+    unsafe { AXIsProcessTrusted() }
+}
+
+fn app(pid: i32) -> CFRetained<AXUIElement> {
+    unsafe { AXUIElement::new_application(pid) }
+}
+
+fn attribute(element: &AXUIElement, name: &str) -> Option<CFRetained<CFType>> {
+    let mut value: *const CFType = ptr::null();
+    let error = unsafe { element.copy_attribute_value(&CFString::from_str(name), NonNull::from(&mut value)) };
+    let value = NonNull::new(value.cast_mut()).filter(|_| error == AXError::Success)?;
+    Some(unsafe { CFRetained::from_raw(value) })
+}
+
+fn set(element: &AXUIElement, name: &str, value: bool) -> bool {
+    unsafe { element.set_attribute_value(&CFString::from_str(name), CFBoolean::new(value)) == AXError::Success }
+}
+
+fn text(value: &CFType) -> Option<String> {
+    value.downcast_ref::<CFString>().map(ToString::to_string)
+}
+
+fn flag(value: &CFType) -> Option<bool> {
+    value.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool)
+}
+
+/// Accessibility hands out arrays of objects.
+fn objects(list: &CFArray) -> &CFArray<CFType> {
+    unsafe { &*(list as *const CFArray).cast::<CFArray<CFType>>() }
+}
+
+fn elements(value: &CFType) -> Vec<CFRetained<AXUIElement>> {
+    let Some(list) = value.downcast_ref::<CFArray>() else { return Vec::new() };
+    objects(list).iter().filter_map(|e| e.downcast::<AXUIElement>().ok()).collect()
+}
+
+fn unpack<T: Default>(value: &CFType, kind: AXValueType) -> Option<T> {
+    let value = value.downcast_ref::<AXValue>()?;
+    let mut out = T::default();
+    unsafe { value.value(kind, NonNull::from(&mut out).cast()) }.then_some(out)
+}
+
+/// Position and size, in points from the top left corner of the main display.
+fn frame(position: &CFType, size: &CFType) -> Option<(f64, f64, f64, f64)> {
+    let at: CGPoint = unpack(position, AXValueType::CGPoint)?;
+    let extent: CGSize = unpack(size, AXValueType::CGSize)?;
+    Some((at.x, at.y, extent.width, extent.height))
+}
+
+fn element_frame(element: &AXUIElement) -> Option<(f64, f64, f64, f64)> {
+    let (position, size) = (attribute(element, "AXPosition")?, attribute(element, "AXSize")?);
+    frame(&position, &size)
+}
+
+fn to_rect((x, y, width, height): (f64, f64, f64, f64)) -> Rect {
+    Rect::from_edges(x.round() as i32, y.round() as i32, (x + width).round() as i32, (y + height).round() as i32)
+}
+
+fn windows_of(pid: i32) -> Vec<CFRetained<AXUIElement>> {
+    attribute(&app(pid), "AXWindows").map(|list| elements(&list)).unwrap_or_default()
+}
+
+/// Accessibility does not name window numbers, so the window is found by its frame.
+pub fn window(target: &WindowInfo) -> Option<CFRetained<AXUIElement>> {
+    windows_of(target.pid).into_iter().find(|w| element_frame(w).is_some_and(|f| rules::same_frame(f, target.bounds)))
+}
+
+pub fn raise(window: &AXUIElement) {
+    unsafe { window.perform_action(&CFString::from_static_str("AXRaise")) };
+}
+
+/// The app in front, which accessibility answers at once and from any thread.
+pub fn front_pid() -> i32 {
+    let system = unsafe { AXUIElement::new_system_wide() };
+    let Some(front) = attribute(&system, "AXFocusedApplication") else { return 0 };
+    let Some(front) = front.downcast_ref::<AXUIElement>() else { return 0 };
+    let mut pid = 0;
+    unsafe { front.pid(NonNull::from(&mut pid)) };
+    pid
+}
+
+/// Setting the app frontmost through accessibility works for a background app, where
+/// activating it through NSRunningApplication alone may be turned down.
+pub fn activate(pid: i32) {
+    if pid <= 0 {
+        return;
+    }
+    set(&app(pid), "AXFrontmost", true);
+    if let Some(running) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
+        running.activateWithOptions(NSApplicationActivationOptions::empty());
+    }
+}
+
+/// A minimized window keeps its frame in accessibility, but when that does not match, the app's
+/// only minimized window is the one.
+pub fn minimized(target: &WindowInfo) -> Option<CFRetained<AXUIElement>> {
+    let mut minimized: Vec<_> = windows_of(target.pid).into_iter().filter(|w| attribute(w, "AXMinimized").as_deref().and_then(flag) == Some(true)).collect();
+    match minimized.iter().position(|w| element_frame(w).is_some_and(|f| rules::same_frame(f, target.bounds))) {
+        Some(i) => Some(minimized.swap_remove(i)),
+        None if minimized.len() == 1 => minimized.pop(),
+        None => None,
+    }
+}
+
+pub fn unminimize(window: &AXUIElement) {
+    set(window, "AXMinimized", false);
+}
+
+/// The attributes a walk reads of every element at once, in this order.
+const SHAPE: [&str; 6] = ["AXRole", "AXSubrole", "AXPosition", "AXSize", "AXEnabled", "AXChildren"];
+
+/// One element as a walk meets it: its shape, read in a single call, and where it hangs.
+struct Visit {
+    element: CFRetained<AXUIElement>,
+    parent_role: Option<String>,
+    parent: Option<usize>,
+    clip: Rect,
+    depth: usize,
+}
+
+struct Shape {
+    role: String,
+    subrole: Option<String>,
+    frame: Option<Rect>,
+    enabled: bool,
+    children: Vec<CFRetained<AXUIElement>>,
+}
+
+fn shape(element: &AXUIElement, names: &CFArray) -> Option<Shape> {
+    let mut values: *const CFArray = ptr::null();
+    let error = unsafe { element.copy_multiple_attribute_values(names, AXCopyMultipleAttributeOptions::empty(), NonNull::from(&mut values)) };
+    let values = NonNull::new(values.cast_mut()).filter(|_| error == AXError::Success)?;
+    let values = unsafe { CFRetained::from_raw(values) };
+    let value = |i: usize| objects(&values).get(i);
+    let (role, position, size) = (value(0)?, value(2), value(3));
+    Some(Shape {
+        role: text(&role)?,
+        subrole: value(1).as_deref().and_then(text),
+        frame: position.zip(size).and_then(|(position, size)| frame(&position, &size)).map(to_rect),
+        enabled: value(4).as_deref().and_then(flag).unwrap_or(true),
+        children: value(5).as_deref().map(elements).unwrap_or_default(),
+    })
+}
+
+fn names() -> CFRetained<CFArray> {
+    let names: Vec<CFRetained<CFString>> = SHAPE.iter().map(|name| CFString::from_static_str(name)).collect();
+    let names: Vec<&CFString> = names.iter().map(|name| &**name).collect();
+    // An array of strings is an array of objects.
+    unsafe { CFRetained::cast_unchecked(CFArray::from_objects(&names)) }
+}
+
+fn string(element: &AXUIElement, name: &str) -> Option<String> {
+    attribute(element, name).as_deref().and_then(text)
+}
+
+/// Walks the window's tree depth first, each element cut to what its scroll areas show, until
+/// `budget` runs out. `visit` gets the element, its shape and the part of it in sight, and says
+/// where the element lands among the ones kept, which its children then hang from.
+fn walk(root: &AXUIElement, area: Rect, budget: Duration, mut visit: impl FnMut(&AXUIElement, &Shape, Rect, Option<usize>, Option<&str>) -> Option<usize>) {
+    let deadline = Instant::now() + budget;
+    let names = names();
+    let mut pending = vec![Visit { element: root.retain(), parent_role: None, parent: None, clip: area, depth: 0 }];
+    while let Some(next) = pending.pop() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        unsafe { next.element.set_messaging_timeout(left.as_secs_f32().min(0.5)) };
+        let Some(shape) = shape(&next.element, &names) else { continue };
+        let seen = shape.frame.map(|f| f.intersect(next.clip)).unwrap_or_default();
+        let kept = visit(&next.element, &shape, seen, next.parent, next.parent_role.as_deref());
+        // What a scroll area holds reaches past its edges, out of sight.
+        let inner = match (shape.role.as_str(), shape.frame) {
+            ("AXScrollArea", Some(f)) => next.clip.intersect(f),
+            _ => next.clip,
+        };
+        if next.depth >= DEEPEST {
+            continue;
+        }
+        for child in shape.children.into_iter().rev() {
+            pending.push(Visit { element: child, parent_role: Some(shape.role.clone()), parent: kept.or(next.parent), clip: inner, depth: next.depth + 1 });
+        }
+    }
+}
+
+/// The window's controls cut to the area, or `None` when its tree cannot be read. The walk ends
+/// after a moment and a half with what it found by then, so a slow app holds up a look only
+/// that long.
+pub fn controls(target: &WindowInfo, area: Rect) -> Option<Vec<Node>> {
+    let root = window(target)?;
+    let mut nodes = Vec::new();
+    walk(&root, area, Duration::from_millis(1500), |element, shape, seen, _, parent| {
+        let mut node = Node { role: shape.role.clone(), subrole: shape.subrole.clone(), parent: parent.map(str::to_owned), frame: seen, enabled: shape.enabled, ..Node::default() };
+        let role = roles::role(&node).filter(|_| !seen.is_empty())?;
+        if !roles::is_password(node.subrole.as_deref()) {
+            node.title = string(element, "AXTitle");
+            node.label = string(element, "AXDescription");
+            if role == "text" {
+                node.text = string(element, "AXValue");
+            }
+        }
+        nodes.push(node);
+        None
+    });
+    Some(nodes)
+}
+
+/// Every element of the window in sight, containers included, for the pinboard to mark.
+pub fn parts(target: &WindowInfo) -> Option<Vec<Part>> {
+    let root = window(target)?;
+    let mut parts: Vec<Part> = Vec::new();
+    walk(&root, target.bounds, Duration::from_millis(1500), |element, shape, seen, parent, _| {
+        if seen.is_empty() {
+            return None;
+        }
+        let secret = roles::is_password(shape.subrole.as_deref());
+        let name = if secret {
+            String::new()
+        } else {
+            let value = (shape.role == "AXStaticText").then(|| string(element, "AXValue")).flatten();
+            [value, string(element, "AXTitle"), string(element, "AXDescription")].into_iter().flatten().map(|raw| roles::one_line(&raw)).find(|n| !n.is_empty()).unwrap_or_default()
+        };
+        let local = string(element, "AXRoleDescription").unwrap_or_default();
+        parts.push(Part { kind: roles::kind(&shape.role), local, name, bounds: seen, parent, layer: 0 });
+        Some(parts.len() - 1)
+    });
+    Some(parts)
+}

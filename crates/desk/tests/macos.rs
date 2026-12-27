@@ -1,0 +1,169 @@
+//! The Mac desk against a real window: the target program the 1.x end-to-end test drives, which
+//! writes every click and key it gets into a log. The tests share the screen, the pointer and
+//! the focus, so they run one at a time, and the process that runs them needs Screen Recording
+//! and Accessibility:
+//! `cargo test -p knightsight-desk --test macos -- --ignored --test-threads=1`
+#![cfg(target_os = "macos")]
+
+use std::env;
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Child, Command};
+use std::sync::OnceLock;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use knightsight_desk::geometry::Rect;
+use knightsight_desk::macos::{self, MacDesk};
+use knightsight_desk::{Action, Desk};
+
+/// The target, built once from its Swift source.
+fn program() -> &'static PathBuf {
+    static BUILT: OnceLock<PathBuf> = OnceLock::new();
+    BUILT.get_or_init(|| {
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../macos/e2e/Target.swift");
+        let program = env::temp_dir().join("knightsight-desk-target");
+        let built = Command::new("swiftc").arg("-O").arg("-o").arg(&program).arg(&source).status().expect("swiftc runs");
+        assert!(built.success(), "the target builds");
+        program
+    })
+}
+
+fn wait_for<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
+    let give_up = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(found) = found() {
+            return found;
+        }
+        assert!(Instant::now() < give_up, "waited in vain for {what}");
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+struct Target {
+    child: Child,
+    title: String,
+    log: PathBuf,
+    handle: isize,
+}
+
+impl Target {
+    /// A window with its top left corner at this spot, its red band over a text view and a Go
+    /// button in the band.
+    fn open(title: &str, corner: (i32, i32)) -> Target {
+        let log = env::temp_dir().join(format!("{title}.log"));
+        let _ = fs::remove_file(&log);
+        let child = Command::new(program()).args([title, "cc3333", &corner.0.to_string(), &corner.1.to_string()]).arg(&log).spawn().expect("the target starts");
+        let handle = wait_for("the window to be listed", || macos::open_windows().into_iter().find(|w| w.title == title).map(|w| w.handle));
+        // The window comes up before it has drawn.
+        thread::sleep(Duration::from_millis(500));
+        Target { child, title: title.to_owned(), log, handle }
+    }
+
+    fn desk(&self) -> MacDesk {
+        MacDesk::window(self.handle, ())
+    }
+
+    fn heard(&self) -> Vec<String> {
+        let log = fs::read_to_string(&self.log).unwrap_or_default();
+        log.lines().filter_map(|line| line.strip_prefix(&self.title)).map(|line| line.trim().to_owned()).collect()
+    }
+
+    fn hears(&self, what: &str, wanted: impl Fn(&[String]) -> bool) {
+        wait_for(what, || wanted(&self.heard()).then_some(()));
+    }
+
+    fn typed(&self) -> String {
+        self.heard().iter().filter_map(|line| line.strip_prefix("key ")).collect()
+    }
+}
+
+impl Drop for Target {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn red(png: &[u8], x: u32, y: u32) -> bool {
+    let picture = image::load_from_memory(png).unwrap().to_rgb8();
+    let [r, g, b] = picture.get_pixel(x, y).0;
+    r > 150 && g < 110 && b < 110
+}
+
+#[test]
+#[ignore = "needs a Mac desktop"]
+fn the_tests_may_record_the_screen_and_send_input() {
+    assert!(macos::allowed_screen(), "Screen Recording is allowed");
+    assert!(macos::allowed_input(), "Accessibility is allowed");
+}
+
+#[test]
+#[ignore = "needs a Mac desktop"]
+fn an_open_window_is_offered_with_its_title_and_place() {
+    let target = Target::open("KnightSightList", (200, 200));
+    let listed = macos::open_windows().into_iter().find(|w| w.handle == target.handle).unwrap();
+    assert_eq!((listed.bounds.x, listed.bounds.y, listed.bounds.width), (200, 200, 400));
+    assert_eq!(macos::window_at(300, 300), Some(target.handle));
+}
+
+#[test]
+#[ignore = "needs a Mac desktop"]
+fn a_look_pictures_the_window_and_names_its_button() {
+    let target = Target::open("KnightSightLook", (220, 180));
+    let mut desk = target.desk();
+    let look = desk.look().unwrap();
+    let scale = f64::from(look.width) / f64::from(desk.area().width);
+    let band = (desk.area().height - 300 + 50) as f64 * scale;
+    assert_eq!(look.title, "KnightSightLook");
+    assert!(red(&look.png, (200.0 * scale) as u32, band as u32), "the band shows red");
+    assert!(look.elements.iter().any(|e| e.role == "button" && e.name == "Go"), "the Go button is named among {:?}", look.elements);
+}
+
+#[test]
+#[ignore = "needs a Mac desktop"]
+fn a_click_on_the_button_presses_it() {
+    let target = Target::open("KnightSightClick", (240, 160));
+    let mut desk = target.desk();
+    let look = desk.look().unwrap();
+    let go = look.elements.iter().find(|e| e.name == "Go").expect("the Go button is found");
+    let (x, y) = (f64::from(go.x) + f64::from(go.width) / 2.0, f64::from(go.y) + f64::from(go.height) / 2.0);
+    let said = desk.act(&Action::Click { x, y, right: false, double: false, foreground: false }).unwrap();
+    assert_eq!(said, "Clicked, briefly in the foreground.");
+    target.hears("the press", |heard| heard.iter().any(|line| line == "pressed Go"));
+}
+
+#[test]
+#[ignore = "needs a Mac desktop"]
+fn typed_text_reaches_the_window_in_the_background() {
+    let target = Target::open("KnightSightType", (260, 140));
+    assert_eq!(target.desk().act(&Action::Type("hello".into())).unwrap(), "Typed.");
+    target.hears("the letters", |_| target.typed().contains("hello"));
+}
+
+#[test]
+#[ignore = "needs a Mac desktop"]
+fn a_shortcut_with_cmd_reaches_the_window() {
+    let target = Target::open("KnightSightKey", (280, 120));
+    assert_eq!(target.desk().act(&Action::Key("cmd+a".into())).unwrap(), "Pressed, briefly in the foreground.");
+    target.hears("the shortcut", |heard| heard.iter().any(|line| line == "key a cmd"));
+}
+
+#[test]
+#[ignore = "needs a Mac desktop"]
+fn a_region_pictures_what_shows_there() {
+    let target = Target::open("KnightSightRegion", (300, 200));
+    let top = target.desk().area().bottom() - 300;
+    let look = MacDesk::region(Rect::new(350, top + 30, 60, 40), "Region", ()).look().unwrap();
+    assert!(red(&look.png, look.width / 2, look.height / 2), "the region shows the red band");
+}
+
+#[test]
+#[ignore = "needs a Mac desktop"]
+fn a_closed_window_ends_the_share() {
+    let target = Target::open("KnightSightGone", (320, 220));
+    let mut desk = target.desk();
+    drop(target);
+    let refused = wait_for("the window to close", || desk.look().err());
+    assert_eq!(refused.message, "The shared window has closed, so the share has ended.");
+}

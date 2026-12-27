@@ -9,6 +9,8 @@ mod chord;
 pub mod geometry;
 #[cfg(target_os = "linux")]
 pub mod keysym;
+#[cfg(any(target_os = "macos", test))]
+pub mod macos;
 pub mod marking;
 mod serve;
 mod shot;
