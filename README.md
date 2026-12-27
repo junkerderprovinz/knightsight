@@ -10,6 +10,8 @@
   <a href="https://github.com/junkerderprovinz/knightsight/releases/latest"><img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-0078d4?style=for-the-badge" alt="Windows, macOS and Linux" height="36"></a>&nbsp;
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Server-6e56cf?style=for-the-badge" alt="MCP server" height="36"></a>&nbsp;
   <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Language-Rust-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" height="36"></a>&nbsp;
+  <a href="https://svelte.dev"><img src="https://img.shields.io/badge/Framework-Svelte-FF3E00?style=for-the-badge&logo=svelte&logoColor=white" alt="Svelte" height="36"></a>&nbsp;
+  <a href="https://tauri.app"><img src="https://img.shields.io/badge/Desktop-Tauri-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri" height="36"></a>&nbsp;
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue?style=for-the-badge&logo=gnu&logoColor=white" alt="License: AGPL-3.0" height="36"></a>
 </p>
 
