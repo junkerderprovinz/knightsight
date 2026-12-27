@@ -16,7 +16,7 @@ fn window() -> Target {
 }
 
 fn shared() -> App {
-    let mut app = App::new("2.0.0", Desk::Absent);
+    let mut app = App::new("1.2.0", Desk::Absent);
     app.pick(TargetKind::Window);
     app.picked(Some(window()));
     app.start_share();
@@ -70,15 +70,15 @@ fn fetch(app: &App) -> Value {
 
 #[test]
 fn a_new_app_shows_the_idle_state() {
-    let s = App::new("2.0.0", Desk::Unsupported).snapshot();
-    assert_eq!((s.version.as_str(), s.picking, s.target, s.shared, s.working, s.error, s.preview), ("2.0.0", false, None, false, None, None, None));
+    let s = App::new("1.2.0", Desk::Unsupported).snapshot();
+    assert_eq!((s.version.as_str(), s.picking, s.target, s.shared, s.working, s.error, s.preview), ("1.2.0", false, None, false, None, None, None));
     assert_eq!((s.pinboard.tool, s.pinboard.pen_width, s.pinboard.colour.as_str()), (Tool::Mark, 5, ""));
     assert_eq!(s.desk, Desk::Unsupported);
 }
 
 #[test]
 fn missing_permissions_show_until_all_are_granted() {
-    let mut app = App::new("2.0.0", Desk::Absent);
+    let mut app = App::new("1.2.0", Desk::Absent);
     app.set_missing(Some(Missing { screen: false, input: true }));
     assert_eq!(app.snapshot().missing, Some(Missing { screen: false, input: true }));
     app.set_missing(Some(Missing { screen: false, input: false }));
@@ -87,7 +87,7 @@ fn missing_permissions_show_until_all_are_granted() {
 
 #[test]
 fn picking_a_window_shows_until_a_window_is_clicked() {
-    let mut app = App::new("2.0.0", Desk::Absent);
+    let mut app = App::new("1.2.0", Desk::Absent);
     app.fail(ErrorCode::Capture);
     assert!(app.pick(TargetKind::Window));
     assert!(app.snapshot().picking);
@@ -100,14 +100,14 @@ fn picking_a_window_shows_until_a_window_is_clicked() {
 
 #[test]
 fn a_region_or_screen_picker_does_not_show_the_window_hint() {
-    let mut app = App::new("2.0.0", Desk::Absent);
+    let mut app = App::new("1.2.0", Desk::Absent);
     assert!(app.pick(TargetKind::Region));
     assert!(!app.snapshot().picking);
 }
 
 #[test]
 fn a_cancelled_pick_keeps_the_target_there_was() {
-    let mut app = App::new("2.0.0", Desk::Absent);
+    let mut app = App::new("1.2.0", Desk::Absent);
     app.pick(TargetKind::Window);
     app.picked(Some(window()));
     app.pick(TargetKind::Window);
@@ -132,7 +132,7 @@ fn a_chosen_window_follows_its_title_and_size_and_a_region_keeps_its_name() {
     app.retitle("Paid, Firefox".into(), 1200, 800);
     let target = app.snapshot().target.unwrap();
     assert_eq!((target.title.as_str(), target.width, target.height), ("Paid, Firefox", 1200, 800));
-    let mut region = App::new("2.0.0", Desk::Absent);
+    let mut region = App::new("1.2.0", Desk::Absent);
     region.picked(Some(Target { kind: TargetKind::Region, title: "Region 10 x 10".into(), width: 10, height: 10, screen: None }));
     region.retitle("Other".into(), 5, 5);
     assert_eq!(region.snapshot().target.unwrap().title, "Region 10 x 10");
@@ -140,7 +140,7 @@ fn a_chosen_window_follows_its_title_and_size_and_a_region_keeps_its_name() {
 
 #[test]
 fn sharing_needs_a_target() {
-    let mut app = App::new("2.0.0", Desk::Absent);
+    let mut app = App::new("1.2.0", Desk::Absent);
     assert!(!app.start_share());
     assert!(!app.snapshot().shared);
     assert!(shared().snapshot().shared);
@@ -200,21 +200,21 @@ fn each_click_of_the_assistant_shows_where_it_went_until_the_share_ends() {
 
 #[test]
 fn a_click_without_a_share_shows_nothing() {
-    let mut app = App::new("2.0.0", Desk::Absent);
+    let mut app = App::new("1.2.0", Desk::Absent);
     app.clicked(0.5, 0.5);
     assert_eq!(app.snapshot().clicked, None);
 }
 
 #[test]
 fn requests_without_a_share_show_no_work() {
-    let mut app = App::new("2.0.0", Desk::Absent);
+    let mut app = App::new("1.2.0", Desk::Absent);
     app.request(Action::Look, Instant::now());
     assert_eq!(app.snapshot().working, None);
 }
 
 #[test]
 fn the_pinboard_opens_only_while_sharing() {
-    let mut app = App::new("2.0.0", Desk::Absent);
+    let mut app = App::new("1.2.0", Desk::Absent);
     app.toggle_pinboard();
     assert!(!app.snapshot().pinboard.open);
     let mut app = shared();
@@ -229,7 +229,7 @@ fn the_pinboard_opens_only_while_sharing() {
 
 #[test]
 fn the_pen_width_stays_whole_and_within_its_range() {
-    let mut app = App::new("2.0.0", Desk::Absent);
+    let mut app = App::new("1.2.0", Desk::Absent);
     app.set_pen_width(7.6);
     assert_eq!(app.snapshot().pinboard.pen_width, 8);
     app.set_pen_width(0.2);
@@ -241,12 +241,12 @@ fn the_pen_width_stays_whole_and_within_its_range() {
 #[test]
 fn tool_colour_and_pen_width_are_kept_and_the_last_two_outlast_a_restart() {
     let folder = Folder::new();
-    let mut app = App::open("2.0.0", Desk::Absent, folder.path().to_owned());
+    let mut app = App::open("1.2.0", Desk::Absent, folder.path().to_owned());
     app.set_tool(Tool::Pen);
     app.set_bar_colour("teal");
     app.set_pen_width(12.0);
     assert_eq!(app.snapshot().pinboard.tool, Tool::Pen);
-    let again = App::open("2.0.0", Desk::Absent, folder.path().to_owned()).snapshot().pinboard;
+    let again = App::open("1.2.0", Desk::Absent, folder.path().to_owned()).snapshot().pinboard;
     assert_eq!((again.colour.as_str(), again.pen_width, again.tool), ("teal", 12, Tool::Mark));
 }
 
@@ -257,21 +257,21 @@ fn legacy(colour: &str, width: &str) -> Legacy {
 #[test]
 fn the_bar_colour_and_pen_width_of_1x_carry_over_into_a_first_start() {
     let folder = Folder::new();
-    let mut app = App::open("2.0.0", Desk::Absent, folder.path().to_owned());
+    let mut app = App::open("1.2.0", Desk::Absent, folder.path().to_owned());
     app.carry_over(&legacy("pink", "9"));
     let board = app.snapshot().pinboard;
     assert_eq!((board.colour.as_str(), board.pen_width), ("magenta", 9));
-    let again = App::open("2.0.0", Desk::Absent, folder.path().to_owned()).snapshot().pinboard;
+    let again = App::open("1.2.0", Desk::Absent, folder.path().to_owned()).snapshot().pinboard;
     assert_eq!((again.colour.as_str(), again.pen_width), ("magenta", 9));
 }
 
 #[test]
 fn settings_of_its_own_win_over_those_of_1x() {
     let folder = Folder::new();
-    let mut app = App::open("2.0.0", Desk::Absent, folder.path().to_owned());
+    let mut app = App::open("1.2.0", Desk::Absent, folder.path().to_owned());
     app.set_bar_colour("");
     app.set_pen_width(3.0);
-    let mut again = App::open("2.0.0", Desk::Absent, folder.path().to_owned());
+    let mut again = App::open("1.2.0", Desk::Absent, folder.path().to_owned());
     again.carry_over(&legacy("violet", "20"));
     let board = again.snapshot().pinboard;
     assert_eq!((board.colour.as_str(), board.pen_width), ("", 3));
@@ -279,7 +279,7 @@ fn settings_of_its_own_win_over_those_of_1x() {
 
 #[test]
 fn what_1x_left_unreadable_keeps_the_defaults() {
-    let mut app = App::new("2.0.0", Desk::Absent);
+    let mut app = App::new("1.2.0", Desk::Absent);
     app.carry_over(&legacy("chartreuse", "99"));
     let board = app.snapshot().pinboard;
     assert_eq!((board.colour.as_str(), board.pen_width), ("", 5));
@@ -540,14 +540,14 @@ fn the_page_of_notes_is_made_without_sending_them() {
 fn notes_from_last_time_wait_for_the_first_share_and_go_with_the_next() {
     let folder = Folder::new();
     {
-        let mut app = App::open("2.0.0", Desk::Absent, folder.path().to_owned());
+        let mut app = App::open("1.2.0", Desk::Absent, folder.path().to_owned());
         app.pick(TargetKind::Window);
         app.picked(Some(window()));
         app.start_share();
         app.toggle_pinboard();
         pin(&mut app, "Left over");
     }
-    let mut app = App::open("2.0.0", Desk::Absent, folder.path().to_owned());
+    let mut app = App::open("1.2.0", Desk::Absent, folder.path().to_owned());
     assert_eq!(app.snapshot().pinboard.waiting, 1);
     app.picked(Some(window()));
     let board = app.snapshot().pinboard;
@@ -560,20 +560,20 @@ fn notes_from_last_time_wait_for_the_first_share_and_go_with_the_next() {
 fn a_round_sent_before_a_restart_still_reaches_the_assistant() {
     let folder = Folder::new();
     {
-        let mut app = App::open("2.0.0", Desk::Absent, folder.path().to_owned());
+        let mut app = App::open("1.2.0", Desk::Absent, folder.path().to_owned());
         app.picked(Some(window()));
         app.start_share();
         app.toggle_pinboard();
         pin(&mut app, "Sent");
         app.send(&picture(), UNIX_EPOCH);
     }
-    let app = App::open("2.0.0", Desk::Absent, folder.path().to_owned());
+    let app = App::open("1.2.0", Desk::Absent, folder.path().to_owned());
     assert_eq!(fetch(&app)["notes"][0]["text"], json!("Sent"));
 }
 
 #[test]
 fn setting_up_the_desk_waits_for_the_prompt_and_says_how_it_went() {
-    let mut app = App::new("2.0.0", Desk::Absent);
+    let mut app = App::new("1.2.0", Desk::Absent);
     assert!(app.set_up_desk());
     assert_eq!(app.snapshot().desk, Desk::SettingUp);
     assert!(!app.set_up_desk());
@@ -589,7 +589,7 @@ fn setting_up_the_desk_waits_for_the_prompt_and_says_how_it_went() {
 
 #[test]
 fn the_desk_opens_closes_and_is_removed_from_closed_only() {
-    let mut app = App::new("2.0.0", Desk::Closed);
+    let mut app = App::new("1.2.0", Desk::Closed);
     assert!(!app.close_desk());
     assert!(app.open_desk());
     assert_eq!(app.snapshot().desk, Desk::Opening);
@@ -607,7 +607,7 @@ fn the_desk_opens_closes_and_is_removed_from_closed_only() {
 
 #[test]
 fn a_cancelled_password_prompt_leaves_the_desk_closed() {
-    let mut app = App::new("2.0.0", Desk::Closed);
+    let mut app = App::new("1.2.0", Desk::Closed);
     app.open_desk();
     app.desk_connected(false);
     assert_eq!(app.snapshot().desk, Desk::Closed);
@@ -615,11 +615,11 @@ fn a_cancelled_password_prompt_leaves_the_desk_closed() {
 
 #[test]
 fn a_desk_that_is_not_set_up_neither_opens_nor_reports_a_connection() {
-    let mut app = App::new("2.0.0", Desk::Absent);
+    let mut app = App::new("1.2.0", Desk::Absent);
     assert!(!app.open_desk());
     app.desk_connected(true);
     assert_eq!(app.snapshot().desk, Desk::Absent);
-    let mut unsupported = App::new("2.0.0", Desk::Unsupported);
+    let mut unsupported = App::new("1.2.0", Desk::Unsupported);
     assert!(!unsupported.set_up_desk());
 }
 

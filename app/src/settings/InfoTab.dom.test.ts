@@ -19,7 +19,7 @@ function show(): HTMLElement {
   settings.className = 'settings'
   document.body.append(settings)
   const backend = { openUrl: async (url: string) => void opened.push(url) } as unknown as Backend
-  panel = mount(InfoTab, { target: settings, props: { version: '2.0.0', backend, act: (call) => void call(backend) } })
+  panel = mount(InfoTab, { target: settings, props: { version: '1.2.0', backend, act: (call) => void call(backend) } })
   flushSync()
   return settings
 }

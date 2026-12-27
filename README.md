@@ -6,10 +6,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/junkerderprovinz/knightsight/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/junkerderprovinz/knightsight/build.yml?branch=main&label=Build&style=for-the-badge&logo=githubactions&logoColor=white" alt="Build" height="36"></a>&nbsp;
+  <a href="https://github.com/junkerderprovinz/knightsight/actions/workflows/rust.yml"><img src="https://img.shields.io/github/actions/workflow/status/junkerderprovinz/knightsight/rust.yml?branch=main&label=Build&style=for-the-badge&logo=githubactions&logoColor=white" alt="Build" height="36"></a>&nbsp;
   <a href="https://github.com/junkerderprovinz/knightsight/releases/latest"><img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-0078d4?style=for-the-badge" alt="Windows, macOS and Linux" height="36"></a>&nbsp;
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Server-6e56cf?style=for-the-badge" alt="MCP server" height="36"></a>&nbsp;
-  <a href="https://www.python.org"><img src="https://img.shields.io/badge/Language-Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" height="36"></a>&nbsp;
+  <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Language-Rust-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" height="36"></a>&nbsp;
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue?style=for-the-badge&logo=gnu&logoColor=white" alt="License: AGPL-3.0" height="36"></a>
 </p>
 
@@ -42,7 +42,7 @@ KnightSight is a small program for Windows, macOS and Linux. You click a window 
   <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/sections/group-desktop-dark.svg"><img src=".github/assets/sections/group-desktop.svg" alt="Desktop" width="100%"></picture>
 </p>
 <p align="center">
-  <a href="https://github.com/junkerderprovinz/knightsight/releases/latest/download/KnightSight.exe"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/download-buttons/buttons.svg?v=b5648f6d0bc7#svgView(viewBox(-23.082,-20.153,864.982,285.606))" alt="Download for Windows" width="164.387" height="54.278"></a><a href="https://github.com/junkerderprovinz/knightsight/releases/latest/download/KnightSight.exe"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/download-buttons/buttons.svg?v=b5648f6d0bc7#svgView(viewBox(914,-20.153,480.865,285.606))" alt="Download for Windows on ARM" width="91.387" height="54.278"></a>
+  <a href="https://github.com/junkerderprovinz/knightsight/releases/latest/download/KnightSight.exe"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/download-buttons/buttons.svg?v=b5648f6d0bc7#svgView(viewBox(-23.082,-20.153,864.982,285.606))" alt="Download for Windows" width="164.387" height="54.278"></a><a href="https://github.com/junkerderprovinz/knightsight/releases/latest/download/KnightSight-arm64.exe"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/download-buttons/buttons.svg?v=b5648f6d0bc7#svgView(viewBox(914,-20.153,480.865,285.606))" alt="Download for Windows on ARM" width="91.387" height="54.278"></a>
   <a href="https://github.com/junkerderprovinz/knightsight/releases/latest/download/knightsight-macos-universal.zip"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/download-buttons/buttons.svg?v=b5648f6d0bc7#svgView(viewBox(1420.918,-20.153,888.064,285.606))" alt="Download for macOS on Apple silicon or Intel" width="168.773" height="54.278"></a>
   <a href="https://github.com/junkerderprovinz/knightsight/releases/latest/download/knightsight-linux-amd64.zip"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/download-buttons/buttons.svg?v=b5648f6d0bc7#svgView(viewBox(2334.918,-20.153,864.982,285.606))" alt="Download for Linux" width="164.387" height="54.278"></a><a href="https://github.com/junkerderprovinz/knightsight/releases/latest/download/knightsight-linux-arm64.zip"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/download-buttons/buttons.svg?v=b5648f6d0bc7#svgView(viewBox(3272,-20.153,480.865,285.606))" alt="Download for Linux on ARM" width="91.387" height="54.278"></a>
   <br>
@@ -117,7 +117,7 @@ Ctrl+Shift+A lays the pinboard over the shared window. Click an element, set a p
 - **Your pointer stays where you left it.** Clicks and keys go straight to the shared window, even when it sits behind other windows. Store apps only listen to real input, so they come to the front for a moment once mouse and keyboard have rested for about a second.
 - **Nothing outside the frame.** A click outside the share is refused, and so are the Windows and Super keys. A picture of a shared window shows that window alone, whatever lies on top of it.
 - **You can see when it works.** The frame pulses while the assistant is busy, and a small label at its top right corner says what it is doing, such as "Typing" or "Taking a screenshot". The panel shows the share as a small live picture, where a line sweeps over it during the work and a dot marks the last click, and a yellow pointer of the assistant glides to every spot it acts on.
-- **One shortcut to stop.** Ctrl+Alt+Shift+X ends the share at once, and so does closing KnightSight.
+- **One shortcut to stop.** Ctrl+Alt+Shift+X ends the share at once, and so does Stop in the tray menu. Closing the panel tucks it into the tray, so the share and your notes stay until you quit from there.
 - **Minimized is fine.** When your assistant asks for a minimized window, it comes back behind your other windows without taking the focus, so you keep working where you are.
 - **One thing stays out of reach.** A window running as administrator takes no input from KnightSight.
 - **Small and quiet.** One EXE on Windows, one app on macOS, a zip or a Flatpak on Linux. It speaks English, or German when your system does.
@@ -130,7 +130,6 @@ A few things work a little differently there.
 - **Linux on X11:** the frame, the label and pictures of covered windows work as on Windows. For a click or a key, KnightSight waits until you have rested for about a second, brings the shared window forward for a moment and then hands your window and pointer back.
 - **Linux on Wayland:** your desktop asks which window or screen to share and shows its own sharing indicator. KnightSight can't draw on top of other apps there, so the frame goes around its own card instead. Clicks move your real pointer and land on whatever is visible at that spot, so keep the shared window uncovered. Keys go where the keyboard focus is.
 - **A minimized window on Linux** comes back behind the others on X11, as on Windows. On Wayland it stays out of reach.
-- **The pinboard's tool bar** is on Windows for now. On macOS and Linux you drag a box around a spot, click to set a pin or press S to draw with the pen, which sits beside the notes there.
 - **The pinboard on Linux** lies over the share on X11, as on Windows, when the desktop runs a compositor. On Wayland, and on X11 without one, it opens as a window of its own with a picture of the share, and you pin your notes onto that picture. **Take a new picture** brings it up to date.
 
 <br>
@@ -151,7 +150,7 @@ A few things work a little differently there.
 }
 ```
 
-From 2.0 on, Windows gets `knightsight-mcp.exe`, or `knightsight-mcp-arm64.exe` on an ARM PC, and it needs nothing else. With KnightSight 1.x, and for an assistant on macOS or Linux, the MCP server is `knightsight-mcp.mjs` and runs on [Node.js](https://nodejs.org) 18 or newer:
+Windows gets `knightsight-mcp.exe`, or `knightsight-mcp-arm64.exe` on an ARM PC, and the Linux zip has `knightsight-mcp` inside. Neither needs anything else. On macOS, or wherever you'd rather keep your old entry, `knightsight-mcp.mjs` does the same job on [Node.js](https://nodejs.org) 18 or newer:
 
 ```json
 {
@@ -164,18 +163,18 @@ From 2.0 on, Windows gets `knightsight-mcp.exe`, or `knightsight-mcp-arm64.exe` 
 }
 ```
 
-Both servers offer the same tools and work with either KnightSight. Clients with a command line usually have an `mcp add` command that takes the same name and command in one line.
+Both servers offer the same tools and work with any KnightSight from 1.0 on. Clients with a command line usually have an `mcp add` command that takes the same name and command in one line.
 
 Then ask your assistant to take a look. While nothing is shared, it gets a short note saying so and nothing else.
 
 ### Portable or installed on Windows
 
-From 2.0 on, `KnightSight.exe` (`KnightSight-arm64.exe` on ARM) runs from any folder you put it in. If you'd rather have a Start menu entry, `KnightSight_<version>_x64-setup.exe` installs it for your user into `%LOCALAPPDATA%\Programs\KnightSight`, and uninstalling it leaves your notes alone. Both keep their notes in `%LOCALAPPDATA%\KnightSight`, like 1.x. Windows 10 and 11 bring the WebView2 runtime the window needs. If it is missing, KnightSight says so and offers Microsoft's download page.
+`KnightSight.exe` (`KnightSight-arm64.exe` on ARM) runs from any folder you put it in. If you'd rather have a Start menu entry, `KnightSight_<version>_x64-setup.exe` (or `_arm64-setup.exe`) installs it for your user into `%LOCALAPPDATA%\Programs\KnightSight`, and uninstalling it leaves your notes alone. Both keep their notes in `%LOCALAPPDATA%\KnightSight`, where earlier versions kept them too. Windows 10 and 11 bring the WebView2 runtime the window needs. If it is missing, KnightSight says so and offers Microsoft's download page.
 
 ### First start on macOS and Linux
 
 - **macOS:** the app isn't notarized, so the first start needs a nudge. On macOS 13 and 14, Control-click `KnightSight.app` in Finder and choose **Open**. On macOS 15 and newer, open it once, close the warning, then click **Open Anyway** under **System Settings > Privacy & Security**. Allow Screen Recording and Accessibility when you start sharing. After an update macOS may ask for both again.
-- **Linux zip:** unzip it and run `knightsight/bin/knightsight`, or `sh knightsight/install.sh` for a menu entry and a `knightsight` command. It needs GTK 4 and GStreamer with PipeWire from your system, on Debian and Ubuntu `python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-gstreamer-1.0 gstreamer1.0-pipewire`. If something is missing, KnightSight names the packages for Fedora and Arch too.
+- **Linux zip:** unzip it and run `knightsight/KnightSight`. It needs WebKitGTK 4.1 and GStreamer with PipeWire from your system, on Debian and Ubuntu `libwebkit2gtk-4.1-0 gstreamer1.0-pipewire`. The tray icon also needs `libayatana-appindicator3-1`. Without it KnightSight runs without a tray, and closing the panel quits it.
 - **Flatpak:** add the Flatpak repository once with `flatpak remote-add --user --if-not-exists junkerderprovinz https://junkerderprovinz.github.io/flatpak/junkerderprovinz.flatpakrepo` and `flatpak install junkerderprovinz io.github.junkerderprovinz.knightsight`, and new versions come with `flatpak update`. The single file works too: `flatpak install --user knightsight-linux-amd64.flatpak` (or the ARM file), then `flatpak run io.github.junkerderprovinz.knightsight`. The runtime comes from Flathub.
 
 ### From another machine
@@ -201,29 +200,17 @@ That machine needs an SSH server, and the login has to work with a key, since th
 <p><a id="6-building-from-source" href="#6-building-from-source"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/sections/6-building-from-source-dark.svg"><img src=".github/assets/sections/6-building-from-source.svg" alt="6. Building from source" width="100%"></picture></a></p>
 
 ```powershell
-.\build.ps1
-```
-
-The script compiles `src\KnightSight.cs` with the .NET Framework compiler that comes with Windows, so there is nothing to install. It fetches Noto Sans once from a pinned commit into `obj\` and embeds it, draws the icon with the same code as the logo in the window and writes `dist\KnightSight.exe`. `-Out` puts the EXE somewhere else.
-
-```powershell
 cd app; npm ci; npm run tauri build
 cargo build --release --locked -p knightsight-mcp
 ```
 
-This builds the 2.0 panel and needs Rust, Node.js and the Visual Studio C++ build tools. It writes `target\release\KnightSight.exe` with the desk helper inside, the installer into `target\release\bundle\nsis\` and `target\release\knightsight-mcp.exe`. For ARM, add `-- --target aarch64-pc-windows-msvc` to `npm run tauri build` and `--target aarch64-pc-windows-msvc` to the cargo command. The files then land in `target\aarch64-pc-windows-msvc\release\`.
+This needs Rust and Node.js on every system. On Windows it also needs the Visual Studio C++ build tools, and it writes `target\release\KnightSight.exe` with the desk helper inside, the installer into `target\release\bundle\nsis\` and `target\release\knightsight-mcp.exe`. For ARM, add `-- --target aarch64-pc-windows-msvc` to `npm run tauri build` and `--target aarch64-pc-windows-msvc` to the cargo command. The files then land in `target\aarch64-pc-windows-msvc\release\`.
 
-```sh
-macos/build.sh
-```
+On a Mac with the Xcode command line tools, `rustup target add aarch64-apple-darwin x86_64-apple-darwin` once, then `npm run tauri build -- --target universal-apple-darwin --bundles app` builds `KnightSight.app` for Apple silicon and Intel into `target/universal-apple-darwin/release/bundle/macos/`.
 
-On a Mac with the Xcode command line tools, this builds `KnightSight.app` for Apple silicon and Intel and zips it into `macos/dist/`. `swift test --package-path macos` runs the tests.
+On Linux the build needs the development packages of WebKitGTK 4.1, GTK 3, libayatana-appindicator and GStreamer, and it writes the AppImage and a Debian package into `target/release/bundle/`. The Flatpak manifest `linux/flatpak/io.github.junkerderprovinz.knightsight.yml` wraps that package.
 
-```sh
-sh linux/package.sh knightsight-linux.zip
-```
-
-This packs the Linux program into a zip. The Flatpak manifest is `linux/flatpak/io.github.junkerderprovinz.knightsight.yml`, and `python3 -m unittest discover -s linux/tests` runs the tests.
+`cargo test` runs the tests of the core crates, `npm test` in `app` those of the panel.
 
 <br>
 

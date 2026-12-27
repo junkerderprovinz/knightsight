@@ -181,7 +181,7 @@ mod tests {
 
     fn idle() -> Snapshot {
         Snapshot {
-            version: "2.0.0".into(),
+            version: "1.2.0".into(),
             picking: false,
             target: None,
             shared: false,
@@ -209,7 +209,7 @@ mod tests {
     #[test]
     fn the_idle_snapshot_matches_the_one_the_page_starts_with() {
         let expected = json!({
-            "version": "2.0.0",
+            "version": "1.2.0",
             "picking": false,
             "target": null,
             "shared": false,

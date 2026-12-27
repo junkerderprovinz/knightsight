@@ -22,7 +22,7 @@
       <li>Pick a window or drag a rectangle, then start sharing when you are ready</li>
       <li>Refuses every click and key outside the share, and the Super key everywhere</li>
       <li>Shows what is going on, such as "Typing" or "Taking a screenshot"</li>
-      <li>Ctrl+Alt+Shift+X or closing the window ends the share at once</li>
+      <li>Ctrl+Alt+Shift+X or Stop in the tray ends the share at once</li>
       <li>Reachable from another machine through one SSH tunnel</li>
     </ul>
     <p>
@@ -35,7 +35,7 @@
 
   <launchable type="desktop-id">io.github.junkerderprovinz.knightsight.desktop</launchable>
   <provides>
-    <binary>knightsight</binary>
+    <binary>KnightSight</binary>
   </provides>
 
   <url type="homepage">https://github.com/junkerderprovinz/knightsight</url>
@@ -70,6 +70,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.2.0" date="2026-12-27">
+      <description>
+        <p>KnightSight is rebuilt from the ground up, with a new panel that stays in the tray, the pinboard tool bar on every system and an MCP server that runs without Node.js.</p>
+      </description>
+      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.2.0</url>
+    </release>
     <release version="1.1.8" date="2026-12-26">
       <description>
         <p>Typing into a shared Firefox window works again on Windows when another Firefox window is in front. The Linux build has no changes.</p>

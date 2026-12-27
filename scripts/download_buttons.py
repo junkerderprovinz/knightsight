@@ -9,10 +9,8 @@ REPO = "knightsight"
 RELEASE = "https://github.com/junkerderprovinz/knightsight/releases/latest/download/"
 
 BUTTONS = {
-    # One AnyCPU file runs on both, so both segments lead to it
-    # (.github/workflows/release.yml attaches it to every release).
     "windows": RELEASE + "KnightSight.exe",
-    "windows-arm": RELEASE + "KnightSight.exe",
+    "windows-arm": RELEASE + "KnightSight-arm64.exe",
     "macos": RELEASE + "knightsight-macos-universal.zip",
     "linux": RELEASE + "knightsight-linux-amd64.zip",
     "linux-arm": RELEASE + "knightsight-linux-arm64.zip",

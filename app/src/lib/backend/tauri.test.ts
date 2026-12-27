@@ -52,7 +52,7 @@ describe('tauri backend', () => {
     backend.watch((s) => seen.push(s))
     await Promise.resolve()
     expect(listen.mock.calls[0]?.[0]).toBe(STATE_EVENT)
-    emit(idleSnapshot('2.0.0'))
+    emit(idleSnapshot('1.2.0'))
     expect(seen).toHaveLength(1)
   })
 

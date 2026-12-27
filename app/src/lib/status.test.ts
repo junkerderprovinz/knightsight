@@ -5,7 +5,7 @@ import { actionText, controls, deskView, spotText, status } from './status'
 const window: Target = { kind: 'window', title: 'Editor', width: 800, height: 600 }
 
 function snap(change: Partial<Snapshot> = {}, board: Partial<Snapshot['pinboard']> = {}): Snapshot {
-  const base = idleSnapshot('2.0.0')
+  const base = idleSnapshot('1.2.0')
   return { ...base, ...change, pinboard: { ...base.pinboard, ...board } }
 }
 

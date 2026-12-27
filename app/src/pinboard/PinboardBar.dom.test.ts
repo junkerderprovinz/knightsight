@@ -16,7 +16,7 @@ let startDrag: ReturnType<typeof vi.fn>
 function show(): HTMLElement {
   startDrag = vi.fn(async () => {})
   const backend = { startDrag } as unknown as Backend
-  const board = { ...idleSnapshot('2.0.0').pinboard, open: true }
+  const board = { ...idleSnapshot('1.2.0').pinboard, open: true }
   bar = mount(PinboardBar, { target: document.body, props: { board, act: (call) => void call(backend), onApprove: () => {} } })
   flushSync()
   return document.querySelector<HTMLElement>('[role="toolbar"]')!

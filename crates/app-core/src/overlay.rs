@@ -149,7 +149,7 @@ mod tests {
     }
 
     fn board() -> App {
-        let mut app = App::new("2.0.0", Desk::Absent);
+        let mut app = App::new("1.2.0", Desk::Absent);
         app.picked(Some(Target { kind: TargetKind::Window, title: "Shop".into(), width: 800, height: 600, screen: None }));
         app.start_share();
         app.toggle_pinboard();
@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn a_closed_pinboard_shows_no_surface() {
-        let mut app = App::new("2.0.0", Desk::Absent);
+        let mut app = App::new("1.2.0", Desk::Absent);
         assert_eq!(app.surface(Lang::En), None);
         app.picked(Some(Target { kind: TargetKind::Region, title: "Region".into(), width: 10, height: 10, screen: None }));
         app.start_share();

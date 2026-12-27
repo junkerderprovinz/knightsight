@@ -79,7 +79,7 @@ const BUTTON = { x: 0.775, y: 0.92 }
 export function createFakeBackend(options: { version?: string; delay?: Delay; desk?: 'windows' | 'other' } = {}): FakeBackend {
   const delay = options.delay ?? realDelay
   const deskState = options.desk === 'other' ? ({ state: 'unsupported' } as const) : ({ state: 'absent' } as const)
-  let s: Snapshot = { ...idleSnapshot(options.version ?? '2.0.0'), desk: deskState }
+  let s: Snapshot = { ...idleSnapshot(options.version ?? '1.2.0'), desk: deskState }
   const listeners = new Set<(snapshot: Snapshot) => void>()
   const pending = new Set<() => void>()
   let nextId = 10
