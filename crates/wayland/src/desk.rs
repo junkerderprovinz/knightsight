@@ -53,6 +53,11 @@ impl Cast {
         let (w, h) = logical_size(&self.session, frame);
         Stream { filled: frame.area, logical: (f64::from(w), f64::from(h)) }
     }
+
+    /// The title to tell the window by in the accessibility tree, where the portal gave one.
+    fn named(&self) -> Option<&str> {
+        Some(self.title.as_str()).filter(|t| !t.is_empty())
+    }
 }
 
 static CURRENT: Mutex<Option<Arc<Cast>>> = Mutex::new(None);
@@ -85,7 +90,7 @@ pub fn choose(kind: Kind) -> Result<Option<Chosen>, Refusal> {
     };
     let size = (frame.area.width, frame.area.height);
     let (title, area) = match kind {
-        Kind::Window => (atspi::read(None, None, logical_size(&session, &frame)).map(|c| c.title).unwrap_or_default(), Rect::new(0, 0, size.0, size.1)),
+        Kind::Window => (in_tree(&session, &frame, |size| atspi::read(None, None, size)).map(|(c, ..)| c.title).unwrap_or_default(), Rect::new(0, 0, size.0, size.1)),
         Kind::Screen => {
             let (x, y) = session.stream.position.unwrap_or((0, 0));
             let (width, height) = session.stream.size.unwrap_or(size);
@@ -188,9 +193,7 @@ impl PortalDesk {
         if self.region.is_some() {
             return None;
         }
-        let stream = self.cast.stream(frame);
-        let size = logical_size(&self.cast.session, frame);
-        let controls = atspi::read(None, Some(self.cast.title.as_str()).filter(|t| !t.is_empty()), size)?;
+        let (controls, size, stream) = in_tree(&self.cast.session, frame, |size| atspi::read(None, self.cast.named(), size))?;
         let (dx, dy) = controls.cast_offset(size);
         Some(controls.found.into_iter().map(|f| Found { bounds: stream.to_frame(Rect { x: f.bounds.x + dx, y: f.bounds.y + dy, ..f.bounds }), ..f }).collect())
     }
@@ -275,9 +278,19 @@ impl PortalDesk {
     }
 }
 
-/// The window's size in logical units, which its accessibility tree counts in.
+/// The stream's size in logical units, as the portal gives it.
 fn logical_size(session: &Session, frame: &Frame) -> (i32, i32) {
     session.stream.size.unwrap_or((frame.area.width, frame.area.height))
+}
+
+/// What `read` finds of the shared window in its accessibility tree, with the size it was found
+/// by and the frame against that size. The size the portal gives a window's stream need not
+/// match the window's frame in the tree, so the size of the picture is tried as well.
+fn in_tree<T>(session: &Session, frame: &Frame, read: impl Fn((i32, i32)) -> Option<T>) -> Option<(T, (i32, i32), Stream)> {
+    let logical = logical_size(session, frame);
+    let pictured = (frame.area.width, frame.area.height);
+    let sizes = if logical == pictured { vec![logical] } else { vec![logical, pictured] };
+    sizes.into_iter().find_map(|(w, h)| read((w, h)).map(|found| (found, (w, h), Stream { filled: frame.area, logical: (f64::from(w), f64::from(h)) })))
 }
 
 fn stopped(delivered: bool) -> Refusal {
@@ -291,9 +304,7 @@ impl Marking for PortalDesk {
             return None;
         }
         let frame = self.frame().ok()?;
-        let stream = self.cast.stream(&frame);
-        let size = logical_size(&self.cast.session, &frame);
-        let parts = atspi::parts(None, Some(self.cast.title.as_str()).filter(|t| !t.is_empty()), size)?;
+        let (parts, size, stream) = in_tree(&self.cast.session, &frame, |size| atspi::parts(None, self.cast.named(), size))?;
         let (dx, dy) = atspi::cast_offset(parts.first()?.bounds, size);
         let origin = frame.area;
         Some(
