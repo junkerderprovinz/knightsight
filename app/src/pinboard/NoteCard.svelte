@@ -11,29 +11,24 @@
     const at = board.notes.findIndex((n) => n.id === id)
     return at < 0 ? null : at + 1
   }
-
-  // The card's window stands beside the note's first mark and is only as large
-  // as the card, so the core needs its size to place it.
-  function reportSize(card: HTMLElement): () => void {
-    const report = () => {
-      const box = card.getBoundingClientRect()
-      act((b) => b.setCardSize(Math.ceil(box.width), Math.ceil(box.height)))
-    }
-    const watcher = new ResizeObserver(report)
-    watcher.observe(card)
-    return () => watcher.disconnect()
-  }
 </script>
 
 {#if note}
-  <div class="note-card" {@attach reportSize}>
-    {#key note.id}
-      <NoteEditor {note} number={noteNumber(note.id)} {act} />
-    {/key}
+  <div class="note-room">
+    <div class="note-card">
+      {#key note.id}
+        <NoteEditor {note} number={noteNumber(note.id)} {act} />
+      {/key}
+    </div>
   </div>
 {/if}
 
 <style>
+  /* The card's badge stands out over its top edge, and the room keeps it in the window. */
+  .note-room {
+    padding: var(--space-4);
+  }
+
   .note-card {
     width: 29rem;
   }

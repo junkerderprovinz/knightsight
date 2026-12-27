@@ -87,10 +87,10 @@ async fn set_bar_shape(shell: Shared<'_>, solids: Vec<Solid>) -> Done {
     Ok(())
 }
 
-/// The open note's card as its page draws it, which its window takes on.
+/// The boxes the note card's page draws, the card itself first.
 #[tauri::command]
-async fn set_card_size(shell: Shared<'_>, width: f64, height: f64) -> Done {
-    shell.set_card_size(width, height);
+async fn set_card_shape(shell: Shared<'_>, solids: Vec<Solid>) -> Done {
+    shell.set_card_shape(solids);
     Ok(())
 }
 
@@ -256,7 +256,7 @@ fn main() {
             set_bar_colour,
             set_pen_width,
             set_bar_shape,
-            set_card_size,
+            set_card_shape,
             legacy_name,
             toggle_note_list,
             save_note,

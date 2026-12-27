@@ -42,8 +42,9 @@ const BAR_SIZE: (f64, f64) = (760.0, 480.0);
 const HOVER: Duration = Duration::from_millis(30);
 
 pub const CARD: &str = "card";
-/// The card's size until its page first reports it, about what a new note's card takes.
-const CARD_SIZE: (f64, f64) = (464.0, 320.0);
+const CARD_SIZE: (f64, f64) = (520.0, 480.0);
+/// Where the card stands in its window until its page reports it, about where a new note's does.
+const CARD_GUESS: Solid = Solid { x: 16.0, y: 16.0, width: 464.0, height: 280.0 };
 
 pub struct Shell {
     app: Mutex<App>,
@@ -63,8 +64,10 @@ pub struct Shell {
     bar_open: AtomicBool,
     /// What the bar's page draws, the only part of its window that takes the mouse.
     solids: Mutex<Vec<Solid>>,
-    /// The open note's card as its page last reported it, in logical pixels.
-    card_size: Mutex<Option<(f64, f64)>>,
+    /// Whether the note's card shows, read apart from `shown` as `bar_open` is.
+    card_open: AtomicBool,
+    /// What the card's page draws, the card itself first.
+    card_solids: Mutex<Vec<Solid>>,
 }
 
 /// What the page, the overlay and the bar were last given.
@@ -121,7 +124,8 @@ impl Shell {
             spot: Mutex::new(Spot::default()),
             bar_open: AtomicBool::new(false),
             solids: Mutex::new(Vec::new()),
-            card_size: Mutex::new(None),
+            card_open: AtomicBool::new(false),
+            card_solids: Mutex::new(Vec::new()),
         });
 
         let listener = shell.clone();
@@ -260,30 +264,30 @@ impl Shell {
     }
 
     /// The open note's card stands in a window of its own beside the note's first mark, as in
-    /// 1.x. It shows at once, since a page that was never shown measures nothing, and takes the
-    /// card's size as soon as its page reports it.
+    /// 1.x. The window keeps its size, as GTK holds a window that cannot be resized to the size
+    /// it was made with, and lets the mouse through beside the card as the bar's does.
     fn card(&self, spot: Option<Rect>) {
         let Some(spot) = spot else {
+            self.card_open.store(false, Ordering::SeqCst);
             if let Some(window) = self.handle.get_webview_window(CARD) {
                 let _ = window.hide();
             }
             return;
         };
         let Some(window) = self.over_share(CARD, "card", CARD_SIZE) else { return };
-        let (width, height) = lock(&self.card_size).unwrap_or(CARD_SIZE);
-        let _ = window.set_size(LogicalSize::new(width, height));
-        let Ok(size) = window.outer_size() else { return };
+        let card = lock(&self.card_solids).first().copied().unwrap_or(CARD_GUESS);
         let work = self.work_at(spot.x, spot.y).unwrap_or(spot);
-        let (x, y) = bar::beside(spot, (size.width as i32, size.height as i32), work);
+        let (x, y) = bar::card_window(spot, card, window.scale_factor().unwrap_or(1.0), work);
         let _ = window.set_position(PhysicalPosition::new(x, y));
         if !window.is_visible().unwrap_or(false) {
+            self.card_open.store(true, Ordering::SeqCst);
             let _ = window.show();
             let _ = window.set_focus();
         }
     }
 
-    pub fn set_card_size(&self, width: f64, height: f64) {
-        *lock(&self.card_size) = Some((width, height));
+    pub fn set_card_shape(&self, solids: Vec<Solid>) {
+        *lock(&self.card_solids) = solids;
         let spot = lock(&self.shown).card;
         self.card(spot);
     }
@@ -299,21 +303,24 @@ impl Shell {
         *lock(&self.solids) = solids;
     }
 
-    // The bar's window is larger than what it draws, so wherever the pointer is not over one of
-    // its boxes the window lets the mouse through to the share beneath.
+    // The bar's and the card's windows are larger than what they draw, so wherever the pointer
+    // is not over one of their boxes they let the mouse through to the share beneath.
     fn follow_pointer(self: Arc<Self>) {
-        let mut through = false;
+        let mut through = [false; 2];
         loop {
             thread::sleep(HOVER);
-            if !self.bar_open.load(Ordering::SeqCst) {
-                continue;
-            }
-            let Some(window) = self.handle.get_webview_window(BAR) else { continue };
-            let (Ok(pointer), Ok(at), Ok(scale)) = (window.cursor_position(), window.inner_position(), window.scale_factor()) else { continue };
-            let (x, y) = ((pointer.x - f64::from(at.x)) / scale, (pointer.y - f64::from(at.y)) / scale);
-            let pass = !bar::holds(&lock(&self.solids), x, y);
-            if pass != through && window.set_ignore_cursor_events(pass).is_ok() {
-                through = pass;
+            let windows = [(BAR, &self.bar_open, &self.solids), (CARD, &self.card_open, &self.card_solids)];
+            for ((label, open, solids), through) in windows.into_iter().zip(&mut through) {
+                if !open.load(Ordering::SeqCst) {
+                    continue;
+                }
+                let Some(window) = self.handle.get_webview_window(label) else { continue };
+                let (Ok(pointer), Ok(at), Ok(scale)) = (window.cursor_position(), window.inner_position(), window.scale_factor()) else { continue };
+                let (x, y) = ((pointer.x - f64::from(at.x)) / scale, (pointer.y - f64::from(at.y)) / scale);
+                let pass = !bar::holds(&lock(solids), x, y);
+                if pass != *through && window.set_ignore_cursor_events(pass).is_ok() {
+                    *through = pass;
+                }
             }
         }
     }

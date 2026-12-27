@@ -25,6 +25,15 @@ pub fn beside(spot: Rect, (width, height): (i32, i32), work: Rect) -> (i32, i32)
     (spot.x.max(work.x).min(right - width), (spot.y + spot.height + GAP).min(bottom - height))
 }
 
+/// Where a window goes so that the card it draws at `card`, in its logical pixels, stands beside
+/// `spot`. The window is larger than the card, so what the card lifts out of itself, such as a
+/// tooltip, has room around it.
+pub fn card_window(spot: Rect, card: Solid, scale: f64, work: Rect) -> (i32, i32) {
+    let px = |v: f64| (v * scale).round() as i32;
+    let (x, y) = beside(spot, (px(card.width), px(card.height)), work);
+    (x - px(card.x), y - px(card.y))
+}
+
 /// A box the page draws, in the window's logical pixels from its top left corner.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct Solid {
@@ -137,6 +146,12 @@ mod tests {
         let narrow = Rect { width: 400, ..LAPTOP };
         assert_eq!(beside(Rect::new(100, 100, 50, 50), CARD, narrow), (100, 162));
         assert_eq!(beside(Rect::new(250, 800, 140, 50), CARD, narrow), (100, 700));
+    }
+
+    #[test]
+    fn the_card_windows_corner_leaves_room_for_what_is_drawn_around_the_card() {
+        let card = Solid { x: 16.0, y: 16.0, width: 464.0, height: 280.0 };
+        assert_eq!(card_window(Rect::new(100, 100, 50, 50), card, 1.5, LAPTOP), (138, 76));
     }
 
     #[test]

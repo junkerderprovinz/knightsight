@@ -5,7 +5,7 @@
   import { carryOverName } from './lib/name.svelte'
   import NoteCard from './pinboard/NoteCard.svelte'
   import PinboardView from './pinboard/PinboardView.svelte'
-  import { watchShape } from './pinboard/shape'
+  import { BAR, CARD, watchShape } from './pinboard/shape'
   import Shell from './Shell.svelte'
   import type { View } from './lib/view'
 
@@ -47,9 +47,10 @@
 
   $effect(() => {
     const root = document.getElementById('app')
-    if (view !== 'bar' || !backend || !root) return
+    if (view === 'panel' || !backend || !root) return
     const to = backend
-    return watchShape(root, (solids) => void to.setBarShape(solids).catch(() => {}))
+    if (view === 'bar') return watchShape(root, BAR, (solids) => void to.setBarShape(solids).catch(() => {}))
+    return watchShape(root, CARD, (solids) => void to.setCardShape(solids).catch(() => {}))
   })
 </script>
 

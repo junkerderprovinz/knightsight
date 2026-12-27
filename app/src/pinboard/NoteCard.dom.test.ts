@@ -1,22 +1,17 @@
 // @vitest-environment jsdom
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { idleSnapshot, type Backend, type Note, type Snapshot } from '../lib/backend/types'
 import NoteCard from './NoteCard.svelte'
 import PinboardView from './PinboardView.svelte'
 
-let resized: (() => void) | undefined
-globalThis.ResizeObserver = class {
-  constructor(changed: () => void) {
-    resized = changed
-  }
+globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}
   disconnect() {}
 } as unknown as typeof ResizeObserver
 
 let shown: ReturnType<typeof mount> | undefined
-let setCardSize: ReturnType<typeof vi.fn>
 
 const PIN: Note = { id: 3, text: '', author: '', spots: 1, kind: 'pin' }
 
@@ -26,8 +21,7 @@ function snap(editing: Note | null): Snapshot {
 }
 
 function show(view: typeof NoteCard | typeof PinboardView, editing: Note | null): void {
-  setCardSize = vi.fn(async () => {})
-  const backend = { setCardSize } as unknown as Backend
+  const backend = {} as Backend
   shown = mount(view, { target: document.body, props: { snap: snap(editing), act: (call) => void call(backend) } })
   flushSync()
 }
@@ -35,7 +29,6 @@ function show(view: typeof NoteCard | typeof PinboardView, editing: Note | null)
 afterEach(() => {
   if (shown) unmount(shown)
   shown = undefined
-  resized = undefined
   document.body.innerHTML = ''
 })
 
@@ -50,12 +43,9 @@ describe('the note card window', () => {
     expect(document.querySelector('textarea')).toBeNull()
   })
 
-  it('tells the core how large the card is, so its window fits it', () => {
+  it('leaves room around the card for what it lifts out of itself', () => {
     show(NoteCard, PIN)
-    const card = document.querySelector('.note-card')!
-    card.getBoundingClientRect = () => ({ width: 463.6, height: 301.2 }) as DOMRect
-    resized?.()
-    expect(setCardSize).toHaveBeenLastCalledWith(464, 302)
+    expect(document.querySelector('.note-room > .note-card')).not.toBeNull()
   })
 
   it('leaves the bar without the open note', () => {

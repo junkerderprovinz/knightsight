@@ -1,8 +1,8 @@
 import type { Solid } from '../lib/backend/types'
 
-// The pinboard's bar lives in a see-through window larger than what it draws.
-// The core lets the mouse through wherever the page draws nothing, so the page
-// tells it which boxes it draws.
+// The pinboard's bar and the open note's card each live in a see-through
+// window larger than what it draws. The core lets the mouse through wherever
+// the page draws nothing, so the page tells it which boxes it draws.
 
 /** Each element as a box in whole pixels, or for one that lets the mouse
  *  through, its children. What has no size takes nothing. */
@@ -23,27 +23,33 @@ export function solidsOf(elements: Iterable<Element>, passes: (el: Element) => b
   return solids
 }
 
-// The bar, the cards under it and whatever GlimStone lifts into the body, such
-// as the colour popover, a tooltip or the approve window.
-function solidsOfBar(app: Element): Solid[] {
-  const own = app.querySelectorAll('.bar, .pinboard-cards > *')
+/** The bar and the list under it. */
+export const BAR = '.bar, .pinboard-cards > *'
+/** The note's card, which comes first so the core can place it. */
+export const CARD = '.note-card'
+
+// The page's own boxes and whatever GlimStone lifts into the body, such as the
+// colour popover, a tooltip or the approve window.
+function solidsOfPage(app: Element, own: string): Solid[] {
+  const drawn = app.querySelectorAll(own)
   const lifted = [...document.body.children].filter((el) => el !== app && el.tagName !== 'SCRIPT')
-  return solidsOf([...own, ...lifted], (el) => getComputedStyle(el).pointerEvents === 'none')
+  return solidsOf([...drawn, ...lifted], (el) => getComputedStyle(el).pointerEvents === 'none')
 }
 
 /**
- * Reports the boxes the bar draws whenever they change. While a button is held
+ * Reports the boxes the page draws whenever they change, its own as `own`
+ * selects them. While a button is held
  * the whole window takes the mouse, so a drag that leaves the bar, such as on
  * the pen's slider, keeps going.
  */
-export function watchShape(app: Element, report: (solids: Solid[]) => void): () => void {
+export function watchShape(app: Element, own: string, report: (solids: Solid[]) => void): () => void {
   let held = false
   let last = ''
   let queued = false
 
   const measure = () => {
     queued = false
-    const solids = held ? [{ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }] : solidsOfBar(app)
+    const solids = held ? [{ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }] : solidsOfPage(app, own)
     const shape = JSON.stringify(solids)
     if (shape === last) return
     last = shape
