@@ -14,7 +14,9 @@ permissions:
 
 jobs:
   notes:
-    runs-on: ubuntu-latest
+    # While GitHub's runners are all busy, GitHub-Runner sets CI_RUNNER and own
+    # events run on its fallback runner. Pull requests from forks never do.
+    runs-on: ${{ (contains(fromJSON('["push", "release", "workflow_dispatch", "schedule"]'), github.event_name) || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -95,3 +97,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/publish-release.sh dist/*
+
+  # The Flatpak repository rebuilds from the newest release of every app and
+  # would otherwise only see this one on its weekly run. A job of its own, so
+  # an expired token cannot hold up the release.
+  flatpak-repo:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Update the Flatpak repository
+        env:
+          GH_TOKEN: ${{ secrets.FLATPAK_DISPATCH_TOKEN }}
+        run: gh api repos/junkerderprovinz/flatpak/dispatches -f event_type=release
