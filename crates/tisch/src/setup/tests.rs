@@ -98,3 +98,24 @@ fn a_page_needs_a_scheme_so_it_cannot_pass_for_a_firefox_option() {
         assert!(!is_url(url), "{url} passed");
     }
 }
+
+#[test]
+fn the_desk_firefox_keeps_drawing_off_screen_and_skips_its_welcome() {
+    let prefs = firefox_prefs();
+    for line in [
+        r#"user_pref("widget.windows.window_occlusion_tracking.enabled", false);"#,
+        r#"user_pref("browser.aboutwelcome.enabled", false);"#,
+        r#"user_pref("browser.shell.checkDefaultBrowser", false);"#,
+    ] {
+        assert!(prefs.lines().any(|l| l == line), "missing {line}");
+    }
+}
+
+#[test]
+fn a_run_entry_names_its_program_quoted_or_not() {
+    assert_eq!(run_program(r#""C:\Program Files\Goose\goose.exe" --tray"#).as_deref(), Some(r"c:\program files\goose\goose.exe"));
+    assert_eq!(run_program(r"C:\Program Files\Sir Booh\SirBooh.EXE -minimized").as_deref(), Some(r"c:\program files\sir booh\sirbooh.exe"));
+    assert_eq!(run_program(r"C:\Program Files\Tools\tray.exe").as_deref(), Some(r"c:\program files\tools\tray.exe"));
+    assert_eq!(run_program(r#"rundll32.exe "C:\Windows\shell.dll",Start"#).as_deref(), Some("rundll32.exe"));
+    assert_eq!(run_program("   "), None);
+}

@@ -502,6 +502,12 @@ impl Shell {
                 continue;
             }
             let Some(share) = *lock(&self.chosen) else { continue };
+            // Picturing a big window every second costs real time, and nobody sees the picture
+            // while the panel sits in the tray or the taskbar.
+            let seen = self.main_window().is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
+            if !seen {
+                continue;
+            }
             let preview = Platform::preview(share, PREVIEW_BOX.0, PREVIEW_BOX.1);
             let window = match share {
                 Share::Window(handle) => Platform::window(handle),

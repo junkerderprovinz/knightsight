@@ -76,17 +76,13 @@
     padding: var(--space-8);
   }
 
-  /* A transform makes the window bar, which is fixed, stand at the top of this
-     box instead of the page, as it does at the top of the real window. */
   .preview-window {
-    transform: translateZ(0);
     flex: none;
     width: 56.25rem;
     max-width: 100%;
     height: 45rem;
     overflow: auto;
     box-sizing: border-box;
-    padding-top: var(--window-bar);
     border-radius: var(--radius-card);
     background: var(--stone-ground);
     box-shadow: var(--elevation-modal);

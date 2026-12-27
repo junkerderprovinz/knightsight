@@ -76,6 +76,39 @@ pub fn firefox_args(profile: &Path, url: &str) -> Vec<String> {
     vec!["-no-remote".into(), "-profile".into(), profile.display().to_string(), url.into()]
 }
 
+/// The desk's host window sits off the screens, which Firefox takes for covered and stops
+/// drawing, and a first start would open on its welcome pages instead of the address.
+pub fn firefox_prefs() -> String {
+    [
+        ("widget.windows.window_occlusion_tracking.enabled", "false"),
+        ("browser.aboutwelcome.enabled", "false"),
+        ("browser.shell.checkDefaultBrowser", "false"),
+        ("browser.startup.homepage_override.mstone", "\"ignore\""),
+        ("datareporting.policy.dataSubmissionPolicyBypassNotification", "true"),
+        ("toolkit.telemetry.reportingpolicy.firstRun", "false"),
+    ]
+    .iter()
+    .map(|(name, value)| format!("user_pref(\"{name}\", {value});\n"))
+    .collect()
+}
+
+/// The program a Run entry starts, lower-cased so it compares with a process's image path.
+pub fn run_program(command: &str) -> Option<String> {
+    let command = command.trim();
+    let program = match command.strip_prefix('"') {
+        Some(rest) => rest.split('"').next()?,
+        // Unquoted paths may hold spaces, so the program runs up to its extension.
+        None => {
+            let lower = command.to_ascii_lowercase();
+            match lower.find(".exe") {
+                Some(end) => &command[..end + 4],
+                None => command.split(' ').next()?,
+            }
+        }
+    };
+    (!program.is_empty()).then(|| program.to_lowercase())
+}
+
 /// Whether a page starts with a scheme such as `https:` or `about:`. Firefox reads an argument
 /// that starts with a dash as an option, and a scheme never does.
 pub fn is_url(text: &str) -> bool {

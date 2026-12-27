@@ -27,6 +27,8 @@ mod pipe;
 #[cfg(windows)]
 mod screen;
 #[cfg(windows)]
+mod startup;
+#[cfg(windows)]
 mod system;
 
 #[cfg(windows)]

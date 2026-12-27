@@ -16,7 +16,7 @@ use ::windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use ::windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
 use ::windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext};
 use ::windows::Win32::UI::WindowsAndMessaging::{
-    GW_OWNER, GetForegroundWindow, GetWindow, SW_RESTORE, SW_SHOW, SetProcessDPIAware, SetWindowDisplayAffinity, ShowWindow, WDA_EXCLUDEFROMCAPTURE,
+    GetForegroundWindow, SW_RESTORE, SW_SHOW, SetProcessDPIAware, SetWindowDisplayAffinity, ShowWindow, WDA_EXCLUDEFROMCAPTURE,
 };
 use ::windows::core::BOOL;
 
@@ -56,18 +56,9 @@ pub struct Window {
 pub fn open_windows() -> Vec<Window> {
     let mut found = Vec::new();
     window::each(None, |h| {
-        let owned = unsafe { GetWindow(h, GW_OWNER) }.is_ok_and(|o| !o.is_invalid());
-        let title = window::title(h);
-        let shareable = window::is_visible(h)
-            && !window::is_cloaked(h)
-            && !window::is_own(h)
-            && !window::is_tool_window(h)
-            && !owned
-            && title != window::UNTITLED
-            && !SHELL.contains(&window::class(h).as_str());
         let bounds = window::bounds(h);
-        if shareable && !bounds.is_empty() {
-            found.push(Window { handle: h.0 as isize, title, class: window::class(h), pid: window::pid(h), bounds });
+        if window::offered(h) && !window::is_own(h) && !SHELL.contains(&window::class(h).as_str()) && !bounds.is_empty() {
+            found.push(Window { handle: h.0 as isize, title: window::title(h), class: window::class(h), pid: window::pid(h), bounds });
         }
         true
     });
@@ -562,6 +553,22 @@ mod tests {
         unsafe { GetWindowDisplayAffinity(h, &mut affinity).unwrap() };
         assert_eq!(affinity, WDA_EXCLUDEFROMCAPTURE.0);
         unsafe { DestroyWindow(h).unwrap() };
+    }
+
+    #[test]
+    fn a_window_clicks_pass_through_takes_none() {
+        use ::windows::Win32::UI::WindowsAndMessaging::{WS_EX_LAYERED, WS_EX_TRANSPARENT};
+        let make = |extra: WINDOW_EX_STYLE| unsafe {
+            CreateWindowExW(extra, w!("STATIC"), w!("KnightSight test"), WS_POPUP, 40, 40, 320, 200, None, None, None, None).unwrap()
+        };
+        let plain = make(WINDOW_EX_STYLE(0));
+        let through = make(WS_EX_LAYERED | WS_EX_TRANSPARENT);
+        assert!(window::takes_clicks(plain));
+        assert!(!window::takes_clicks(through));
+        unsafe {
+            DestroyWindow(plain).unwrap();
+            DestroyWindow(through).unwrap();
+        }
     }
 
     #[test]

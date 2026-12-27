@@ -47,7 +47,7 @@ const BY_KEY: Record<string, Glyph> = {
   'approve.along': G.IconSendTest,
   'approve.only': G.IconConfirm,
   'desk.setUp': G.IconInstall,
-  'desk.openButton': G.IconPower,
+  'desk.openButton': G.IconSignIn,
   'desk.closeButton': G.IconClose,
   'desk.remove': G.IconTrash,
   'desk.retry': G.IconRetry,

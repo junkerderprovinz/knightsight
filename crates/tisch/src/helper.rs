@@ -2,7 +2,7 @@
 //! off when started elevated.
 
 use crate::setup::Mode;
-use crate::{Error, pipe, system};
+use crate::{Error, pipe, startup, system};
 use std::process::ExitCode;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 
@@ -29,9 +29,11 @@ pub fn main(args: impl IntoIterator<Item = String>) -> ExitCode {
 /// The logon task fires for every session of the user, the console one included, and only
 /// the child session needs a helper.
 fn serve() -> Result<(), Error> {
-    if system::own_session()? == system::console_session() {
+    let session = system::own_session()?;
+    if session == system::console_session() {
         return Ok(());
     }
+    startup::keep_out(session);
     knightsight_desk::win32::become_dpi_aware();
     pipe::serve()
 }

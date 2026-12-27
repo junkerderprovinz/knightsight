@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { PageHead, WindowBar } from '@glimstone/svelte'
+  import { PageHead } from '@glimstone/svelte'
   import logoSvg from './assets/logo-knightsight.svg?raw'
   import type { Backend, ErrorCode, Snapshot } from './lib/backend/types'
+  import { dragHandle } from './lib/drag'
   import { rawSnippet } from './lib/icons'
   import { t, words } from './lib/locale.svelte'
   import MainPage from './panel/MainPage.svelte'
   import type { Act } from './panel/types'
   import Settings from './settings/Settings.svelte'
+  import WindowButtons from './WindowButtons.svelte'
 
   let {
     snap,
@@ -27,37 +29,52 @@
   const logo = rawSnippet(logoSvg)
   let page = $state<'main' | 'settings'>('main')
   let maximised = $state(false)
+  const toggleMaximise = () => act(async (b) => (maximised = await b.toggleMaximise()))
 </script>
 
-{#if frame}
-  <WindowBar
-    appName="KnightSight"
-    {maximised}
-    text={{ minimise: t('window.minimise'), maximise: t('window.maximise'), restore: t('window.restore'), close: t('window.close') }}
-    onMinimise={() => act((b) => b.minimise())}
-    onToggleMaximise={() => act(async (b) => (maximised = await b.toggleMaximise()))}
-    onClose={() => act((b) => b.close())}
-    onDragStart={() => act((b) => b.startDrag())}
-  />
-{/if}
-
 <main class="shell">
-  {#if page === 'main'}
+  {#key page}
     <div class="page glim-page-enter">
-      <PageHead title="KnightSight" {logo} sidebar={false} text={words().pageHead} onSettings={() => (page = 'settings')} />
-      <MainPage {snap} {error} {act} {onRestart} />
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="head" {@attach frame && dragHandle(() => act((b) => b.startDrag()))} ondblclick={(e) => frame && !(e.target as Element).closest('button, a') && toggleMaximise()}>
+        {#if page === 'main'}
+          <PageHead title="KnightSight" {logo} sidebar={false} text={words().pageHead} onSettings={() => (page = 'settings')} />
+        {:else}
+          <PageHead title={t('nav.settings')} sidebar={false} text={words().pageHead} onBack={() => (page = 'main')} />
+        {/if}
+        {#if frame}
+          <WindowButtons
+            {maximised}
+            text={{ minimise: t('window.minimise'), maximise: t('window.maximise'), restore: t('window.restore'), close: t('window.close') }}
+            onMinimise={() => act((b) => b.minimise())}
+            onToggleMaximise={toggleMaximise}
+            onClose={() => act((b) => b.close())}
+          />
+        {/if}
+      </div>
+      {#if page === 'main'}
+        <MainPage {snap} {error} {act} {onRestart} />
+      {:else}
+        <Settings version={snap.version} {backend} {act} />
+      {/if}
     </div>
-  {:else}
-    <div class="page glim-page-enter">
-      <PageHead title={t('nav.settings')} sidebar={false} text={words().pageHead} onBack={() => (page = 'main')} />
-      <Settings version={snap.version} {backend} {act} />
-    </div>
-  {/if}
+  {/key}
 </main>
 
 <style>
   .shell {
     padding: var(--page-gutter);
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    user-select: none;
+  }
+
+  .head > :global(.glim-page-head) {
+    flex: 1;
   }
 
   .page {
