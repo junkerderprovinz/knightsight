@@ -28,6 +28,11 @@ describe('status', () => {
     expect(status('en', snap({ picking: true })).line).toBe('Now click the window you want to share.')
   })
 
+  it('asks for the permissions macOS still waits for', () => {
+    expect(status('en', snap({ target: window, missing: { screen: true, input: true } })).line).toBe('Please allow Screen Recording and Accessibility.')
+    expect(status('de', snap({ target: window, shared: true, missing: { screen: false, input: true } })).line).toBe('Erlaub bitte Bedienungshilfen.')
+  })
+
   it('names what was chosen until it is shared', () => {
     expect(status('en', snap({ target: window }))).toMatchObject({ head: 'Editor', line: 'Window chosen, not shared yet.', dot: 'idle' })
     expect(status('de', snap({ target: { ...window, kind: 'screen' } })).line).toBe('Bildschirm gewählt, noch nicht freigegeben.')
@@ -112,7 +117,7 @@ describe('controls', () => {
 
   it('opens the pinboard only during a share', () => {
     expect(controls('en', snap({ target: window })).pinboard.disabled).toBe(true)
-    expect(controls('en', snap({ target: window, shared: true })).pinboard.disabled).toBe(false)
+    expect(controls('en', snap({ target: window, shared: true })).pinboard).toEqual({ disabled: false, title: 'Pinboard (Ctrl+Shift+A)' })
   })
 })
 

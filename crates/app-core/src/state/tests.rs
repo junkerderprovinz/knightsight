@@ -77,6 +77,15 @@ fn a_new_app_shows_the_idle_state() {
 }
 
 #[test]
+fn missing_permissions_show_until_all_are_granted() {
+    let mut app = App::new("2.0.0", Desk::Absent);
+    app.set_missing(Some(Missing { screen: false, input: true }));
+    assert_eq!(app.snapshot().missing, Some(Missing { screen: false, input: true }));
+    app.set_missing(Some(Missing { screen: false, input: false }));
+    assert_eq!(app.snapshot().missing, None);
+}
+
+#[test]
 fn picking_a_window_shows_until_a_window_is_clicked() {
     let mut app = App::new("2.0.0", Desk::Absent);
     app.fail(ErrorCode::Capture);

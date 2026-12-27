@@ -97,6 +97,8 @@ export interface Snapshot {
   error: ErrorCode | null
   /** A small picture of the share, as a URL the page can show. */
   preview: string | null
+  /** The permissions macOS still waits for, only where some are missing. */
+  missing?: { screen: boolean; input: boolean }
 }
 
 export interface Backend {

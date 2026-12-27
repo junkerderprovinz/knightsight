@@ -13,7 +13,7 @@ use knightsight_app_core::lang::Lang;
 use knightsight_app_core::legacy::Legacy;
 use knightsight_app_core::notes::Shot;
 use knightsight_app_core::rounds::Rounds;
-use knightsight_app_core::snapshot::Desk;
+use knightsight_app_core::snapshot::{Desk, Missing};
 #[cfg(desk_helper)]
 use knightsight_app_core::unpack::unpack;
 use knightsight_app_core::{DeskTrouble, Picture, picture};
@@ -184,6 +184,11 @@ impl Platform {
 
     fn lock_desk(&self) -> MutexGuard<'_, knightsight_tisch::Desk> {
         self.desk.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Nothing here waits for a permission the person grants.
+    pub fn missing() -> Option<Missing> {
+        None
     }
 
     pub fn desk_state(&self) -> Desk {

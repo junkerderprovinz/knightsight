@@ -11,7 +11,7 @@ use knightsight_app_core::lang::Lang;
 use knightsight_app_core::legacy::Legacy;
 use knightsight_app_core::notes::Shot;
 use knightsight_app_core::rounds::Rounds;
-use knightsight_app_core::snapshot::Desk;
+use knightsight_app_core::snapshot::{Desk, Missing};
 use knightsight_app_core::{DeskTrouble, Picture};
 use knightsight_desk::geometry::Rect;
 use knightsight_desk::{Look, Refusal, answer};
@@ -94,6 +94,11 @@ impl Platform {
     }
 
     pub fn serve_pipe(_answer: impl FnMut(&str) -> Reply + Send + 'static, _held: impl FnMut(bool) + Send + 'static) {}
+
+    /// Nothing here waits for a permission the person grants.
+    pub fn missing() -> Option<Missing> {
+        None
+    }
 
     pub fn desk_state(&self) -> Desk {
         Desk::Unsupported

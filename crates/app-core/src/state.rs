@@ -17,7 +17,7 @@ use crate::notes::{MOST_MARKS, Mark, Note, Notes, Shot, write};
 use crate::page::page;
 use crate::rounds::Rounds;
 use crate::seal::{Cover, seal};
-use crate::snapshot::{self, Action, Click, Desk, DeskFailure, ErrorCode, Sent, Snapshot, Target, Tool};
+use crate::snapshot::{self, Action, Click, Desk, DeskFailure, ErrorCode, Missing, Sent, Snapshot, Target, Tool};
 
 pub const PEN_MIN: u32 = 1;
 pub const PEN_MAX: u32 = 24;
@@ -84,6 +84,7 @@ pub struct App {
     error: Option<ErrorCode>,
     unreachable: bool,
     preview: Option<String>,
+    missing: Option<Missing>,
     settings_file: Option<PathBuf>,
 }
 
@@ -122,6 +123,7 @@ impl App {
             error: None,
             unreachable: false,
             preview: None,
+            missing: None,
             settings_file,
         }
     }
@@ -163,6 +165,7 @@ impl App {
             desk: self.desk,
             error: if self.unreachable { Some(ErrorCode::Unreachable) } else { self.error },
             preview: self.preview.clone(),
+            missing: self.missing.filter(|m| m.screen || m.input),
         }
     }
 
@@ -290,6 +293,10 @@ impl App {
 
     pub fn set_preview(&mut self, preview: Option<String>) {
         self.preview = preview;
+    }
+
+    pub fn set_missing(&mut self, missing: Option<Missing>) {
+        self.missing = missing;
     }
 
     /// The assistant asked for something on the share.

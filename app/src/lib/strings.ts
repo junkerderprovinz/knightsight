@@ -16,7 +16,7 @@ export const en = {
   'share.preview': 'Picture of the share',
   'share.start': 'Start sharing',
   'share.stop': 'Stop sharing',
-  'share.stopTip': 'Ctrl+Alt+Shift+X does it too',
+  'share.stopTip': '{keys} does it too',
   'share.ask': 'What should your assistant see?',
 
   'pick.window': 'Window',
@@ -49,6 +49,9 @@ export const en = {
   'status.waiting.other': '{count} notes from last time are waiting. Share the same window or region again to see them.',
   'status.offlineHead': "KnightSight isn't answering",
   'status.offline': 'You can choose again once it answers.',
+  'status.allowBoth': 'Please allow Screen Recording and Accessibility.',
+  'status.allowScreen': 'Please allow Screen Recording.',
+  'status.allowInput': 'Please allow Accessibility.',
 
   'reason.locked': 'To choose something else, stop sharing first.',
   'reason.pinboard': 'The pinboard opens once you share.',
@@ -114,7 +117,7 @@ export const en = {
   'mode.backgroundLine': 'Works on a desk of its own. Your mouse and keyboard stay free.',
 
   'pinboard.title': 'Pinboard',
-  'pinboard.tip': 'Pinboard (Ctrl+Shift+A)',
+  'pinboard.tip': 'Pinboard ({keys})',
   'pinboard.offTip': 'Start sharing first',
   'pinboard.bar': 'Pinboard tools',
   'pinboard.mark': 'Mark',
@@ -297,7 +300,7 @@ export const de: Strings = {
   'share.preview': 'Bild der Freigabe',
   'share.start': 'Freigabe starten',
   'share.stop': 'Freigabe beenden',
-  'share.stopTip': 'Geht auch mit Strg+Alt+Umschalt+X',
+  'share.stopTip': 'Geht auch mit {keys}',
   'share.ask': 'Was soll dein Assistent sehen?',
 
   'pick.window': 'Fenster',
@@ -330,6 +333,9 @@ export const de: Strings = {
   'status.waiting.other': '{count} Notizen vom letzten Mal warten. Gib dasselbe Fenster oder denselben Bereich wieder frei, dann siehst du sie.',
   'status.offlineHead': 'KnightSight antwortet nicht',
   'status.offline': 'Sobald es wieder antwortet, kannst du wählen.',
+  'status.allowBoth': 'Erlaub bitte Bildschirmaufnahme und Bedienungshilfen.',
+  'status.allowScreen': 'Erlaub bitte Bildschirmaufnahme.',
+  'status.allowInput': 'Erlaub bitte Bedienungshilfen.',
 
   'reason.locked': 'Für ein anderes Ziel beendest du erst die Freigabe.',
   'reason.pinboard': 'Die Pinnwand geht auf, sobald du freigibst.',
@@ -395,7 +401,7 @@ export const de: Strings = {
   'mode.backgroundLine': 'Arbeitet auf einem eigenen Desktop. Deine Maus und Tastatur bleiben frei.',
 
   'pinboard.title': 'Pinnwand',
-  'pinboard.tip': 'Pinnwand (Strg+Umschalt+A)',
+  'pinboard.tip': 'Pinnwand ({keys})',
   'pinboard.offTip': 'Erst die Freigabe starten',
   'pinboard.bar': 'Werkzeuge der Pinnwand',
   'pinboard.mark': 'Markieren',
@@ -568,6 +574,7 @@ export const keyNames: Record<'en' | 'de', Record<string, string>> = {
     control: 'Strg',
     strg: 'Strg',
     shift: 'Umschalt',
+    option: 'Alt',
     escape: 'Esc',
     pageup: 'Bild auf',
     pagedown: 'Bild ab',

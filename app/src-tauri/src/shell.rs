@@ -494,12 +494,19 @@ impl Shell {
 
     fn tick(self: Arc<Self>) {
         let mut round: u32 = 0;
+        let mut missing = None;
         loop {
             thread::sleep(TICK);
             self.update(|app| app.tick(Instant::now()));
             round = round.wrapping_add(1);
             if !round.is_multiple_of(PREVIEW_EVERY) {
                 continue;
+            }
+            // The person grants a permission in System Settings, which tells nobody.
+            let now = Platform::missing();
+            if now != missing {
+                missing = now;
+                self.update(|app| app.set_missing(now));
             }
             let Some(share) = *lock(&self.chosen) else { continue };
             // Picturing a big window every second costs real time, and nobody sees the picture

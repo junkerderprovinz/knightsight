@@ -1,4 +1,5 @@
 import { keyChord, plural, translate, type Lang } from './i18n'
+import { PINBOARD_KEYS } from './keys'
 import type { Action, Desk, ErrorCode, Note, Snapshot, TargetKind } from './backend/types'
 
 /** grey until shared, accent while shared, pulsing while the assistant works. */
@@ -51,6 +52,7 @@ function badge(lang: Lang, s: Snapshot): Status['badge'] {
 function line(lang: Lang, s: Snapshot): string {
   const { target, pinboard } = s
   if (s.picking) return translate(lang, 'status.clickTarget')
+  if (s.missing) return translate(lang, s.missing.screen && s.missing.input ? 'status.allowBoth' : s.missing.screen ? 'status.allowScreen' : 'status.allowInput')
   if (!target) return pinboard.waiting > 0 ? plural(lang, 'status.waiting', pinboard.waiting) : translate(lang, 'status.chooseTarget')
   if (s.shared && pinboard.open) return translate(lang, 'status.pinboardOn')
   if (s.shared && s.working) return actionText(lang, s.working)
@@ -97,7 +99,7 @@ export function controls(lang: Lang, s: Snapshot, error: ErrorCode | null = s.er
   return {
     pick: { window: pick('window'), region: pick('region'), screen: pick('screen') },
     start: { disabled: offline || !s.target || s.picking, title: off ?? (s.target ? undefined : translate(lang, 'status.chooseTarget')) },
-    pinboard: { disabled: !s.shared, title: translate(lang, s.shared ? 'pinboard.tip' : 'pinboard.offTip') },
+    pinboard: { disabled: !s.shared, title: s.shared ? translate(lang, 'pinboard.tip', { keys: keyChord(lang, PINBOARD_KEYS) }) : translate(lang, 'pinboard.offTip') },
   }
 }
 

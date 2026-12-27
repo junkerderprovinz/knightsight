@@ -141,6 +141,13 @@ pub enum ErrorCode {
     Unreachable,
 }
 
+/// The permissions the app still waits for, where the system asks the person for them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Missing {
+    pub screen: bool,
+    pub input: bool,
+}
+
 /// Where the assistant clicked last, as fractions of the share's width and height. `n` counts
 /// the clicks, so a second one on the same spot shows as new.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -163,6 +170,8 @@ pub struct Snapshot {
     pub error: Option<ErrorCode>,
     /// A small picture of the share as a data URL.
     pub preview: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub missing: Option<Missing>,
 }
 
 #[cfg(test)]
@@ -193,6 +202,7 @@ mod tests {
             desk: Desk::Absent,
             error: None,
             preview: None,
+            missing: None,
         }
     }
 
@@ -214,6 +224,12 @@ mod tests {
             "preview": null
         });
         assert_eq!(serde_json::to_value(idle()).unwrap(), expected);
+    }
+
+    #[test]
+    fn missing_permissions_show_only_where_some_are_missing() {
+        let waiting = Snapshot { missing: Some(Missing { screen: true, input: false }), ..idle() };
+        assert_eq!(serde_json::to_value(waiting).unwrap()["missing"], json!({ "screen": true, "input": false }));
     }
 
     #[test]

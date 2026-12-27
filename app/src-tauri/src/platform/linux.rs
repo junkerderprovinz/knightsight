@@ -20,7 +20,7 @@ use knightsight_app_core::lang::Lang;
 use knightsight_app_core::legacy::Legacy;
 use knightsight_app_core::notes::Shot;
 use knightsight_app_core::rounds::Rounds;
-use knightsight_app_core::snapshot::Desk;
+use knightsight_app_core::snapshot::{Desk, Missing};
 use knightsight_app_core::{DeskTrouble, Picture, picture};
 use knightsight_desk::geometry::Rect;
 use knightsight_desk::x11::{self, X11Desk};
@@ -217,6 +217,11 @@ impl Platform {
 
     /// The MCP server reaches the panel on its loopback port, which the shell serves.
     pub fn serve_pipe(_answer: impl FnMut(&str) -> Reply + Send + 'static, _held: impl FnMut(bool) + Send + 'static) {}
+
+    /// Nothing here waits for a permission the person grants.
+    pub fn missing() -> Option<Missing> {
+        None
+    }
 
     pub fn desk_state(&self) -> Desk {
         Desk::Unsupported
