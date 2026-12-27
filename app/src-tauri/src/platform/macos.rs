@@ -221,7 +221,7 @@ impl Platform {
 fn hotkey(key: Hotkey) -> HotKey {
     match key {
         Hotkey::StopShare => HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT), Code::KeyX),
-        Hotkey::Pinboard => HotKey::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::KeyA),
+        Hotkey::Pinboard => HotKey::new(Some(Modifiers::META | Modifiers::SHIFT), Code::KeyA),
     }
 }
 
