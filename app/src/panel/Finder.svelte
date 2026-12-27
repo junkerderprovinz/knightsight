@@ -4,10 +4,10 @@
   import { t } from '../lib/locale.svelte'
 
   // The share itself, grey while it is only chosen and in colour once it is
-  // shared. The corners stand off the picture and frame it: they breathe until
-  // the share starts, then lock on, and a line sweeps over the picture while the
-  // assistant works, with a dot where it just clicked. The parent gives the
-  // finder its size.
+  // shared. The corners stand off the picture and frame it: they breathe a few
+  // times once it is chosen, then lock on when the share starts, and a line
+  // sweeps over the picture while the assistant works, with a dot where it just
+  // clicked. The parent gives the finder its size.
   let {
     picture,
     alt,
@@ -178,8 +178,10 @@
     --reach: 0.375rem;
   }
 
+  /* A few breaths draw the eye to the new choice, then the corners rest: a choice can stand
+     for hours, and an endless animation keeps the window drawing all that time. */
   .is-chosen:not(.is-shared) .finder-corners {
-    animation: breathe 2.4s ease-in-out infinite;
+    animation: breathe 2.4s ease-in-out 3;
   }
 
   .finder-corners i {
@@ -229,7 +231,7 @@
 
   @keyframes breathe {
     50% {
-      inset: calc(var(--reach) * -1 - 0.25rem);
+      scale: 1.025;
     }
   }
 
