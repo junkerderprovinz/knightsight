@@ -42,7 +42,7 @@ const BAR_SIZE: (f64, f64) = (760.0, 480.0);
 const HOVER: Duration = Duration::from_millis(30);
 
 pub const CARD: &str = "card";
-/// The card's size until its page reports it, about what a new note's card takes.
+/// The card's size until its page first reports it, about what a new note's card takes.
 const CARD_SIZE: (f64, f64) = (464.0, 320.0);
 
 pub struct Shell {
@@ -260,7 +260,8 @@ impl Shell {
     }
 
     /// The open note's card stands in a window of its own beside the note's first mark, as in
-    /// 1.x, and waits for its page to report its size before it shows.
+    /// 1.x. It shows at once, since a page that was never shown measures nothing, and takes the
+    /// card's size as soon as its page reports it.
     fn card(&self, spot: Option<Rect>) {
         let Some(spot) = spot else {
             if let Some(window) = self.handle.get_webview_window(CARD) {
@@ -269,7 +270,7 @@ impl Shell {
             return;
         };
         let Some(window) = self.over_share(CARD, "card", CARD_SIZE) else { return };
-        let Some((width, height)) = *lock(&self.card_size) else { return };
+        let (width, height) = lock(&self.card_size).unwrap_or(CARD_SIZE);
         let _ = window.set_size(LogicalSize::new(width, height));
         let Ok(size) = window.outer_size() else { return };
         let work = self.work_at(spot.x, spot.y).unwrap_or(spot);
