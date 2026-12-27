@@ -1,6 +1,7 @@
 //! The icon in the notification area, where the panel goes when its window is closed.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use tauri::menu::{Menu, MenuItem};
@@ -12,6 +13,13 @@ use crate::shell::Shell;
 const SHOW: &str = "show";
 const STOP: &str = "stop";
 const QUIT: &str = "quit";
+
+static SHOWN: AtomicBool = AtomicBool::new(false);
+
+/// Whether the icon made it into the notification area.
+pub fn is_shown() -> bool {
+    SHOWN.load(Ordering::SeqCst)
+}
 
 pub fn build(handle: &AppHandle, shell: &Arc<Shell>) -> tauri::Result<()> {
     let lang = shell.lang();
@@ -45,10 +53,12 @@ pub fn build(handle: &AppHandle, shell: &Arc<Shell>) -> tauri::Result<()> {
         }
     })
     .build(handle)?;
+    SHOWN.store(true, Ordering::SeqCst);
     Ok(())
 }
 
-fn show(handle: &AppHandle) {
+/// Brings the panel's window back and forward.
+pub fn show(handle: &AppHandle) {
     if let Some(main) = handle.get_webview_window("main") {
         let _ = main.unminimize();
         let _ = main.show();

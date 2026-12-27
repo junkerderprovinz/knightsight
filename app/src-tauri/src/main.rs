@@ -7,6 +7,7 @@ mod platform;
 mod shell;
 mod tray;
 
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 
 use knightsight_app_core::bar::Solid;
@@ -211,17 +212,22 @@ fn main() {
         .setup(|app| {
             panel(app.handle())?;
             let shell = Shell::start(app.handle().clone());
-            tray::build(app.handle(), &shell)?;
+            // On Linux the tray loads libayatana-appindicator as it starts and panics where the
+            // desktop lacks it. The panel then does without.
+            if let Ok(built) = panic::catch_unwind(AssertUnwindSafe(|| tray::build(app.handle(), &shell))) {
+                built?;
+            }
             app.manage(shell);
             Ok(())
         })
         // Closing the panel only hides it, so the assistant keeps its share and its notes
-        // until the person quits from the tray.
+        // until the person quits from the tray. Without a tray it could not come back.
         .on_window_event(|window, event| match event {
-            WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
+            WindowEvent::CloseRequested { api, .. } if window.label() == "main" && tray::is_shown() => {
                 api.prevent_close();
                 let _ = window.hide();
             }
+            WindowEvent::CloseRequested { .. } if window.label() == "main" => window.app_handle().exit(0),
             WindowEvent::Moved(to) if window.label() == shell::BAR => {
                 if let Some(shell) = window.try_state::<Arc<Shell>>() {
                     shell.bar_moved(*to);
