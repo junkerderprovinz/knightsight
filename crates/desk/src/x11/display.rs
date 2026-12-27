@@ -3,12 +3,14 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
 
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt as _;
+use x11rb::protocol::res::{ClientIdMask, ClientIdSpec, ConnectionExt as _};
 use x11rb::protocol::screensaver::ConnectionExt as _;
 use x11rb::protocol::xproto::{
     Atom, AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, EventMask, InputFocus, MapState, StackMode, Window,
@@ -28,6 +30,7 @@ pub(crate) struct X {
     pub conn: RustConnection,
     pub root: Window,
     atoms: Mutex<HashMap<&'static str, Atom>>,
+    own_process: OnceLock<Option<u32>>,
 }
 
 /// The process's connection, opened on first use.
@@ -37,7 +40,7 @@ pub(crate) fn x() -> Result<&'static X, Refusal> {
         .get_or_init(|| {
             let (conn, screen) = x11rb::connect(None).ok()?;
             let root = conn.setup().roots[screen].root;
-            Some(X { conn, root, atoms: Mutex::default() })
+            Some(X { conn, root, atoms: Mutex::default(), own_process: OnceLock::new() })
         })
         .as_ref()
         .ok_or_else(|| Refusal::new("KnightSight finds no X display to work in."))
@@ -131,15 +134,29 @@ impl X {
         self.number(w, "_NET_WM_PID")
     }
 
+    /// The process behind w as the server sees it on the socket the client came in on. A
+    /// sandbox numbers its processes from 1, so what a client writes into _NET_WM_PID there
+    /// names a process only inside that sandbox.
+    fn process(&self, w: Window) -> Option<u32> {
+        let spec = ClientIdSpec { client: w, mask: ClientIdMask::LOCAL_CLIENT_PID };
+        let reply = self.conn.res_query_client_ids(&[spec]).ok().and_then(|c| c.reply().ok());
+        let found = reply.and_then(|r| r.ids.into_iter().find(|id| id.spec.mask.contains(ClientIdMask::LOCAL_CLIENT_PID)));
+        found.and_then(|id| id.value.first().copied()).or_else(|| self.pid(w))
+    }
+
+    /// Whether w belongs to this process. Another program in a sandbox of its own may write
+    /// the same small pid, so the server's view of the process has to agree as well.
     pub fn is_own(&self, w: Window) -> bool {
-        self.pid(w) == Some(std::process::id())
+        let own = *self.own_process.get_or_init(|| self.process(self.conn.setup().resource_id_base));
+        self.pid(w) == Some(std::process::id()) && self.process(w) == own
     }
 
     /// The process behind w and when it started. The server hands the id of a closed window
-    /// out again, so the id alone could later name a window of another program.
-    pub fn owner(&self, w: Window) -> Option<(u32, u64)> {
-        let pid = self.pid(w)?;
-        Some((pid, started(pid)?))
+    /// out again, so the id alone could later name a window of another program. Inside a
+    /// sandbox /proc lists only the sandbox's own processes, and the process alone has to do.
+    pub fn owner(&self, w: Window) -> Option<(u32, Option<u64>)> {
+        let process = self.process(w)?;
+        Some((process, if sandboxed() { None } else { started(process) }))
     }
 
     pub fn title(&self, w: Window) -> String {
@@ -168,14 +185,14 @@ impl X {
 
     /// Menus and tooltips of w, bottom first. They are windows of their own on the root.
     pub fn popups(&self, w: Window) -> Vec<Window> {
-        let pid = self.pid(w);
+        let process = self.process(w);
         self.tree(self.root)
             .1
             .into_iter()
             .filter(|&child| {
                 let shown = self.conn.get_window_attributes(child).ok().and_then(|c| c.reply().ok());
                 shown.is_some_and(|a| a.override_redirect && a.map_state == MapState::VIEWABLE)
-                    && (pid.is_some() && self.pid(child) == pid || self.number(child, "WM_TRANSIENT_FOR") == Some(w))
+                    && (process.is_some() && self.process(child) == process || self.number(child, "WM_TRANSIENT_FOR") == Some(w))
             })
             .collect()
     }
@@ -264,6 +281,10 @@ impl X {
         let resources = self.text(self.root, "RESOURCE_MANAGER")?;
         resources.lines().find_map(|line| line.strip_prefix("Xft.dpi:")).and_then(|value| value.trim().parse().ok())
     }
+}
+
+fn sandboxed() -> bool {
+    Path::new("/.flatpak-info").exists()
 }
 
 /// When a process started, in clock ticks after boot.

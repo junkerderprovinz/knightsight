@@ -78,7 +78,7 @@ pub fn screens() -> Vec<Rect> {
 }
 
 enum Shared {
-    Window { id: Xid, owner: Option<(u32, u64)> },
+    Window { id: Xid, owner: Option<(u32, Option<u64>)> },
     /// A region has no window of its own. `focus` is the window that took the last click inside
     /// it, and keys only go there.
     Region { area: Rect, title: String, focus: Option<Xid> },

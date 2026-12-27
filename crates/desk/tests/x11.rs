@@ -3,6 +3,9 @@
 //! `xvfb-run -a cargo test -p knightsight-desk --test x11 -- --ignored --test-threads=1`
 #![cfg(target_os = "linux")]
 
+use std::env;
+use std::io::{self, BufRead, BufReader, Read};
+use std::process::{self, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use knightsight_desk::geometry::Rect;
@@ -17,6 +20,8 @@ use x11rb::wrapper::ConnectionExt as _;
 
 const RED: u32 = 0xFF0000;
 const BLUE: u32 = 0x0000FF;
+/// Hands the pid a second process writes into its window, see below.
+const BORROWED_PID: &str = "KNIGHTSIGHT_BORROWED_PID";
 
 /// A window of a program of its own, on a connection of its own, that keeps what it hears.
 struct Target {
@@ -26,11 +31,15 @@ struct Target {
 
 impl Target {
     fn open(title: &str, area: Rect, colour: u32) -> Target {
+        Target::create(title, area, colour, false)
+    }
+
+    fn create(title: &str, area: Rect, colour: u32, popup: bool) -> Target {
         let (conn, screen) = x11rb::connect(None).expect("an X display");
         let root = conn.setup().roots[screen].root;
         let id = conn.generate_id().unwrap();
         let events = EventMask::EXPOSURE | EventMask::BUTTON_PRESS | EventMask::KEY_PRESS | EventMask::STRUCTURE_NOTIFY;
-        let aux = CreateWindowAux::new().background_pixel(colour).event_mask(events);
+        let aux = CreateWindowAux::new().background_pixel(colour).event_mask(events).override_redirect(u32::from(popup));
         conn.create_window(0, id, root, area.x as i16, area.y as i16, area.width as u16, area.height as u16, 0, WindowClass::INPUT_OUTPUT, 0, &aux).unwrap();
         conn.change_property8(PropMode::REPLACE, id, AtomEnum::WM_NAME, AtomEnum::STRING, title.as_bytes()).unwrap();
         // A window manager would place it by its own rules otherwise.
@@ -184,6 +193,36 @@ fn a_closed_window_counts_as_gone_and_is_refused() {
     std::thread::sleep(Duration::from_millis(100));
     assert!(desk.is_gone());
     assert_eq!(desk.look(), Err(Refusal::new("The shared window has closed, so the share has ended.")));
+}
+
+// A second program in the same Flatpak sandbox writes the same small pid into its windows.
+#[test]
+#[ignore = "needs an X display"]
+fn a_window_of_another_process_with_our_pid_can_be_shared() {
+    let mut other = Command::new(env::current_exe().unwrap())
+        .args(["--ignored", "--exact", "a_second_process_shows_a_window_with_a_borrowed_pid", "--nocapture", "--test-threads=1"])
+        .env(BORROWED_PID, process::id().to_string())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let lines = BufReader::new(other.stdout.take().unwrap()).lines();
+    let id = lines.map_while(Result::ok).find_map(|line| line.strip_prefix("window ")?.parse::<isize>().ok()).expect("the other process shows its window");
+    assert!(x11::open_windows().iter().any(|w| w.handle == id));
+    drop(other.stdin.take());
+    other.wait().unwrap();
+}
+
+#[test]
+#[ignore = "needs an X display"]
+fn a_second_process_shows_a_window_with_a_borrowed_pid() {
+    let Ok(pid) = env::var(BORROWED_PID) else { return };
+    let target = Target::open("KnightSight borrowed pid", Rect::new(40, 40, 200, 120), BLUE);
+    let atom = target.conn.intern_atom(false, b"_NET_WM_PID").unwrap().reply().unwrap().atom;
+    target.conn.change_property32(PropMode::REPLACE, target.id, atom, AtomEnum::CARDINAL, &[pid.parse().unwrap()]).unwrap();
+    target.conn.sync().unwrap();
+    println!("window {}", target.id);
+    let _ = io::stdin().read_to_end(&mut Vec::new());
 }
 
 fn pointer(target: &Target) -> (i16, i16) {
