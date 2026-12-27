@@ -245,6 +245,25 @@ mod tests {
     }
 
     #[test]
+    fn a_changed_mark_hands_the_keyboard_to_its_note_card() {
+        let mut app = board();
+        assert!(app.on_pinboard(Event::Began(overlay::Mark::Pin { x: 1.0, y: 2.0 }), || None));
+        assert!(app.on_pinboard(Event::Added(overlay::Mark::Pin { x: 5.0, y: 5.0 }), || None));
+        assert!(app.on_pinboard(Event::Removed(1), || None));
+        app.save_note(1, "Saved", "");
+        assert!(app.on_pinboard(Event::Opened(1), || None));
+    }
+
+    #[test]
+    fn a_tool_key_leaves_the_keyboard_with_the_pinboard() {
+        let mut app = board();
+        assert!(!app.on_pinboard(Event::Key(Key::Tool(overlay::Tool::Pin)), || None));
+        app.on_pinboard(Event::Began(overlay::Mark::Pin { x: 1.0, y: 2.0 }), || None);
+        assert!(!app.on_pinboard(Event::Key(Key::Tool(overlay::Tool::Area)), || None));
+        assert!(!app.on_pinboard(Event::Key(Key::Escape), || None));
+    }
+
+    #[test]
     fn closing_the_pinboards_own_window_closes_the_pinboard() {
         let mut app = board();
         app.on_pinboard(Event::Dismissed, || None);

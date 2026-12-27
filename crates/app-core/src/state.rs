@@ -388,15 +388,17 @@ impl App {
     }
 
     /// What the person did on the pinboard's surface. `shot` is the share as it looks, taken
-    /// only for a note just begun.
-    pub fn on_pinboard(&mut self, event: Event, shot: impl FnOnce() -> Option<Shot>) {
+    /// only for a note just begun. Returns whether the open note's card takes the keyboard, as
+    /// it does once its marks changed, so what is typed next lands in the note.
+    pub fn on_pinboard(&mut self, event: Event, shot: impl FnOnce() -> Option<Shot>) -> bool {
         if let Event::Gone = event {
             self.lose();
-            return;
+            return false;
         }
         if !self.shared || !self.open {
-            return;
+            return false;
         }
+        let marks = matches!(event, Event::Began(_) | Event::Added(_) | Event::Drew(_) | Event::Removed(_) | Event::Opened(_));
         match event {
             Event::Began(mark) => self.begin(mark.into(), shot),
             Event::Added(mark) => match self.draft.as_mut() {
@@ -435,6 +437,7 @@ impl App {
             Event::Dismissed => self.close_pinboard(),
             Event::Picked(_) | Event::FocusNote | Event::Gone => {}
         }
+        marks && self.draft.is_some()
     }
 
     fn begin(&mut self, mark: Mark, shot: impl FnOnce() -> Option<Shot>) {

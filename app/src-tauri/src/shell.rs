@@ -281,11 +281,7 @@ impl Shell {
                     let _ = main.set_focus();
                 }
             }
-            Event::FocusNote => {
-                if let Some(bar) = self.handle.get_webview_window(BAR) {
-                    let _ = bar.set_focus();
-                }
-            }
+            Event::FocusNote => self.focus_bar(),
             Event::Gone => {
                 self.platform.stop();
                 *lock(&self.chosen) = None;
@@ -293,8 +289,16 @@ impl Shell {
             }
             event => {
                 let chosen = *lock(&self.chosen);
-                self.update(|app| app.on_pinboard(event, || chosen.and_then(Platform::note_shot)));
+                if self.update(|app| app.on_pinboard(event, || chosen.and_then(Platform::note_shot))) {
+                    self.focus_bar();
+                }
             }
+        }
+    }
+
+    fn focus_bar(&self) {
+        if let Some(bar) = self.handle.get_webview_window(BAR) {
+            let _ = bar.set_focus();
         }
     }
 

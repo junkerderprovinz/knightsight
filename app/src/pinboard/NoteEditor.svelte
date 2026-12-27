@@ -39,6 +39,11 @@
     node.addEventListener('keydown', down)
     return () => node.removeEventListener('keydown', down)
   }
+
+  // A card opens for a mark just made or a note just picked, so what is typed next is its text.
+  function takeKeys(field: HTMLElement): void {
+    field.focus()
+  }
 </script>
 
 <div class="editor" {@attach keys}>
@@ -47,7 +52,7 @@
       <IconButton tip={t('window.close')} glyph={glyphForKey('common.close')!} onclick={() => act((b) => b.dropNote())} />
     {/snippet}
     <div class="editor-fields">
-      <TextArea aria-label={t('note.placeholder')} placeholder={t('note.placeholder')} rows={4} bind:value={text} />
+      <TextArea {@attach takeKeys} aria-label={t('note.placeholder')} placeholder={t('note.placeholder')} rows={4} bind:value={text} />
       <TextField label={t('note.author')} width="medium" bind:value={author} />
     </div>
     <div class="editor-foot">

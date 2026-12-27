@@ -42,6 +42,11 @@ afterEach(() => {
 })
 
 describe('the note editor', () => {
+  it('puts the cursor in its text when it opens', () => {
+    const field = show(DRAWING)
+    expect(document.activeElement).toBe(field)
+  })
+
   it('takes the last stroke back on Ctrl+Z while the note is empty', () => {
     const field = show(DRAWING)
     expect(press(field, 'z', { ctrlKey: true }).defaultPrevented).toBe(true)
