@@ -257,7 +257,10 @@ impl Shell {
         if let Some(share) = chosen {
             let area = Platform::area(share);
             let width = window.outer_size().map_or(0, |size| size.width as i32);
-            let (x, y) = lock(&self.spot).place(area, width, self.work_at(area.x, area.y));
+            // Asking for the work area waits on the main thread, which takes the spot itself
+            // when the new window reports that it moved, so the spot is locked only after.
+            let work = self.work_at(area.x, area.y);
+            let (x, y) = lock(&self.spot).place(area, width, work);
             let _ = window.set_position(PhysicalPosition::new(x, y));
         }
         let _ = window.show();
