@@ -9,7 +9,7 @@ mod portal;
 
 use std::env;
 
-pub use desk::{Chosen, Kind, PortalDesk, choose, release, window};
+pub use desk::{Chosen, Kind, PortalDesk, choose, is_running, release, window};
 
 /// Whether the panel runs in a Wayland session, where an X server, if there is one at all,
 /// sees only the windows of programs that still speak X11.

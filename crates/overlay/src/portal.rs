@@ -59,7 +59,7 @@ fn number(area: crate::Rect) -> usize {
 
 fn ended(share: Share) -> bool {
     match share {
-        Share::Window(id) => knightsight_wayland::window(id).is_none(),
+        Share::Window(id) => !knightsight_wayland::is_running(id),
         Share::Region(area) => PortalDesk::region(area).is_none_or(|desk| desk.is_gone()),
     }
 }

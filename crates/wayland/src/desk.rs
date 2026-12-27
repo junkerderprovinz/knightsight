@@ -101,6 +101,11 @@ pub fn release() {
     CURRENT.lock().unwrap_or_else(PoisonError::into_inner).take();
 }
 
+/// Whether the cast chosen as `id` still runs, without looking at its frames.
+pub fn is_running(id: isize) -> bool {
+    current().is_some_and(|c| c.id == id && !c.session.is_closed())
+}
+
 /// A chosen window's title and size, `None` once its cast has ended.
 pub fn window(id: isize) -> Option<(String, Rect)> {
     let cast = current().filter(|c| c.id == id && !c.session.is_closed())?;
