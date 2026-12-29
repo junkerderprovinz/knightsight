@@ -248,6 +248,10 @@ fn main() {
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } if window.label() == "main" && tray::is_shown() => {
                 api.prevent_close();
+                // A second start shows the hidden panel past Tauri, which then still takes it for
+                // hidden and would skip hiding it.
+                #[cfg(windows)]
+                let _ = window.show();
                 let _ = window.hide();
             }
             WindowEvent::CloseRequested { .. } if window.label() == "main" => window.app_handle().exit(0),

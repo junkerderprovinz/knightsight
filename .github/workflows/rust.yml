@@ -117,6 +117,9 @@ jobs:
       - name: Lint the shell
         run: cargo clippy -p knightsight-app --all-targets --locked -- -D warnings
 
+      - name: Test the panel's window
+        run: cargo test --locked -p knightsight-app --test panel -- --ignored
+
   # Many assistants are registered with the Node server, so it stays tested.
   mcp-node:
     runs-on: ubuntu-latest
