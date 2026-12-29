@@ -4,6 +4,18 @@ Every release is written by hand. The full notes for each release are in
 [`.github/release-notes/`](.github/release-notes/) and on the
 [releases page](https://github.com/junkerderprovinz/knightsight/releases).
 
+## v1.2.2 (2026-12-30)
+
+The Node.js MCP server can open programs on the own desk too, and removing KnightSight quietly on Windows, with winget for example, takes everything away. If you use `knightsight-mcp.mjs`, download the new file as well.
+
+## ✨ Added
+
+- **`start` in the Node.js MCP server (Windows).** Your assistant can open a program or a web page on its own desk with `knightsight-mcp.mjs` too. So far only `knightsight-mcp.exe` could do that.
+
+## 🐛 Fixed
+
+- **Quiet removal works (Windows).** `winget uninstall --silent` reported success while the uninstaller was still waiting for you to pick a language, so KnightSight stayed installed. It now goes without asking.
+
 ## v1.2.1 (2026-12-29)
 
 The pinboard has a new look with its bar back at the bottom, the note card stands beside the spot you marked again, and whatever you type right after a new mark goes into the note. Nothing to do after the update.
