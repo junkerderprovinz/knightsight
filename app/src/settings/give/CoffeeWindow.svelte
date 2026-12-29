@@ -10,7 +10,7 @@
 
 <CoffeeDialog
   widgetUrl={COFFEE_WIDGET}
-  text={{ title: t('info.coffeeTitle'), appeal: t('info.donateAppeal'), intro: t('info.coffeeIntro'), closeLabel: t('window.close') }}
+  text={{ title: t('info.coffeeTitle'), closeLabel: t('window.close') }}
   {onClose}
   bind:ref={card.el}
 />

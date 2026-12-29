@@ -122,6 +122,23 @@ describe('the Info tab', () => {
     expect(opened).toEqual(['https://www.paypal.com/donate/?hosted_button_id=76FVV52TKXTUS'])
   })
 
+  it('takes a typed PayPal amount in the last segment', () => {
+    show()
+    press(button(card('InfoAboutCard'), 'PayPal'))
+    const paypal = card('PaypalDialog')
+    expect(paypal.querySelector('input')).toBeNull()
+    press(paypal.querySelector('[data-sel-id="other"]'))
+    const field = paypal.querySelector('input')!
+    field.value = 'a lot'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    field.value = '7,50'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(field.getAttribute('aria-invalid')).toBe('false')
+  })
+
   it('copies the shown address and says so on the button for a moment', async () => {
     vi.useFakeTimers()
     const writeText = vi.fn(() => Promise.resolve())

@@ -3,7 +3,7 @@
     {
       "name": "app",
       "mode": "npm",
-      "version": "5.4.6",
+      "version": "5.4.8",
       "package": "app/package.json"
     }
   ]
