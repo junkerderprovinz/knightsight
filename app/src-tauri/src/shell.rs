@@ -37,7 +37,9 @@ const PREVIEW_EVERY: u32 = 4;
 const PREVIEW_BOX: (u32, u32) = (640, 400);
 
 pub const BAR: &str = "bar";
-const BAR_SIZE: (f64, f64) = (760.0, 480.0);
+const BAR_SIZE: (f64, f64) = (1160.0, 560.0);
+/// Where the bar stands in its window until its page reports it.
+const BAR_GUESS: Solid = Solid { x: 8.0, y: 512.0, width: 1000.0, height: 40.0 };
 /// How often the bar asks whether the pointer is over something it draws.
 const HOVER: Duration = Duration::from_millis(30);
 
@@ -64,6 +66,10 @@ pub struct Shell {
     bar_open: AtomicBool,
     /// What the bar's page draws, the only part of its window that takes the mouse.
     solids: Mutex<Vec<Solid>>,
+    /// The bar itself within its window.
+    bar_box: Mutex<Solid>,
+    /// Whether a button is held on the bar, the only time its window moves by being dragged.
+    bar_held: AtomicBool,
     /// Whether the note's card shows, read apart from `shown` as `bar_open` is.
     card_open: AtomicBool,
     /// What the card's page draws, the card itself first.
@@ -124,6 +130,8 @@ impl Shell {
             spot: Mutex::new(Spot::default()),
             bar_open: AtomicBool::new(false),
             solids: Mutex::new(Vec::new()),
+            bar_box: Mutex::new(BAR_GUESS),
+            bar_held: AtomicBool::new(false),
             card_open: AtomicBool::new(false),
             card_solids: Mutex::new(Vec::new()),
         });
@@ -255,15 +263,25 @@ impl Shell {
         }
         let _ = window.set_size(LogicalSize::new(BAR_SIZE.0, BAR_SIZE.1));
         if let Some(share) = chosen {
-            let area = Platform::area(share);
-            let width = window.outer_size().map_or(0, |size| size.width as i32);
-            // Asking for the work area waits on the main thread, which takes the spot itself
-            // when the new window reports that it moved, so the spot is locked only after.
-            let work = self.work_at(area.x, area.y);
-            let (x, y) = lock(&self.spot).place(area, width, work);
-            let _ = window.set_position(PhysicalPosition::new(x, y));
+            self.place_bar(&window, share);
         }
         let _ = window.show();
+    }
+
+    /// Puts the bar's window where the bar in it stands right over the share, and tells whether
+    /// that is in the lower half of the screen.
+    fn place_bar(&self, window: &WebviewWindow, share: Share) -> Option<bool> {
+        let area = Platform::area(share);
+        let scale = window.scale_factor().unwrap_or(1.0);
+        let px = |v: f64| (v * scale).round() as i32;
+        let bar = *lock(&self.bar_box);
+        let (width, height) = (px(bar.width), px(bar.height));
+        // Asking for the work area waits on the main thread, which takes the spot itself while
+        // the bar is dragged, so the spot is locked only after.
+        let work = self.work_at(area.x, area.y);
+        let (x, y) = lock(&self.spot).place(area, (width, height), work);
+        let _ = window.set_position(PhysicalPosition::new(x - px(bar.x), y - px(bar.y)));
+        work.map(|work| bar::stands_low(y, height, work))
     }
 
     /// The open note's card stands in a window of its own beside the note's first mark, as in
@@ -295,15 +313,29 @@ impl Shell {
         self.card(spot);
     }
 
-    /// The bar's window moved, by the person dragging it or by being placed.
-    pub fn bar_moved(&self, to: PhysicalPosition<i32>) {
-        if let (true, Some(share)) = (self.bar_open.load(Ordering::SeqCst), *lock(&self.chosen)) {
-            lock(&self.spot).moved((to.x, to.y), Platform::area(share));
+    pub fn bar_moved(&self, to: PhysicalPosition<i32>, scale: f64) {
+        if !self.bar_held.load(Ordering::SeqCst) {
+            return;
         }
+        let Some(share) = *lock(&self.chosen) else { return };
+        let bar = *lock(&self.bar_box);
+        let at = (to.x + (bar.x * scale).round() as i32, to.y + (bar.y * scale).round() as i32);
+        lock(&self.spot).dragged(at, Platform::area(share));
     }
 
-    pub fn set_bar_shape(&self, solids: Vec<Solid>) {
+    /// Once no button is held, the bar goes back on the screen, and its page moves it to the end
+    /// of the window that leaves room for what it opens. The page then reports the bar's new
+    /// place in the window, and the window follows, so the bar stays put.
+    pub fn set_bar_shape(&self, solids: Vec<Solid>, held: bool) {
+        let bar = solids.first().copied();
         *lock(&self.solids) = solids;
+        self.bar_held.store(held, Ordering::SeqCst);
+        let (Some(bar), false) = (bar, held) else { return };
+        *lock(&self.bar_box) = bar;
+        let (Some(window), Some(share)) = (self.handle.get_webview_window(BAR), *lock(&self.chosen)) else { return };
+        if let Some(low) = self.place_bar(&window, share) {
+            self.update(|app| app.set_bar_low(low));
+        }
     }
 
     // The bar's and the card's windows are larger than what they draw, so wherever the pointer

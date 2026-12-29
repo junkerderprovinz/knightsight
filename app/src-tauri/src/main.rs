@@ -80,10 +80,11 @@ async fn set_pen_width(shell: Shared<'_>, width: f64) -> Done {
     Ok(())
 }
 
-/// The boxes the bar's page draws, which alone take the mouse.
+/// The boxes the bar's page draws, which alone take the mouse, the bar itself first. While a
+/// button is `held` the page asks for its whole window instead.
 #[tauri::command]
-async fn set_bar_shape(shell: Shared<'_>, solids: Vec<Solid>) -> Done {
-    shell.set_bar_shape(solids);
+async fn set_bar_shape(shell: Shared<'_>, solids: Vec<Solid>, held: bool) -> Done {
+    shell.set_bar_shape(solids, held);
     Ok(())
 }
 
@@ -239,7 +240,7 @@ fn main() {
             WindowEvent::CloseRequested { .. } if window.label() == "main" => window.app_handle().exit(0),
             WindowEvent::Moved(to) if window.label() == shell::BAR => {
                 if let Some(shell) = window.try_state::<Arc<Shell>>() {
-                    shell.bar_moved(*to);
+                    shell.bar_moved(*to, window.scale_factor().unwrap_or(1.0));
                 }
             }
             _ => {}

@@ -72,7 +72,7 @@ fn fetch(app: &App) -> Value {
 fn a_new_app_shows_the_idle_state() {
     let s = App::new("1.2.0", Desk::Unsupported).snapshot();
     assert_eq!((s.version.as_str(), s.picking, s.target, s.shared, s.working, s.error, s.preview), ("1.2.0", false, None, false, None, None, None));
-    assert_eq!((s.pinboard.tool, s.pinboard.pen_width, s.pinboard.colour.as_str()), (Tool::Mark, 5, ""));
+    assert_eq!((s.pinboard.tool, s.pinboard.pen_width, s.pinboard.colour.as_str()), (Some(Tool::Mark), 5, ""));
     assert_eq!(s.desk, Desk::Unsupported);
 }
 
@@ -245,9 +245,9 @@ fn tool_colour_and_pen_width_are_kept_and_the_last_two_outlast_a_restart() {
     app.set_tool(Tool::Pen);
     app.set_bar_colour("teal");
     app.set_pen_width(12.0);
-    assert_eq!(app.snapshot().pinboard.tool, Tool::Pen);
+    assert_eq!(app.snapshot().pinboard.tool, Some(Tool::Pen));
     let again = App::open("1.2.0", Desk::Absent, folder.path().to_owned()).snapshot().pinboard;
-    assert_eq!((again.colour.as_str(), again.pen_width, again.tool), ("teal", 12, Tool::Mark));
+    assert_eq!((again.colour.as_str(), again.pen_width, again.tool), ("teal", 12, Some(Tool::Mark)));
 }
 
 fn legacy(colour: &str, width: &str) -> Legacy {

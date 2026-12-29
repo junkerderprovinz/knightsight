@@ -54,7 +54,10 @@ export interface Sent {
 
 export interface Pinboard {
   open: boolean
-  tool: Tool
+  /** The tool in hand, null while every one is put down. */
+  tool: Tool | null
+  /** Whether the bar stands in the lower half of the screen, so what it opens goes up. */
+  low: boolean
   /** A GlimStone hue name, or '' for the plain bar. */
   colour: string
   /** In the share's own pixels, 1 to 24. */
@@ -114,6 +117,7 @@ export interface Backend {
   dismissError(): Promise<void>
 
   togglePinboard(): Promise<void>
+  /** Takes a tool in hand, or puts it down when it is the one in hand. */
   setTool(tool: Tool): Promise<void>
   setBarColour(colour: string): Promise<void>
   setPenWidth(width: number): Promise<void>
@@ -127,8 +131,9 @@ export interface Backend {
   approve(withNotes: boolean): Promise<void>
   saveNotesFile(): Promise<void>
   /** The boxes the pinboard's bar draws, in its window's pixels. Everywhere
-   *  else the window lets the mouse through to the share. */
-  setBarShape(solids: Solid[]): Promise<void>
+   *  else the window lets the mouse through to the share. While a button is
+   *  `held` the bar may be on its way somewhere else. */
+  setBarShape(solids: Solid[], held: boolean): Promise<void>
   /** The boxes the note card's window draws, the card itself first, so the
    *  core can place the card and let the mouse through everywhere else. */
   setCardShape(solids: Solid[]): Promise<void>
@@ -171,6 +176,7 @@ export function idleSnapshot(version: string): Snapshot {
     pinboard: {
       open: false,
       tool: 'mark',
+      low: true,
       colour: '',
       penWidth: 5,
       notes: [],

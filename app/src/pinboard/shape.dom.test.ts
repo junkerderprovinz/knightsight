@@ -4,6 +4,7 @@ import type { Solid } from '../lib/backend/types'
 import { BAR, CARD, watchShape } from './shape'
 
 let reports: Solid[][]
+let held: boolean
 let stop: () => void
 
 beforeEach(() => {
@@ -17,7 +18,10 @@ beforeEach(() => {
     return { left: 0, top: 0, width, height: width ? 56 : 0, right: width, bottom: width ? 56 : 0, x: 0, y: 0, toJSON: () => ({}) }
   })
   reports = []
-  stop = watchShape(document.getElementById('app')!, BAR, (solids) => reports.push(solids))
+  stop = watchShape(document.getElementById('app')!, BAR, (solids, holding) => {
+    reports.push(solids)
+    held = holding
+  })
 })
 
 afterEach(() => {
@@ -35,7 +39,9 @@ describe('watching the shape of the bar', () => {
   it('takes the whole window while a button is held, so a drag that leaves the bar keeps going', () => {
     window.dispatchEvent(new MouseEvent('pointerdown'))
     expect(reports.at(-1)).toEqual([{ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }])
+    expect(held).toBe(true)
     window.dispatchEvent(new MouseEvent('pointerup'))
+    expect(held).toBe(false)
     expect(reports.at(-1)).toEqual([{ x: 0, y: 0, width: 600, height: 56 }])
   })
 

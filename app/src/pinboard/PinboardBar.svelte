@@ -1,67 +1,55 @@
 <script lang="ts">
-  import { Button, HueChoice, IconButton, Popover, Selector, type SelectorItem } from '@glimstone/svelte'
-  import { Slider } from '@glimstone/svelte/Slider'
+  import { Button, HueChoice, IconButton, Kbd, Popover } from '@glimstone/svelte'
   import { hueStyle } from '@glimstone/core'
-  import { PEN_MAX, PEN_MIN, type Backend, type Pinboard, type Tool } from '../lib/backend/types'
+  import type { Backend, Pinboard } from '../lib/backend/types'
   import { dragHandle } from '../lib/drag'
-  import { glyphForKey, rawSnippet } from '../lib/icons'
+  import { glyphForKey } from '../lib/icons'
   import { t, words } from '../lib/locale.svelte'
 
   let { board, act, onApprove }: { board: Pinboard; act: (call: (b: Backend) => Promise<unknown>) => void; onApprove: () => void } = $props()
 
   const TOOLS = [
-    { id: 'mark', label: 'pinboard.mark', tip: 'pinboard.markTip' },
-    { id: 'pin', label: 'pinboard.pin', tip: 'pinboard.pinTip' },
-    { id: 'area', label: 'pinboard.area', tip: 'pinboard.areaTip' },
-    { id: 'pen', label: 'pinboard.pen', tip: 'pinboard.penTip' },
+    { id: 'mark', label: 'pinboard.mark', tip: 'pinboard.markTip', key: 'N' },
+    { id: 'pin', label: 'pinboard.pin', tip: 'pinboard.pinTip', key: 'P' },
+    { id: 'area', label: 'pinboard.area', tip: 'pinboard.areaTip', key: 'B' },
+    { id: 'pen', label: 'pinboard.pen', tip: 'pinboard.penTip', key: 'S' },
   ] as const
-
-  const tools: SelectorItem<Tool>[] = $derived(
-    TOOLS.map((tool) => {
-      const glyph = glyphForKey(tool.label)
-      return { id: tool.id, label: t(tool.label), tip: t(tool.tip), ...(glyph ? { glyph } : {}) }
-    }),
-  )
 
   let paletteButton: HTMLElement | null = $state(null)
   let paletteOpen = $state(false)
   const tint = $derived(hueStyle(board.colour || undefined))
   const tintCss = $derived(tint ? Object.entries(tint).map(([name, value]) => `${name}: ${value}`).join('; ') : undefined)
-  const swatch = $derived(rawSnippet(`<span class="bar-swatch" aria-hidden="true"></span>`))
 </script>
 
 <!-- Everything on the bar but its controls is a handle to drag it by, as in 1.x. -->
 <div class={["bar", { "is-tinted": tint }]} style={tintCss} role="toolbar" aria-label={t('pinboard.bar')} {@attach dragHandle(() => act((b) => b.startDrag()))}>
   <span class="bar-grip" aria-hidden="true"></span>
   <div class="bar-tools">
-    <Selector items={tools} value={board.tool} label={t('pinboard.bar')} onChange={(tool) => act((b) => b.setTool(tool))} fit />
+    {#each TOOLS as tool (tool.id)}
+      <Button
+        label={t(tool.label)}
+        labelKey={tool.label}
+        title={t(tool.tip)}
+        tone={board.tool === tool.id ? 'accent' : 'neutral'}
+        aria-pressed={board.tool === tool.id}
+        onClick={() => act((b) => b.setTool(tool.id))}
+      >
+        {#snippet after()}<Kbd>{tool.key}</Kbd>{/snippet}
+      </Button>
+    {/each}
   </div>
 
-  {#if board.tool === 'pen'}
-    <div class="bar-width">
-      <Slider
-        label={t('pinboard.penWidth')}
-        value={board.penWidth}
-        min={PEN_MIN}
-        max={PEN_MAX}
-        step={1}
-        format={(px) => `${px} px`}
-        onChange={(px) => act((b) => b.setPenWidth(px))}
-      />
-    </div>
-  {/if}
-
   <span class="bar-actions">
-    <Button label={t('pinboard.notes')} labelKey="pinboard.notes" title={t('pinboard.notesTip')} tone={board.listOpen ? 'accent' : 'neutral'} onClick={() => act((b) => b.toggleNoteList())}>
+    <Button label={t('pinboard.notes')} labelKey="pinboard.notes" title={t('pinboard.notesTip')} aria-expanded={board.listOpen} onClick={() => act((b) => b.toggleNoteList())}>
       {#snippet after()}<span class="bar-count glim-num">{board.notes.length}</span>{/snippet}
     </Button>
     <Button label={t('pinboard.send')} labelKey="pinboard.send" title={t('pinboard.sendTip')} disabled={board.notes.length === 0} onClick={() => act((b) => b.sendNotes())} />
-    <Button label={t('pinboard.allGood')} labelKey="pinboard.allGood" title={t('pinboard.allGoodTip')} tone="accent" onClick={onApprove} />
+    <Button label={t('pinboard.allGood')} labelKey="pinboard.allGood" title={t('pinboard.allGoodTip')} onClick={onApprove} />
   </span>
 
   <span class="bar-end">
     <span bind:this={paletteButton}>
-      <IconButton tip={t('pinboard.colour')} glyph={swatch} pressed={paletteOpen} onclick={() => (paletteOpen = !paletteOpen)} />
+      <IconButton tip={t('pinboard.colour')} glyph={glyphForKey('pinboard.colour')!} pressed={paletteOpen} onclick={() => (paletteOpen = !paletteOpen)} />
     </span>
     <IconButton tip={t('pinboard.close')} glyph={glyphForKey('pinboard.close')!} onclick={() => act((b) => b.togglePinboard())} />
   </span>
@@ -103,37 +91,56 @@
     cursor: grab;
   }
 
-  /* The strip's segments default to the meta size and would sit smaller than
-     the buttons beside them. */
-  .bar :global(.glim-sel-seg) {
-    font-size: var(--text-body);
-  }
-
   .bar.is-tinted {
-    background: color-mix(in srgb, var(--item-hue) 28%, var(--stone-surface));
+    --bar-ink: #161616;
+    --bar-button: color-mix(in srgb, #fff 48%, var(--item-hue));
+    background: var(--item-hue);
+    color: var(--bar-ink);
   }
 
-  /* The tools ask for room for their words and give way first: once the words
-     do not fit, the strip shows the glyphs alone, so the buttons after it stay
-     on the row. */
-  .bar-tools {
-    flex: 0 1 auto;
-    width: 26rem;
-    min-width: 7rem;
+  .bar.is-tinted .bar-grip {
+    color: color-mix(in srgb, var(--bar-ink) 45%, transparent);
   }
 
-  .bar-width {
-    flex: none;
-    width: 12rem;
+  .bar.is-tinted .bar-tools :global(.glim-btn),
+  .bar.is-tinted .bar-actions :global(.glim-btn) {
+    background: var(--bar-button);
+    color: var(--bar-ink);
   }
 
+  .bar.is-tinted :global(.glim-btn:is(:hover, [aria-expanded='true'])) {
+    background: color-mix(in srgb, #fff 68%, var(--item-hue));
+  }
+
+  .bar.is-tinted .bar-tools :global(.glim-btn[aria-pressed='true']) {
+    background: color-mix(in srgb, #fff 90%, var(--item-hue));
+    box-shadow: 0 0 0 2px var(--bar-ink);
+  }
+
+  .bar.is-tinted .bar-end :global(button) {
+    color: var(--bar-ink);
+  }
+
+  .bar :global(.glim-kbd),
+  .bar .bar-count {
+    background: var(--stone-surface);
+    color: var(--stone-text);
+  }
+
+  .bar.is-tinted :global(.glim-kbd),
+  .bar.is-tinted .bar-count {
+    background: var(--item-hue);
+    color: var(--bar-ink);
+  }
+
+  .bar-tools,
   .bar-actions {
     display: flex;
     flex: none;
     gap: var(--space-2);
   }
 
-  .bar-actions :global(.glim-btn) {
+  .bar :global(.glim-btn) {
     white-space: nowrap;
   }
 
@@ -141,8 +148,6 @@
     min-width: 1.25rem;
     padding: 0 var(--space-1);
     border-radius: var(--radius-pill);
-    background: var(--stone-surface2);
-    color: var(--stone-text-sub);
     font-size: var(--text-meta);
     text-align: center;
   }
@@ -152,18 +157,5 @@
     flex: none;
     gap: var(--space-1);
     margin-inline-start: auto;
-  }
-
-  .bar :global(.bar-swatch) {
-    display: block;
-    width: 1rem;
-    height: 1rem;
-    border-radius: 50%;
-    background: var(--stone-surface3);
-    box-shadow: inset 0 0 0 1px var(--hairline);
-  }
-
-  .bar.is-tinted :global(.bar-swatch) {
-    background: var(--item-hue);
   }
 </style>

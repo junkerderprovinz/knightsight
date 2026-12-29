@@ -38,7 +38,6 @@
           value={lang()}
           label={t('preview.language')}
           onChange={(next) => setLang(next as Lang)}
-          inline
         />
         {#each GROUPS as group (group.title)}
           <section class="preview-group">
@@ -47,7 +46,7 @@
               {#each group.scenarios as scenario (scenario)}
                 <Button label={t(`preview.${scenario}`)} labelKey={null} keepLabel onClick={() => fake?.scenario(scenario)} />
               {/each}
-              {#if group.title === 'pinboard.title' && snap.pinboard.open}
+              {#if group.title === 'pinboard.title' && snap.pinboard.open && snap.pinboard.tool}
                 <Button label={t('preview.placeSpot', { tool: t(`pinboard.${snap.pinboard.tool}`) })} labelKey={null} keepLabel onClick={() => fake?.placeSpot()} />
               {/if}
             </div>
@@ -58,10 +57,12 @@
 
     <section class="preview-stage" aria-label={t('preview.stage')}>
       <span class="preview-stage-caption">{t('preview.stage')}</span>
-      <PinboardView {snap} {act} />
-      <NoteCard {snap} {act} />
       {#if snap.shared && snap.preview}
-        <img class="preview-share" src={snap.preview} alt="" />
+        <div class="preview-desktop">
+          <img class="preview-share" src={snap.preview} alt="" />
+          <div class="preview-card"><NoteCard {snap} {act} /></div>
+          <div class="preview-bar"><PinboardView {snap} {act} /></div>
+        </div>
       {:else}
         <p class="preview-share-empty">{t('preview.stageEmpty')}</p>
       {/if}
@@ -91,7 +92,7 @@
   }
 
   .preview-side {
-    flex: 1 1 28rem;
+    flex: 1 1 66rem;
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
@@ -133,6 +134,24 @@
     object-fit: cover;
     border-radius: var(--radius-card);
     box-shadow: var(--elevation-float);
+  }
+
+  .preview-desktop {
+    position: relative;
+  }
+
+  .preview-bar {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    display: flex;
+    justify-content: center;
+  }
+
+  .preview-card {
+    position: absolute;
+    inset-block-start: var(--space-8);
+    inset-inline-end: var(--space-8);
   }
 
   .preview-share-empty {

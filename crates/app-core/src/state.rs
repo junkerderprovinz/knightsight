@@ -70,10 +70,11 @@ pub struct App {
     clicked: Option<Click>,
     clicks: u32,
     open: bool,
-    tool: Tool,
-    /// Every tool put down, so only the marks of the notes take clicks. The page keeps showing
-    /// `tool` meanwhile.
-    tool_down: bool,
+    /// The tool in hand, `None` while every one is put down and only the marks of the notes
+    /// take clicks.
+    tool: Option<Tool>,
+    /// Whether the bar stands in the lower half of the screen.
+    bar_low: bool,
     settings: Settings,
     list_open: bool,
     sent: Option<Sent>,
@@ -111,8 +112,8 @@ impl App {
             clicked: None,
             clicks: 0,
             open: false,
-            tool: Tool::Mark,
-            tool_down: false,
+            tool: Some(Tool::Mark),
+            bar_low: true,
             settings,
             list_open: false,
             sent: None,
@@ -153,6 +154,7 @@ impl App {
             pinboard: snapshot::Pinboard {
                 open: self.open,
                 tool: self.tool,
+                low: self.bar_low,
                 colour: self.settings.bar_colour.clone().unwrap_or_default(),
                 pen_width: self.pen_width(),
                 notes: self.notes.views(),
@@ -330,9 +332,7 @@ impl App {
         } else {
             self.open = true;
             self.sent = None;
-            if self.tool_down {
-                (self.tool, self.tool_down) = (Tool::Mark, false);
-            }
+            self.tool.get_or_insert(Tool::Mark);
         }
     }
 
@@ -342,13 +342,17 @@ impl App {
         self.draft = None;
     }
 
+    /// Takes a tool in hand, or puts it down when it is the one in hand.
     pub fn set_tool(&mut self, tool: Tool) {
-        (self.tool, self.tool_down) = (tool, false);
+        self.tool = (self.tool != Some(tool)).then_some(tool);
     }
 
-    /// The tool the pinboard's surface works with, `None` while every tool is put down.
     pub fn tool_in_hand(&self) -> Option<Tool> {
-        (!self.tool_down).then_some(self.tool)
+        self.tool
+    }
+
+    pub fn set_bar_low(&mut self, low: bool) {
+        self.bar_low = low;
     }
 
     pub fn set_bar_colour(&mut self, colour: &str) {
@@ -424,16 +428,9 @@ impl App {
             Event::Opened(number) => {
                 self.go_to_note(number);
             }
-            Event::Key(Key::Tool(tool)) => {
-                let tool = tool.into();
-                if self.tool_in_hand() == Some(tool) {
-                    self.tool_down = true;
-                } else {
-                    self.set_tool(tool);
-                }
-            }
+            Event::Key(Key::Tool(tool)) => self.set_tool(tool.into()),
             Event::Key(Key::Escape) if self.draft.is_some() => self.draft = None,
-            Event::Key(Key::Escape) => self.tool_down = true,
+            Event::Key(Key::Escape) => self.tool = None,
             Event::Dismissed => self.close_pinboard(),
             Event::Picked(_) | Event::FocusNote | Event::Gone => {}
         }

@@ -40,12 +40,14 @@
 
 <style>
   .list {
-    width: min(100%, 26rem);
+    flex: 0 1 26rem;
   }
 
   .list-rows {
     display: flex;
     flex-direction: column;
+    max-height: 15rem;
+    overflow-y: auto;
   }
 
   .list-foot {

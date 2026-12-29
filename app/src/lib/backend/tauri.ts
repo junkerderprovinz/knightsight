@@ -52,7 +52,7 @@ export function createTauriBackend(invoke: Invoke, listen: Listen, win: WindowCo
     sendNotes: () => call('send_notes'),
     approve: (withNotes: boolean) => call('approve', { withNotes }),
     saveNotesFile: () => call('save_notes_file'),
-    setBarShape: (solids: Solid[]) => call('set_bar_shape', { solids }),
+    setBarShape: (solids: Solid[], held: boolean) => call('set_bar_shape', { solids, held }),
     setCardShape: (solids: Solid[]) => call('set_card_shape', { solids }),
     legacyName: () => invoke<string>('legacy_name'),
 

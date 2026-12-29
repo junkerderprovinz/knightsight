@@ -5,7 +5,7 @@
 use knightsight_desk::geometry::Rect;
 use serde::Deserialize;
 
-/// How far below the share's top edge the bar stands until it is dragged.
+/// How far above the share's bottom edge the bar stands until it is dragged.
 pub const INSET: i32 = 16;
 
 /// How far a note's card stands off the mark it belongs to.
@@ -48,38 +48,36 @@ pub fn holds(solids: &[Solid], x: f64, y: f64) -> bool {
     solids.iter().any(|s| x >= s.x && x < s.x + s.width && y >= s.y && y < s.y + s.height)
 }
 
-/// The bar's place, which stays where it was dragged to relative to the share, as in 1.x, for
-/// as long as the panel runs.
+/// The bar's place, which stays where it was dragged to relative to the share for as long as
+/// the panel runs.
 #[derive(Debug, Default)]
 pub struct Spot {
     offset: Option<(i32, i32)>,
-    placed: Option<(i32, i32)>,
 }
 
 impl Spot {
-    /// Where a bar `width` wide goes over the share in `area`, kept on `work` where the screen
-    /// is known.
-    pub fn place(&mut self, area: Rect, width: i32, work: Option<Rect>) -> (i32, i32) {
-        let (mut x, mut y) = match self.offset {
+    /// Where a bar of this size goes over the share in `area`: at its bottom until it is dragged,
+    /// under a share too low to hold it, and on `work` where the screen is known.
+    pub fn place(&self, area: Rect, (width, height): (i32, i32), work: Option<Rect>) -> (i32, i32) {
+        let (x, y) = match self.offset {
             Some((dx, dy)) => (area.x + dx, area.y + dy),
-            None => (area.x + (area.width - width).max(0) / 2, area.y + INSET),
+            None if area.height < 3 * height => (area.x + (area.width - width) / 2, area.bottom() + INSET),
+            None => (area.x + (area.width - width) / 2, area.bottom() - INSET - height),
         };
-        if let Some(work) = work {
-            x = x.min(work.x + work.width - width).max(work.x);
-            y = y.min(work.y + work.height - INSET).max(work.y);
+        match work {
+            Some(work) => (x.min(work.right() - width).max(work.x), y.min(work.bottom() - height).max(work.y)),
+            None => (x, y),
         }
-        self.placed = Some((x, y));
-        (x, y)
     }
 
-    /// The bar's window moved. A move other than the last placing is the person dragging it.
-    pub fn moved(&mut self, to: (i32, i32), area: Rect) {
-        if self.placed == Some(to) {
-            return;
-        }
-        self.placed = Some(to);
+    pub fn dragged(&mut self, to: (i32, i32), area: Rect) {
         self.offset = Some((to.0 - area.x, to.1 - area.y));
     }
+}
+
+/// Whether a bar at `y` has more of the screen above it than below.
+pub fn stands_low(y: i32, height: i32, work: Rect) -> bool {
+    y - work.y > work.bottom() - (y + height)
 }
 
 #[cfg(test)]
@@ -89,43 +87,46 @@ mod tests {
     const SHARE: Rect = Rect { x: 100, y: 50, width: 1000, height: 700 };
     const SCREEN: Rect = Rect { x: 0, y: 0, width: 1920, height: 1040 };
 
+    const BAR: (i32, i32) = (600, 56);
+
     #[test]
-    fn the_bar_starts_centred_at_the_top_of_the_share() {
-        assert_eq!(Spot::default().place(SHARE, 600, Some(SCREEN)), (300, 50 + INSET));
+    fn the_bar_starts_centred_at_the_bottom_of_the_share() {
+        assert_eq!(Spot::default().place(SHARE, BAR, Some(SCREEN)), (300, 678));
+    }
+
+    #[test]
+    fn the_bar_starts_under_a_share_too_low_to_hold_it() {
+        let strip = Rect { height: 160, ..SHARE };
+        assert_eq!(Spot::default().place(strip, BAR, Some(SCREEN)), (300, 226));
     }
 
     #[test]
     fn a_dragged_bar_keeps_its_place_on_the_share_when_it_opens_again() {
         let mut spot = Spot::default();
-        spot.place(SHARE, 600, Some(SCREEN));
-        spot.moved((420, 600), SHARE);
+        spot.dragged((420, 600), SHARE);
         let moved_share = Rect { x: 200, y: 80, ..SHARE };
-        assert_eq!(spot.place(moved_share, 600, Some(SCREEN)), (520, 630));
+        assert_eq!(spot.place(moved_share, BAR, Some(SCREEN)), (520, 630));
     }
 
     #[test]
-    fn placing_the_bar_is_not_taken_for_a_drag() {
+    fn the_whole_bar_stays_on_the_screen() {
         let mut spot = Spot::default();
-        let at = spot.place(SHARE, 600, Some(SCREEN));
-        spot.moved(at, SHARE);
-        let moved_share = Rect { x: 0, ..SHARE };
-        assert_eq!(spot.place(moved_share, 600, Some(SCREEN)), (200, 50 + INSET));
-    }
-
-    #[test]
-    fn the_bar_stays_on_the_screen() {
-        let mut spot = Spot::default();
-        spot.place(SHARE, 600, Some(SCREEN));
-        spot.moved((1800, 1030), SHARE);
-        assert_eq!(spot.place(SHARE, 600, Some(SCREEN)), (1320, 1040 - INSET));
-        spot.moved((-500, -40), SHARE);
-        assert_eq!(spot.place(SHARE, 600, Some(SCREEN)), (0, 0));
+        spot.dragged((1800, 1030), SHARE);
+        assert_eq!(spot.place(SHARE, BAR, Some(SCREEN)), (1320, 984));
+        spot.dragged((-500, -40), SHARE);
+        assert_eq!(spot.place(SHARE, BAR, Some(SCREEN)), (0, 0));
     }
 
     #[test]
     fn without_a_known_screen_the_place_is_taken_as_it_is() {
-        let wide = Rect { x: -50, y: 0, width: 400, height: 300 };
-        assert_eq!(Spot::default().place(wide, 600, None), (-50, INSET));
+        let wide = Rect { x: -50, y: 0, width: 800, height: 300 };
+        assert_eq!(Spot::default().place(wide, BAR, None), (50, 228));
+    }
+
+    #[test]
+    fn a_bar_stands_low_with_more_of_the_screen_above_it() {
+        assert!(stands_low(700, 56, SCREEN));
+        assert!(!stands_low(100, 56, SCREEN));
     }
 
     const CARD: (i32, i32) = (300, 200);

@@ -242,7 +242,7 @@ mod tests {
         assert_eq!(app.surface(Lang::En).unwrap().tool, Some(overlay::Tool::Area));
         app.on_pinboard(Event::Key(Key::Tool(overlay::Tool::Area)), || None);
         assert_eq!(app.surface(Lang::En).unwrap().tool, None);
-        assert_eq!(app.snapshot().pinboard.tool, Tool::Area);
+        assert_eq!(app.snapshot().pinboard.tool, Some(Tool::Area));
         app.on_pinboard(Event::Key(Key::Tool(overlay::Tool::Pin)), || None);
         assert_eq!(app.surface(Lang::En).unwrap().tool, Some(overlay::Tool::Pin));
     }
@@ -305,6 +305,15 @@ mod tests {
     }
 
     #[test]
+    fn picking_the_tool_in_hand_on_the_bar_puts_it_down() {
+        let mut app = board();
+        app.set_tool(Tool::Pin);
+        app.set_tool(Tool::Pin);
+        assert_eq!(app.surface(Lang::En).unwrap().tool, None);
+        assert_eq!(app.snapshot().pinboard.tool, None);
+    }
+
+    #[test]
     fn a_tool_picked_on_the_bar_is_in_hand_even_after_it_was_put_down() {
         let mut app = board();
         app.on_pinboard(Event::Key(Key::Escape), || None);
@@ -320,7 +329,7 @@ mod tests {
         app.toggle_pinboard();
         app.toggle_pinboard();
         assert_eq!(app.surface(Lang::En).unwrap().tool, Some(overlay::Tool::Mark));
-        assert_eq!(app.snapshot().pinboard.tool, Tool::Mark);
+        assert_eq!(app.snapshot().pinboard.tool, Some(Tool::Mark));
     }
 
     #[test]

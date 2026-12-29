@@ -105,6 +105,14 @@ describe('fake backend', () => {
     expect(fake.current()).toMatchObject({ shared: false, working: null })
   })
 
+  it('puts a tool down when it is picked again', async () => {
+    const fake = createFakeBackend()
+    fake.scenario('pinboard')
+    await fake.setTool('pin')
+    await fake.setTool('pin')
+    expect(fake.current().pinboard.tool).toBeNull()
+  })
+
   it('takes a note from a spot to the assistant', async () => {
     const { delay, advance } = clock()
     const fake = createFakeBackend({ delay })

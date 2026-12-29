@@ -49,7 +49,7 @@
     const root = document.getElementById('app')
     if (view === 'panel' || !backend || !root) return
     const to = backend
-    if (view === 'bar') return watchShape(root, BAR, (solids) => void to.setBarShape(solids).catch(() => {}))
+    if (view === 'bar') return watchShape(root, BAR, (solids, held) => void to.setBarShape(solids, held).catch(() => {}))
     return watchShape(root, CARD, (solids) => void to.setCardShape(solids).catch(() => {}))
   })
 </script>

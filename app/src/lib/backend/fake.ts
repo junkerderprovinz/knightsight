@@ -176,10 +176,10 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
     async togglePinboard() {
       if (!s.shared) return
       const open = !s.pinboard.open
-      board(open ? { open, sent: null, fetched: false } : { open, listOpen: false, editing: null })
+      board(open ? { open, sent: null, fetched: false, tool: s.pinboard.tool ?? 'mark' } : { open, listOpen: false, editing: null })
     },
     async setTool(tool: Tool) {
-      board({ tool })
+      board({ tool: s.pinboard.tool === tool ? null : tool })
     },
     async setBarColour(colour: string) {
       board({ colour })
@@ -267,6 +267,7 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
     placeSpot() {
       if (!s.shared || !s.pinboard.open) return
       const tool = s.pinboard.tool
+      if (!tool) return
       const kind = tool === 'pen' ? 'drawing' : tool
       board({ editing: { id: nextId++, text: '', author: '', spots: 1, kind, ...(kind === 'drawing' ? { strokes: 3 } : {}) } })
     },

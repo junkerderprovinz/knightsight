@@ -23,7 +23,7 @@ export function solidsOf(elements: Iterable<Element>, passes: (el: Element) => b
   return solids
 }
 
-/** The bar and the list under it. */
+/** The bar, which comes first so the core can place it, and what it opens. */
 export const BAR = '.bar, .pinboard-cards > *'
 /** The note's card, which comes first so the core can place it. */
 export const CARD = '.note-card'
@@ -38,11 +38,10 @@ function solidsOfPage(app: Element, own: string): Solid[] {
 
 /**
  * Reports the boxes the page draws whenever they change, its own as `own`
- * selects them. While a button is held
- * the whole window takes the mouse, so a drag that leaves the bar, such as on
- * the pen's slider, keeps going.
+ * selects them. While a button is held the whole window takes the mouse, so a
+ * drag that leaves the bar, such as on the pen's slider, keeps going.
  */
-export function watchShape(app: Element, own: string, report: (solids: Solid[]) => void): () => void {
+export function watchShape(app: Element, own: string, report: (solids: Solid[], held: boolean) => void): () => void {
   let held = false
   let last = ''
   let queued = false
@@ -53,7 +52,7 @@ export function watchShape(app: Element, own: string, report: (solids: Solid[]) 
     const shape = JSON.stringify(solids)
     if (shape === last) return
     last = shape
-    report(solids)
+    report(solids, held)
   }
   const soon = () => {
     if (queued) return

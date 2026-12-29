@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { idleSnapshot, type Backend } from '../lib/backend/types'
+import { idleSnapshot, type Backend, type Pinboard } from '../lib/backend/types'
 import PinboardBar from './PinboardBar.svelte'
 
 globalThis.ResizeObserver ??= class {
@@ -12,11 +12,13 @@ globalThis.ResizeObserver ??= class {
 
 let bar: ReturnType<typeof mount> | undefined
 let startDrag: ReturnType<typeof vi.fn>
+let setTool: ReturnType<typeof vi.fn>
 
-function show(): HTMLElement {
+function show(over: Partial<Pinboard> = {}): HTMLElement {
   startDrag = vi.fn(async () => {})
-  const backend = { startDrag } as unknown as Backend
-  const board = { ...idleSnapshot('1.2.0').pinboard, open: true }
+  setTool = vi.fn(async () => {})
+  const backend = { startDrag, setTool } as unknown as Backend
+  const board = { ...idleSnapshot('1.2.0').pinboard, open: true, ...over }
   bar = mount(PinboardBar, { target: document.body, props: { board, act: (call) => void call(backend), onApprove: () => {} } })
   flushSync()
   return document.querySelector<HTMLElement>('[role="toolbar"]')!
@@ -49,6 +51,17 @@ describe('the pinboard bar', () => {
   it('leaves a press on a button to the button', () => {
     drag(show().querySelector('button')!)
     expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('hands on a click on the tool in hand, so it can be put down', () => {
+    show({ tool: 'mark' }).querySelector<HTMLElement>('[aria-pressed="true"]')!.click()
+    expect(setTool).toHaveBeenCalledWith('mark')
+  })
+
+  it('shows no tool as chosen once every tool is put down', () => {
+    const toolbar = show({ tool: null })
+    expect(toolbar.querySelectorAll('[aria-pressed]')).toHaveLength(4)
+    expect(toolbar.querySelector('[aria-pressed="true"]')).toBeNull()
   })
 
   it('takes a click without a move for a click', () => {

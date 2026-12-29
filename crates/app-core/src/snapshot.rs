@@ -102,7 +102,8 @@ pub struct Sent {
 #[serde(rename_all = "camelCase")]
 pub struct Pinboard {
     pub open: bool,
-    pub tool: Tool,
+    pub tool: Option<Tool>,
+    pub low: bool,
     pub colour: String,
     pub pen_width: u32,
     pub notes: Vec<Note>,
