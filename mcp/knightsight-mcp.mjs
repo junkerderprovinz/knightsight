@@ -109,6 +109,22 @@ const tools = [
     },
   },
   {
+    name: 'start',
+    description:
+      'Starts a program on the own desk, the second Windows session the person opened in KnightSight for working in ' +
+      'the background, or opens a url there in a Firefox of the desk\'s own. Works only while the own desk is open and ' +
+      'nothing on the person\'s screen is shared. Look once the window has had time to show, and click into it before typing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        program: { type: 'string', description: 'A program such as notepad.exe or a full path to one' },
+        args: { type: 'array', items: { type: 'string' }, description: 'Arguments for the program' },
+        url: { type: 'string', description: 'A page to open instead of a program, with its scheme such as https://' },
+        ...after,
+      },
+    },
+  },
+  {
     name: 'pinboard',
     description:
       'Reads the notes the person pinned onto the share in KnightSight\'s pinboard and sent: each with its text, author ' +

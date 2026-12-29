@@ -266,6 +266,26 @@ test('offers a click that comes from the foreground, also as a step', async () =
   });
 });
 
+test('offers a start with a program and its args or a url', async () => {
+  await session(() => ({ ok: true }), async (c) => {
+    const start = (await c.call('tools/list', {})).result.tools.find((t) => t.name === 'start');
+    const { program, args, url, look } = start.inputSchema.properties;
+    assert.deepEqual([program.type, args.items.type, url.type, look.type], ['string', 'string', 'string', 'boolean']);
+  });
+});
+
+test('starts a program on the own desk and looks at it', async () => {
+  const answer = (r) => (r.cmd === 'look'
+    ? { ok: true, title: 'Own desk', width: 1280, height: 800, image: PNG }
+    : { ok: true, message: 'Started notepad.exe.' });
+  await session(answer, async (c, seen) => {
+    const { result } = await c.call('tools/call', { name: 'start', arguments: { program: 'notepad.exe', args: ['a.txt'], look: true, wait: 0 } });
+    assert.match(result.content[0].text, /^Started notepad\.exe\./);
+    assert.equal(result.content[1].type, 'image');
+    assert.deepEqual(seen, [{ program: 'notepad.exe', args: ['a.txt'], cmd: 'start' }, { cmd: 'look' }]);
+  });
+});
+
 test('clicks an element by its ref', async () => {
   await session(() => ({ ok: true, message: 'Clicked.' }), async (c, seen) => {
     const { result } = await c.call('tools/call', { name: 'click', arguments: { ref: 'e2' } });
