@@ -101,7 +101,7 @@ The app and the quests in these pictures are made up.
 <br><br>
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/pinboard.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/pinboard-light.png" alt="The quest log under the pinboard, with a boxed card, a numbered pin and an open note card" width="100%"></picture><br>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/pinboard.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/knightsight/main/.github/assets/screenshots/pinboard-light.png" alt="The quest log under the pinboard, with a boxed card and a new pin whose note is being written" width="100%"></picture><br>
   Ctrl+Shift+A opens the pinboard, where you can box an element or set a pin and leave your assistant a note.
 </p>
 
