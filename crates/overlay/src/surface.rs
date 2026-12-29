@@ -93,7 +93,8 @@ pub struct Chip {
 /// Everything the surface shows, in screen pixels.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Scene {
-    /// A faint veil over the whole share while a tool is in hand, so it takes every click.
+    /// A veil too faint to see over the whole share while a tool is in hand, so it takes every
+    /// click.
     pub veil: bool,
     pub marks: Vec<Drawn>,
     pub draft: Option<Rect>,

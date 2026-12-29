@@ -36,7 +36,7 @@ impl Rgb {
 }
 
 /// The surfaces that follow the person's light or dark theme.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Theme {
     pub surface: Rgb,
     pub edge: Rgb,
@@ -46,7 +46,7 @@ pub struct Theme {
 }
 
 /// The web pinboard's surfaces, which its badges and bubbles stand on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Board {
     pub surface: Rgb,
     pub edge: Rgb,
@@ -54,15 +54,20 @@ pub struct Board {
     pub secondary: Rgb,
     /// The blue as text on the surface.
     pub blue: Rgb,
+    /// The thin line around a bubble.
+    pub ring: u32,
+    /// The opacity of the shadow close under a bubble, and of the one it casts further down.
+    pub contact: f32,
+    pub cast: f32,
 }
 
 impl Theme {
     pub fn new(dark: bool) -> Theme {
         if dark {
-            let board = Board { surface: Rgb(38, 38, 38), edge: Rgb(57, 57, 57), text: Rgb(244, 244, 244), secondary: Rgb(198, 198, 198), blue: MARK };
+            let board = Board { surface: Rgb(38, 38, 38), edge: Rgb(57, 57, 57), text: Rgb(244, 244, 244), secondary: Rgb(198, 198, 198), blue: MARK, ring: WHITE.argb(15), contact: 0.4, cast: 0.9 };
             Theme { surface: Rgb(28, 26, 23), edge: Rgb(78, 73, 66), text: Rgb(240, 236, 228), secondary: Rgb(190, 184, 173), board }
         } else {
-            let board = Board { surface: WHITE, edge: Rgb(209, 209, 209), text: Rgb(22, 22, 22), secondary: Rgb(82, 82, 82), blue: MARK.mix(BLACK, 0.45) };
+            let board = Board { surface: WHITE, edge: Rgb(209, 209, 209), text: Rgb(22, 22, 22), secondary: Rgb(82, 82, 82), blue: MARK.mix(BLACK, 0.45), ring: BLACK.argb(20), contact: 0.08, cast: 0.45 };
             Theme { surface: WHITE, edge: Rgb(210, 205, 197), text: Rgb(24, 22, 19), secondary: Rgb(86, 81, 73), board }
         }
     }

@@ -1,7 +1,7 @@
 //! How the overlay's pictures look: the label over the frame, the assistant's arrow, the
 //! pinboard with its marks and the hint of the screen picker.
 
-use crate::canvas::{Align, Area};
+use crate::canvas::{Align, Area, Weight};
 use crate::engine::paint::{Canvas, Font};
 use crate::colour::{ACCENT, ACCENT_INK, AREA, BLACK, Board, INK, MARK, Rgb, Theme, WARNING};
 use crate::glow;
@@ -27,11 +27,11 @@ impl Fonts {
     pub fn new(k: f32) -> Option<Fonts> {
         Some(Fonts {
             k,
-            strong: Font::new(13.0 * k, true)?,
-            quiet: Font::new(12.0 * k, false)?,
-            badge: Font::new(12.0 * k, true)?,
-            bubble: Font::new(12.0 * k, false)?,
-            hint: Font::new(15.0 * k, true)?,
+            strong: Font::new(13.0 * k, Weight::SemiBold)?,
+            quiet: Font::new(12.0 * k, Weight::Regular)?,
+            badge: Font::new(12.0 * k, Weight::Bold)?,
+            bubble: Font::new(12.0 * k, Weight::Regular)?,
+            hint: Font::new(15.0 * k, Weight::SemiBold)?,
         })
     }
 }
@@ -84,7 +84,7 @@ pub fn arrow(sprite: &Sprite, k: f32) -> Option<Canvas> {
 pub fn pinboard(scene: &Scene, area: Rect, density: f32, fonts: &Fonts, theme: Theme) -> Option<Canvas> {
     let k = fonts.k;
     let mut canvas = Canvas::new(area.width, area.height)?;
-    canvas.clear(if scene.veil { BLACK.argb(20) } else { 0 });
+    canvas.clear(if scene.veil { BLACK.argb(1) } else { 0 });
     canvas.shift(-area.x as f32, -area.y as f32);
     for drawn in &scene.marks {
         mark(&mut canvas, drawn, area, density, k);
@@ -150,11 +150,12 @@ fn flag(canvas: &mut Canvas, r: Area, radius: f32, argb: u32, right: bool) {
     canvas.fill_rect(Area::new(x, r.y + r.height - radius, radius, radius), argb);
 }
 
-fn shadow(canvas: &mut Canvas, r: Area, radius: f32, k: f32) {
-    for i in (1..=4).rev() {
-        let i = i as f32 * 1.5 * k;
-        canvas.fill_round(r.grown(i).moved(0.0, 3.0 * k), radius + i, BLACK.argb(22));
-    }
+/// A box-shadow of CSS: how far down it falls, its blur, how much smaller than its box it is and
+/// its opacity.
+struct Shadow(f32, f32, f32, f32);
+
+fn shadow(canvas: &mut Canvas, r: Area, k: f32, Shadow(down, blur, inset, opacity): Shadow) {
+    canvas.shade(r.grown(-inset * k).moved(0.0, down * k), blur / 2.0 * k, opacity);
 }
 
 fn badge(canvas: &mut Canvas, drawn: &Drawn, fonts: &Fonts, board: Board) {
@@ -165,10 +166,10 @@ fn badge(canvas: &mut Canvas, drawn: &Drawn, fonts: &Fonts, board: Board) {
     let (dx, dy) = (rest.width * (drawn.swell - 1.0) / 2.0, rest.height * (drawn.swell - 1.0) / 2.0);
     let r = Area::new(rest.x - dx, rest.y - dy, rest.width + 2.0 * dx, rest.height + 2.0 * dy);
     let (radius, edge) = (RADIUS * k * drawn.swell, 2.0 * k * drawn.swell);
-    shadow(canvas, r, radius, k);
+    shadow(canvas, r, k, Shadow(6.0, 16.0, 0.0, 0.4));
     flag(canvas, r.grown(edge), radius + edge, ring.argb(255), false);
     flag(canvas, r, radius, body.argb(255), false);
-    let swollen = (drawn.swell > 1.0).then(|| Font::new(12.0 * k * drawn.swell, true)).flatten();
+    let swollen = (drawn.swell > 1.0).then(|| Font::new(12.0 * k * drawn.swell, Weight::Bold)).flatten();
     canvas.text(&drawn.label, swollen.as_ref().unwrap_or(&fonts.badge), ink.argb(255), r, Align::Centre);
 }
 
@@ -185,8 +186,9 @@ fn bubble(canvas: &mut Canvas, text: &str, badge: Rect, room: Rect, fonts: &Font
     let left = badge.x as f32 > room.right() as f32 - 300.0 * k;
     let x = if left { badge.x as f32 - gap - width } else { badge.right() as f32 + gap };
     let card = Area::new(x, (badge.bottom() as f32 - height).max(room.y as f32), width, height);
-    shadow(canvas, card, RADIUS * k, k);
-    flag(canvas, card.grown(k), (RADIUS + 1.0) * k, board.edge.argb(255), left);
+    shadow(canvas, card, k, Shadow(18.0, 40.0, 18.0, board.cast));
+    shadow(canvas, card, k, Shadow(1.0, 2.0, 0.0, board.contact));
+    flag(canvas, card.grown(k), (RADIUS + 1.0) * k, board.ring, left);
     flag(canvas, card, RADIUS * k, board.surface.argb(255), left);
     for (i, words) in lines.iter().enumerate() {
         let row = Area::new(card.x + pad_x, card.y + pad_y + i as f32 * line, width - pad_x, line);
@@ -310,7 +312,7 @@ mod tests {
     fn a_veiled_pinboard_takes_clicks_everywhere_and_a_plain_one_lets_them_through() {
         let area = Rect::new(500, 500, 100, 80);
         let mut veiled = pinboard(&Scene { veil: true, ..Scene::default() }, area, 1.0, &fonts(), Theme::new(true)).unwrap();
-        assert_eq!(veiled.pixel(50, 40) >> 24, 20);
+        assert_eq!(veiled.pixel(50, 40) >> 24, 1);
         let mut plain = pinboard(&Scene::default(), area, 1.0, &fonts(), Theme::new(true)).unwrap();
         assert_eq!(plain.pixel(50, 40), 0);
     }

@@ -2181,7 +2181,6 @@ dependencies = [
  "objc2-foundation",
  "objc2-quartz-core",
  "tiny-skia",
- "ttf-parser",
  "windows",
  "x11rb",
 ]

@@ -12,9 +12,9 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::Graphics::GdiPlus::*;
 use windows::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow};
-use windows::core::{HSTRING, PCWSTR};
+use windows::core::{PCWSTR, w};
 
-use crate::canvas::{Align, Area};
+use crate::canvas::{self, Align, Area, Weight};
 
 const PREMULTIPLIED: i32 = 0xE200B;
 
@@ -31,29 +31,44 @@ fn started() -> bool {
         .is_some()
 }
 
-pub struct Font(*mut GpFont);
-
-impl Font {
-    /// The house face where it is installed, else the face of Windows.
-    pub fn new(size: f32, semibold: bool) -> Option<Font> {
+/// Noto Sans, loaded from the app itself. GDI+ borrows the glyphs it lacks from the faces of
+/// Windows.
+fn faces() -> Option<*mut GpFontCollection> {
+    static FACES: OnceLock<Option<usize>> = OnceLock::new();
+    let faces = FACES.get_or_init(|| {
         if !started() {
             return None;
         }
-        let names: &[(&str, FontStyle)] = if semibold {
-            &[("Noto Sans SemiBold", FontStyleRegular), ("Segoe UI Semibold", FontStyleRegular), ("Segoe UI", FontStyleBold)]
-        } else {
-            &[("Noto Sans", FontStyleRegular), ("Segoe UI", FontStyleRegular)]
+        let mut faces = null_mut();
+        if unsafe { GdipNewPrivateFontCollection(&mut faces) } != Ok {
+            return None;
+        }
+        for weight in [Weight::Regular, Weight::SemiBold, Weight::Bold] {
+            let bytes = weight.face();
+            unsafe { GdipPrivateAddMemoryFont(faces, bytes.as_ptr().cast(), bytes.len() as i32) };
+        }
+        Some(faces as usize)
+    });
+    faces.map(|faces| faces as *mut GpFontCollection)
+}
+
+pub struct Font(*mut GpFont);
+
+impl Font {
+    pub fn new(size: f32, weight: Weight) -> Option<Font> {
+        let (name, style) = match weight {
+            Weight::Regular => (w!("Noto Sans"), FontStyleRegular),
+            Weight::SemiBold => (w!("Noto Sans SemiBold"), FontStyleRegular),
+            Weight::Bold => (w!("Noto Sans"), FontStyleBold),
         };
-        names.iter().find_map(|&(name, style)| {
-            let mut family = null_mut();
-            if unsafe { GdipCreateFontFamilyFromName(&HSTRING::from(name), null_mut(), &mut family) } != Ok {
-                return None;
-            }
-            let mut font = null_mut();
-            let made = unsafe { GdipCreateFont(family, size, style.0, UnitPixel, &mut font) };
-            unsafe { GdipDeleteFontFamily(family) };
-            (made == Ok).then_some(Font(font))
-        })
+        let mut family = null_mut();
+        if unsafe { GdipCreateFontFamilyFromName(name, faces()?, &mut family) } != Ok {
+            return None;
+        }
+        let mut font = null_mut();
+        let made = unsafe { GdipCreateFont(family, size, style.0, UnitPixel, &mut font) };
+        unsafe { GdipDeleteFontFamily(family) };
+        (made == Ok).then_some(Font(font))
     }
 }
 
@@ -68,10 +83,10 @@ pub struct Canvas {
     dc: HDC,
     bitmap: HBITMAP,
     old: HGDIOBJ,
-    #[cfg(test)]
     bits: *mut u8,
     image: *mut GpBitmap,
     graphics: *mut GpGraphics,
+    origin: (f32, f32),
     pub width: i32,
     pub height: i32,
 }
@@ -115,10 +130,10 @@ impl Canvas {
                 dc,
                 bitmap,
                 old,
-                #[cfg(test)]
                 bits: bits as *mut u8,
                 image,
                 graphics,
+                origin: (0.0, 0.0),
                 width,
                 height,
             })
@@ -131,7 +146,17 @@ impl Canvas {
 
     /// Moves everything drawn after by this much, so callers can draw in screen pixels.
     pub fn shift(&mut self, dx: f32, dy: f32) {
+        self.origin = (self.origin.0 + dx, self.origin.1 + dy);
         unsafe { GdipTranslateWorldTransform(self.graphics, dx, dy, MatrixOrderPrepend) };
+    }
+
+    /// Lays the blurred shadow of this box over what is drawn so far.
+    pub fn shade(&mut self, r: Area, deviation: f32, opacity: f32) {
+        let pixels = unsafe {
+            GdipFlush(self.graphics, FlushIntentionSync);
+            std::slice::from_raw_parts_mut(self.bits, 4 * (self.width * self.height) as usize)
+        };
+        canvas::shade(pixels, self.width as usize, r.moved(self.origin.0, self.origin.1), deviation, opacity);
     }
 
     pub fn fill_rect(&mut self, r: Area, argb: u32) {
@@ -332,7 +357,7 @@ mod tests {
     #[test]
     fn text_takes_room_and_ink() {
         let mut canvas = Canvas::new(200, 40).unwrap();
-        let font = Font::new(13.0, true).unwrap();
+        let font = Font::new(13.0, Weight::SemiBold).unwrap();
         let (narrow, _) = canvas.measure("Clicking", &font);
         let (wide, high) = canvas.measure("Clicking and typing", &font);
         assert!(narrow > 20.0 && wide > narrow && high > 10.0);

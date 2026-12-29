@@ -1,4 +1,4 @@
-//! Drawing into memory with tiny-skia, and text with the system's sans face through fontdue.
+//! Drawing into memory with tiny-skia, and text with fontdue.
 //! The window system only ever gets the finished pixels.
 
 use std::sync::OnceLock;
@@ -6,56 +6,11 @@ use std::sync::OnceLock;
 use fontdue::FontSettings;
 use tiny_skia::{Color, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, StrokeDash, Transform};
 
-use crate::canvas::{Align, Area};
+use crate::canvas::{self, Align, Area, Weight};
 
-/// The faces fontconfig picks for these names, the house face first.
-#[cfg(target_os = "linux")]
-fn face(semibold: bool) -> Option<&'static fontdue::Font> {
-    static FACES: [OnceLock<Option<fontdue::Font>>; 2] = [OnceLock::new(), OnceLock::new()];
-    let names: &[&str] = if semibold { &["Noto Sans:style=SemiBold", "sans-serif:bold"] } else { &["Noto Sans:style=Regular", "sans-serif"] };
-    FACES[usize::from(semibold)].get_or_init(|| names.iter().find_map(|name| load(name))).as_ref()
-}
-
-#[cfg(target_os = "linux")]
-fn load(name: &str) -> Option<fontdue::Font> {
-    let found = std::process::Command::new("fc-match").args(["-f", "%{file}\n%{index}", name]).output().ok()?;
-    let found = String::from_utf8(found.stdout).ok()?;
-    let (file, index) = found.split_once('\n')?;
-    let bytes = std::fs::read(file).ok()?;
-    fontdue::Font::from_bytes(bytes, FontSettings { collection_index: index.trim().parse().unwrap_or(0), ..FontSettings::default() }).ok()
-}
-
-/// Helvetica Neue, which every Mac has in its system fonts, or Arial where a face cannot be
-/// found by its name. The system face itself comes as a variable font, whose heavier weights
-/// fontdue cannot reach.
-#[cfg(target_os = "macos")]
-fn face(semibold: bool) -> Option<&'static fontdue::Font> {
-    static FACES: [OnceLock<Option<fontdue::Font>>; 2] = [OnceLock::new(), OnceLock::new()];
-    let wanted: &[(&str, Option<&str>)] = if semibold {
-        &[("HelveticaNeue.ttc", Some("HelveticaNeue-Medium")), ("Helvetica.ttc", Some("Helvetica-Bold")), ("Supplemental/Arial Bold.ttf", None)]
-    } else {
-        &[("HelveticaNeue.ttc", Some("HelveticaNeue")), ("Helvetica.ttc", Some("Helvetica")), ("Supplemental/Arial.ttf", None)]
-    };
-    FACES[usize::from(semibold)].get_or_init(|| wanted.iter().find_map(|&(file, name)| load(file, name))).as_ref()
-}
-
-/// The face with this PostScript name from one of the system's font files, or its first face.
-#[cfg(target_os = "macos")]
-fn load(file: &str, postscript: Option<&str>) -> Option<fontdue::Font> {
-    let bytes = std::fs::read(format!("/System/Library/Fonts/{file}")).ok()?;
-    // Apple's faces may carry their names in the Mac's own records only, which hold a
-    // PostScript name in plain ASCII.
-    let named = |face: ttf_parser::Face| {
-        face.names().into_iter().filter(|name| name.name_id == ttf_parser::name_id::POST_SCRIPT_NAME).any(|name| {
-            let ascii = name.platform_id == ttf_parser::PlatformId::Macintosh && std::str::from_utf8(name.name).ok() == postscript;
-            ascii || name.to_string().as_deref() == postscript
-        })
-    };
-    let index = match postscript {
-        Some(_) => (0..ttf_parser::fonts_in_collection(&bytes).unwrap_or(1)).find(|&index| ttf_parser::Face::parse(&bytes, index).is_ok_and(named))?,
-        None => 0,
-    };
-    fontdue::Font::from_bytes(bytes, FontSettings { collection_index: index, ..FontSettings::default() }).ok()
+fn face(weight: Weight) -> Option<&'static fontdue::Font> {
+    static FACES: [OnceLock<Option<fontdue::Font>>; 3] = [const { OnceLock::new() }; 3];
+    FACES[weight as usize].get_or_init(|| fontdue::Font::from_bytes(weight.face(), FontSettings::default()).ok()).as_ref()
 }
 
 pub struct Font {
@@ -64,8 +19,8 @@ pub struct Font {
 }
 
 impl Font {
-    pub fn new(size: f32, semibold: bool) -> Option<Font> {
-        Some(Font { face: face(semibold)?, size })
+    pub fn new(size: f32, weight: Weight) -> Option<Font> {
+        Some(Font { face: face(weight)?, size })
     }
 
     fn width(&self, text: &str) -> f32 {
@@ -146,6 +101,12 @@ impl Canvas {
     /// Moves everything drawn after by this much, so callers can draw in screen pixels.
     pub fn shift(&mut self, dx: f32, dy: f32) {
         self.transform = self.transform.pre_translate(dx, dy);
+    }
+
+    /// Lays the blurred shadow of this box over what is drawn so far.
+    pub fn shade(&mut self, r: Area, deviation: f32, opacity: f32) {
+        let r = r.moved(self.transform.tx, self.transform.ty);
+        canvas::shade(self.pixmap.data_mut(), self.width as usize, r, deviation, opacity);
     }
 
     fn fill(&mut self, path: Option<Path>, argb: u32, rule: FillRule) {
