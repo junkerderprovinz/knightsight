@@ -324,8 +324,8 @@ mod tests {
         let area = Rect::new(1000, 1000, 300, 200);
         let mark = Drawn { open: true, ..drawn(Mark::Area(Bounds { x: 50.0, y: 50.0, width: 50.0, height: 25.0 }), Rect::new(1194, 1082, 24, 24)) };
         let mut canvas = pinboard(&Scene { marks: vec![mark], ..Scene::default() }, area, 2.0, &fonts(), Theme::new(false)).unwrap();
-        assert!(opaque(&mut canvas, 102, 125));
-        assert!(opaque(&mut canvas, 150, 102));
+        assert!(opaque(&mut canvas, 101, 125));
+        assert!(opaque(&mut canvas, 150, 101));
         assert_eq!(canvas.pixel(150, 125) >> 24, 41);
         assert_eq!(canvas.pixel(250, 180), 0);
     }
