@@ -4,8 +4,6 @@ name: MCP registry
 # because the server only works beside the KnightSight app and is no package of its own.
 on:
   workflow_call:
-  push:
-    branches: [mcp-registry]
 
 permissions:
   contents: read
