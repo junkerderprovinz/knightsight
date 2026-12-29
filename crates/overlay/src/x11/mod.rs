@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use knightsight_desk::Shot;
 use knightsight_desk::marking::{Marking, Part};
 use knightsight_desk::x11::{self, X11Desk};
+use x11rb::CURRENT_TIME;
 use x11rb::connection::Connection;
 use x11rb::protocol::Event as XEvent;
 use x11rb::protocol::xproto::{ConnectionExt as _, EventMask, InputFocus, KeyButMask};
@@ -468,9 +469,8 @@ impl Engine {
                 let at = (press.root_x.into(), press.root_y.into());
                 match press.detail {
                     1 => {
-                        // Asked for as of the press, so the note this press opens keeps the focus it
-                        // takes before this request goes out.
-                        let _ = self.screen.conn.set_input_focus(InputFocus::PARENT, self.board.id, press.time);
+                        // Settled before the click is passed on, so the note it opens takes the focus last.
+                        let _ = self.screen.conn.set_input_focus(InputFocus::PARENT, self.board.id, CURRENT_TIME).map(|asked| asked.check());
                         self.surface.press(at, press.state.contains(KeyButMask::SHIFT))
                     }
                     4 => self.surface.wheel(true),
@@ -525,7 +525,6 @@ pub(crate) fn press_of(keysym: u32) -> Option<Press> {
 #[cfg(test)]
 mod tests {
     use knightsight_desk::Overlay as _;
-    use x11rb::CURRENT_TIME;
     use x11rb::protocol::xproto::{BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, CreateWindowAux, ImageFormat, MOTION_NOTIFY_EVENT, WindowClass};
     use x11rb::protocol::xtest::ConnectionExt as _;
     use x11rb::rust_connection::RustConnection;
