@@ -249,6 +249,12 @@ impl Platform {
     /// The second start raises the panel itself.
     pub fn on_second_start(_knocked: impl Fn() + Send + 'static) {}
 
+    /// Shows a window of the panel and gives it the keyboard.
+    pub fn show(window: &WebviewWindow) {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+
     pub fn raise(handle: isize) {
         win32::raise(handle);
     }

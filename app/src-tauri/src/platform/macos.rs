@@ -212,6 +212,12 @@ impl Platform {
         });
     }
 
+    /// Shows a window of the panel and gives it the keyboard.
+    pub fn show(window: &WebviewWindow) {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+
     pub fn raise(handle: isize) {
         macos::raise(handle);
     }

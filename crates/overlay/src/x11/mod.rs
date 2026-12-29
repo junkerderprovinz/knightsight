@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 use knightsight_desk::Shot;
 use knightsight_desk::marking::{Marking, Part};
 use knightsight_desk::x11::{self, X11Desk};
-use x11rb::CURRENT_TIME;
 use x11rb::connection::Connection;
 use x11rb::protocol::Event as XEvent;
 use x11rb::protocol::xproto::{ConnectionExt as _, EventMask, InputFocus, KeyButMask};
@@ -469,7 +468,9 @@ impl Engine {
                 let at = (press.root_x.into(), press.root_y.into());
                 match press.detail {
                     1 => {
-                        let _ = self.screen.conn.set_input_focus(InputFocus::PARENT, self.board.id, CURRENT_TIME);
+                        // Asked for as of the press, so the note this press opens keeps the focus it
+                        // takes before this request goes out.
+                        let _ = self.screen.conn.set_input_focus(InputFocus::PARENT, self.board.id, press.time);
                         self.surface.press(at, press.state.contains(KeyButMask::SHIFT))
                     }
                     4 => self.surface.wheel(true),
@@ -524,7 +525,9 @@ pub(crate) fn press_of(keysym: u32) -> Option<Press> {
 #[cfg(test)]
 mod tests {
     use knightsight_desk::Overlay as _;
-    use x11rb::protocol::xproto::{CreateWindowAux, ImageFormat, WindowClass};
+    use x11rb::CURRENT_TIME;
+    use x11rb::protocol::xproto::{BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, CreateWindowAux, ImageFormat, MOTION_NOTIFY_EVENT, WindowClass};
+    use x11rb::protocol::xtest::ConnectionExt as _;
     use x11rb::rust_connection::RustConnection;
 
     use super::*;
@@ -633,6 +636,25 @@ mod tests {
         let root = conn.setup().roots[0].root;
         let image = conn.get_image(ImageFormat::Z_PIXMAP, root, 300, 300, 1, 1, !0).unwrap().reply().unwrap();
         assert!(image.data[..3].iter().all(|&v| v > 200), "{:?}", &image.data[..3]);
+    }
+
+    #[test]
+    #[ignore = "needs an X display"]
+    fn a_window_focused_for_the_new_note_keeps_the_focus() {
+        let (conn, card) = plain_window(700, 200);
+        let (overlay, events) = Overlay::start();
+        overlay.frame(Some(Frame { share: Share::Region(Rect::new(200, 200, 320, 200)), shared: true }));
+        overlay.pinboard(Some(crate::Pinboard { tool: Some(Tool::Pin), pen_width: 5.0, notes: Vec::new(), open: None, words: crate::Words::default() }));
+        thread::sleep(Duration::from_millis(600));
+        for (kind, detail) in [(MOTION_NOTIFY_EVENT, 0), (BUTTON_PRESS_EVENT, 1), (BUTTON_RELEASE_EVENT, 1)] {
+            conn.xtest_fake_input(kind, detail, CURRENT_TIME, conn.setup().roots[0].root, 300, 300, 0).unwrap();
+        }
+        conn.flush().unwrap();
+        events.recv_timeout(Duration::from_secs(2)).unwrap();
+        conn.set_input_focus(InputFocus::PARENT, card, CURRENT_TIME).unwrap();
+        conn.flush().unwrap();
+        settle();
+        assert_eq!(conn.get_input_focus().unwrap().reply().unwrap().focus, card);
     }
 
     #[test]

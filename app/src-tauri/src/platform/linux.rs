@@ -14,6 +14,8 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::Duration;
 
+use gdkx11::X11Window;
+use gtk::prelude::*;
 use knightsight_app_core::instance;
 use knightsight_app_core::keys::{Hotkey, MOD_ALT, MOD_CONTROL, MOD_SHIFT};
 use knightsight_app_core::lang::Lang;
@@ -274,6 +276,21 @@ impl Platform {
         thread::spawn(move || {
             for _ in listener.incoming().flatten() {
                 knocked();
+            }
+        });
+    }
+
+    /// Shows a window of the panel and gives it the keyboard. GTK would ask for the focus with the
+    /// time of the last click in the panel, and the X server turns that down once the pinboard
+    /// has taken the focus later.
+    pub fn show(window: &WebviewWindow) {
+        let shown = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            let Ok(gtk) = shown.gtk_window() else { return };
+            gtk.show_all();
+            match gtk.window().and_then(|w| w.downcast::<X11Window>().ok()) {
+                Some(x) => gtk.present_with_time(gdkx11::x11_get_server_time(&x)),
+                None => gtk.present(),
             }
         });
     }

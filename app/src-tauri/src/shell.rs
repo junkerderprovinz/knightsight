@@ -326,8 +326,7 @@ impl Shell {
         }
         if !window.is_visible().unwrap_or(false) {
             self.card_open.store(true, Ordering::SeqCst);
-            let _ = window.show();
-            let _ = window.set_focus();
+            Platform::show(&window);
         }
     }
 
@@ -433,8 +432,10 @@ impl Shell {
     }
 
     fn focus_card(&self) {
-        if let Some(card) = self.handle.get_webview_window(CARD) {
-            let _ = card.set_focus();
+        if self.card_open.load(Ordering::SeqCst)
+            && let Some(card) = self.handle.get_webview_window(CARD)
+        {
+            Platform::show(&card);
         }
     }
 

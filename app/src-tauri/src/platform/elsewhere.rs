@@ -128,6 +128,12 @@ impl Platform {
 
     pub fn on_second_start(_knocked: impl Fn() + Send + 'static) {}
 
+    /// Shows a window of the panel and gives it the keyboard.
+    pub fn show(window: &WebviewWindow) {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+
     pub fn raise(_handle: isize) {}
 
     pub fn open_url(url: &str) {
