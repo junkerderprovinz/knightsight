@@ -306,9 +306,9 @@ impl Shell {
         work.map(|work| bar::stands_low(y, height, work))
     }
 
-    /// The open note's card stands in a window of its own beside the note's first mark, as in
-    /// 1.x. The window keeps its size, as GTK holds a window that cannot be resized to the size
-    /// it was made with, and lets the mouse through beside the card as the bar's does.
+    /// The open note's card stands in a window of its own beside the note's first mark. The window
+    /// keeps its size, as GTK holds a window that cannot be resized to the size it was made with,
+    /// and lets the mouse through beside the card as the bar's does.
     fn card(&self, spot: Option<Rect>) {
         let Some(spot) = spot else {
             self.card_open.store(false, Ordering::SeqCst);

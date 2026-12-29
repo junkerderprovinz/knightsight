@@ -4,6 +4,24 @@ Every release is written by hand. The full notes for each release are in
 [`.github/release-notes/`](.github/release-notes/) and on the
 [releases page](https://github.com/junkerderprovinz/knightsight/releases).
 
+## v1.2.1 (2026-12-29)
+
+The pinboard has a new look with its bar back at the bottom, the note card stands beside the spot you marked again, and whatever you type right after a new mark goes into the note. Nothing to do after the update.
+
+## 🎨 Design
+
+- **A new look for the pinboard.** The bar sits at the bottom again, every tool shows its name and its key, and the colour you pick fills the whole bar. Drag the bar wherever you like, and a double click on it puts it back. The list of notes opens upwards, so it stays on the screen.
+- **Marks you can read at a glance.** Each note shows its number as a small flag, in blue for an element, orange for a pin, violet for an area and pink for a drawing. The text of a pin stands right beside it, and the text of any other note shows up when you point at its flag. A switch in the list hides all marks while you look at the window.
+- **The note card sits next to its mark.** It opens beside the first spot of the note, on the right when there is room, otherwise on the left or below, and always on the screen. Outside the card, your clicks still reach the window underneath.
+- **Mac key names as printed on the keys.** On a Mac, shortcuts read Ctrl, Option and Cmd, or Ctrl, Alt and Cmd in German, as on a German Mac keyboard.
+
+## 🐛 Fixed
+
+- **You can put a tool down again.** Click the tool you are using once more or press Escape, and your clicks go to the window underneath. Saving a note puts it down too.
+- **Typing right after a mark goes into the note.** The first letters used to reach the pinboard's tool keys instead, so a B switched to the area tool and the text was lost.
+- **The window's X works every time on Windows.** If you closed KnightSight to the tray and then started it again instead of clicking its tray icon, the window came back but its X did nothing.
+- **Each screen gets its own number in the Flatpak on Wayland.** Without X11, every screen used to be called screen 1.
+
 ## v1.2.0 (2026-12-27)
 
 KnightSight is rewritten from scratch, with a new panel on Windows, macOS and Linux. It waits in the tray, runs natively on Windows on ARM and comes with an MCP server that needs no Node.js. Your notes and your MCP setup carry over, so there's nothing to do after the update.
