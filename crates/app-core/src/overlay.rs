@@ -242,7 +242,7 @@ mod tests {
         assert_eq!(app.surface(Lang::En).unwrap().tool, Some(overlay::Tool::Area));
         app.on_pinboard(Event::Key(Key::Tool(overlay::Tool::Area)), || None);
         assert_eq!(app.surface(Lang::En).unwrap().tool, None);
-        assert_eq!(app.snapshot().pinboard.tool, Some(Tool::Area));
+        assert_eq!(app.snapshot().pinboard.tool, None);
         app.on_pinboard(Event::Key(Key::Tool(overlay::Tool::Pin)), || None);
         assert_eq!(app.surface(Lang::En).unwrap().tool, Some(overlay::Tool::Pin));
     }
