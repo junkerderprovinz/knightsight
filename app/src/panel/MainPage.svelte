@@ -87,7 +87,7 @@
                 disabled={snap.shared || error === 'unreachable'}
                 onPress={(kind) => act((b) => b.pick(kind))}
                 buttonHeight
-                fit
+                equalWidth
               />
             {/if}
           </div>

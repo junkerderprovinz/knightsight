@@ -46,8 +46,6 @@
   }}
   text={{
     title: t('info.cryptoTitle'),
-    appeal: t('info.donateAppealCrypto'),
-    intro: t('info.cryptoIntro'),
     networks: t('info.cryptoNetworks'),
     copyLabel: copied ? t('info.copied') : t('info.copy'),
     closeLabel: t('window.close'),
