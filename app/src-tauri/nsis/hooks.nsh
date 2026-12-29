@@ -17,3 +17,9 @@ FunctionEnd
     SetOutPath $INSTDIR
   ${EndIf}
 !macroend
+
+; Without this value winget and other tools start the uninstaller with its dialogs even when
+; asked for a silent removal.
+!macro NSIS_HOOK_POSTINSTALL
+  WriteRegStr SHCTX "${UNINSTKEY}" "QuietUninstallString" "$\"$INSTDIR\uninstall.exe$\" /S"
+!macroend
