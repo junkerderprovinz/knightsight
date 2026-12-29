@@ -13,7 +13,7 @@ globalThis.ResizeObserver ??= class {
 
 let shown: ReturnType<typeof mount> | undefined
 
-const PIN: Note = { id: 3, text: '', author: '', spots: 1, kind: 'pin' }
+const PIN: Note = { id: 3, text: '', author: '', spots: [{ kind: 'pin' }], kind: 'pin' }
 
 function snap(editing: Note | null): Snapshot {
   const idle = idleSnapshot('1.2.0')

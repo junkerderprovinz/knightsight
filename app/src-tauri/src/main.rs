@@ -88,10 +88,23 @@ async fn set_bar_shape(shell: Shared<'_>, solids: Vec<Solid>, held: bool) -> Don
     Ok(())
 }
 
-/// The boxes the note card's page draws, the card itself first.
+/// Puts a dragged bar back at the bottom of the share.
 #[tauri::command]
-async fn set_card_shape(shell: Shared<'_>, solids: Vec<Solid>) -> Done {
-    shell.set_card_shape(solids);
+async fn reset_bar(shell: Shared<'_>) -> Done {
+    shell.reset_bar();
+    Ok(())
+}
+
+/// The boxes the note card's page draws, the card itself first, as the bar's page reports its own.
+#[tauri::command]
+async fn set_card_shape(shell: Shared<'_>, solids: Vec<Solid>, held: bool) -> Done {
+    shell.set_card_shape(solids, held);
+    Ok(())
+}
+
+#[tauri::command]
+async fn toggle_marks(shell: Shared<'_>) -> Done {
+    shell.update(|app| app.toggle_marks());
     Ok(())
 }
 
@@ -243,6 +256,11 @@ fn main() {
                     shell.bar_moved(*to, window.scale_factor().unwrap_or(1.0));
                 }
             }
+            WindowEvent::Moved(_) if window.label() == shell::CARD => {
+                if let Some(shell) = window.try_state::<Arc<Shell>>() {
+                    shell.card_moved();
+                }
+            }
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
@@ -257,7 +275,9 @@ fn main() {
             set_bar_colour,
             set_pen_width,
             set_bar_shape,
+            reset_bar,
             set_card_shape,
+            toggle_marks,
             legacy_name,
             toggle_note_list,
             save_note,

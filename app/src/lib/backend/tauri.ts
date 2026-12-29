@@ -43,7 +43,9 @@ export function createTauriBackend(invoke: Invoke, listen: Listen, win: WindowCo
     setTool: (tool: Tool) => call('set_tool', { tool }),
     setBarColour: (colour: string) => call('set_bar_colour', { colour }),
     setPenWidth: (width: number) => call('set_pen_width', { width }),
+    resetBar: () => call('reset_bar'),
     toggleNoteList: () => call('toggle_note_list'),
+    toggleMarks: () => call('toggle_marks'),
     saveNote: (id: number, text: string, author: string) => call('save_note', { id, text, author }),
     deleteNote: (id: number) => call('delete_note', { id }),
     undoStroke: (id: number) => call('undo_stroke', { id }),
@@ -53,7 +55,7 @@ export function createTauriBackend(invoke: Invoke, listen: Listen, win: WindowCo
     approve: (withNotes: boolean) => call('approve', { withNotes }),
     saveNotesFile: () => call('save_notes_file'),
     setBarShape: (solids: Solid[], held: boolean) => call('set_bar_shape', { solids, held }),
-    setCardShape: (solids: Solid[]) => call('set_card_shape', { solids }),
+    setCardShape: (solids: Solid[], held: boolean) => call('set_card_shape', { solids, held }),
     legacyName: () => invoke<string>('legacy_name'),
 
     setUpDesk: () => call('set_up_desk'),

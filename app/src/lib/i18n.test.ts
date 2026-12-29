@@ -20,7 +20,7 @@ describe('translate', () => {
   })
 
   it('leaves a placeholder it has no value for', () => {
-    expect(translate('en', 'note.from', {})).toBe('from {author}')
+    expect(translate('en', 'note.title', {})).toBe('Note {number}')
   })
 })
 

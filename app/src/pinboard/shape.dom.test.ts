@@ -12,9 +12,9 @@ beforeEach(() => {
     run(0)
     return 0
   })
-  document.body.innerHTML = '<div id="app"><div class="pinboard"><div class="bar"></div><div class="pinboard-cards"></div></div></div>'
+  document.body.innerHTML = '<div id="app"><div class="pinboard"><div id="pb-bar"></div><div class="pb-room"></div></div></div>'
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    const width = this.classList.contains('bar') ? 600 : 0
+    const width = (this.id === 'pb-bar') ? 600 : 0
     return { left: 0, top: 0, width, height: width ? 56 : 0, right: width, bottom: width ? 56 : 0, x: 0, y: 0, toJSON: () => ({}) }
   })
   reports = []

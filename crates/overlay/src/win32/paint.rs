@@ -138,21 +138,24 @@ impl Canvas {
         with_brush(argb, |brush| unsafe { GdipFillRectangle(self.graphics, brush, r.x, r.y, r.width, r.height) });
     }
 
-    pub fn stroke_rect(&mut self, r: Area, argb: u32, width: f32, dashed: bool) {
-        with_pen(argb, width, false, |pen| unsafe {
-            if dashed {
-                GdipSetPenDashStyle(pen, DashStyleDash);
-            }
-            GdipDrawRectangle(self.graphics, pen, r.x, r.y, r.width, r.height)
-        });
+    pub fn stroke_rect(&mut self, r: Area, argb: u32, width: f32) {
+        with_pen(argb, width, false, |pen| unsafe { GdipDrawRectangle(self.graphics, pen, r.x, r.y, r.width, r.height) });
     }
 
     pub fn fill_round(&mut self, r: Area, radius: f32, argb: u32) {
         with_rounded(r, radius, |path| with_brush(argb, |brush| unsafe { GdipFillPath(self.graphics, brush, path) }));
     }
 
-    pub fn stroke_round(&mut self, r: Area, radius: f32, argb: u32, width: f32) {
-        with_rounded(r, radius, |path| with_pen(argb, width, false, |pen| unsafe { GdipDrawPath(self.graphics, pen, path) }));
+    pub fn stroke_round(&mut self, r: Area, radius: f32, argb: u32, width: f32, dashed: bool) {
+        with_rounded(r, radius, |path| {
+            with_pen(argb, width, false, |pen| unsafe {
+                if dashed {
+                    // Counted in pen widths.
+                    GdipSetPenDashArray(pen, [3.0, 3.0].as_ptr(), 2);
+                }
+                GdipDrawPath(self.graphics, pen, path)
+            })
+        });
     }
 
     pub fn fill_circle(&mut self, (cx, cy): (f32, f32), radius: f32, argb: u32) {

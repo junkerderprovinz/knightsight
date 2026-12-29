@@ -118,7 +118,7 @@ impl Overlay {
         self.inner.send(Command::Pinboard(board.map(Box::new)));
     }
 
-    /// Rings the marks of a note for a moment, so the person finds it on the share.
+    /// Makes the badges of a note swell for a moment, so the person finds it on the share.
     pub fn flash(&self, note: u32) {
         self.inner.send(Command::Flash(note));
     }
@@ -251,6 +251,7 @@ pub struct Pinboard {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Note {
     pub number: u32,
+    pub text: String,
     pub marks: Vec<Mark>,
 }
 
@@ -262,6 +263,8 @@ pub struct OpenNote {
     pub marks: Vec<Mark>,
     /// Words or marks changed since it opened, so a stray click must not lose them.
     pub unsaved: bool,
+    /// It was never saved, so its marks wear a plus instead of the number.
+    pub fresh: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -50,7 +50,7 @@
     if (view === 'panel' || !backend || !root) return
     const to = backend
     if (view === 'bar') return watchShape(root, BAR, (solids, held) => void to.setBarShape(solids, held).catch(() => {}))
-    return watchShape(root, CARD, (solids) => void to.setCardShape(solids).catch(() => {}))
+    return watchShape(root, CARD, (solids, held) => void to.setCardShape(solids, held).catch(() => {}))
   })
 </script>
 

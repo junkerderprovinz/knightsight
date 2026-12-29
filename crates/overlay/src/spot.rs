@@ -2,7 +2,7 @@
 //! they stay on their spot when the window moves and grow along on a denser screen. A region
 //! has a density of one.
 
-use crate::colour::{ACCENT, AREA, INK, PIN, Rgb};
+use crate::colour::{AREA, INK, MARK, PIN, Rgb};
 use crate::{Bounds, Mark, Rect};
 
 /// The most marks one note holds, one letter each.
@@ -50,7 +50,7 @@ impl Mark {
         match self {
             Mark::Pin { .. } => PIN,
             Mark::Area(_) => AREA,
-            Mark::Element(..) => ACCENT,
+            Mark::Element(..) => MARK,
             Mark::Drawing(_) => INK,
         }
     }
@@ -73,17 +73,23 @@ pub fn label(number: u32, mark: usize, count: usize) -> String {
     if count == 1 { number.to_string() } else { format!("{number}{}", char::from(b'a' + mark as u8)) }
 }
 
+/// Where a mark's badge stands, as on the web pinboard: a flag whose lower left corner is on a
+/// pin's spot, or near the top right corner of the box `r`. It stays inside the share, past which
+/// nothing is drawn.
+pub fn badge(r: Rect, pin: bool, label: &str, area: Rect, k: f32) -> Rect {
+    let px = |v: f32| (v * k).round() as i32;
+    let (width, height, ring) = (px(24.0_f32.max(14.0 + 7.5 * label.chars().count() as f32)), px(24.0), px(2.0));
+    let (x, y) = if pin { (r.x, r.y) } else { (r.right() - px(6.0), r.y + px(6.0)) };
+    let x = x.min(area.right() - width - ring).max(area.x + ring);
+    let y = (y - height).min(area.bottom() - height - ring).max(area.y + ring);
+    Rect::new(x, y, width, height)
+}
+
 /// Whether a click picks a mark drawn in `r`: its badge, or its box too unless that is left free
 /// for marking the elements inside it.
-pub fn hits(r: Rect, (x, y): (i32, i32), k: f32, boxes: bool) -> bool {
-    let pin = r.width == 0 && r.height == 0;
-    let reach = if pin { 14.0 } else { 13.0 } * k;
-    let (dx, dy) = ((x - r.x) as f32, (y - r.y) as f32);
-    if dx * dx + dy * dy <= reach * reach {
-        return true;
-    }
+pub fn hits(r: Rect, badge: Rect, (x, y): (i32, i32), k: f32, boxes: bool) -> bool {
     let grow = (3.0 * k) as i32;
-    boxes && !pin && Rect::new(r.x - grow, r.y - grow, r.width + 2 * grow, r.height + 2 * grow).contains(x, y)
+    badge.contains(x, y) || boxes && !r.is_empty() && Rect::new(r.x - grow, r.y - grow, r.width + 2 * grow, r.height + 2 * grow).contains(x, y)
 }
 
 #[cfg(test)]
@@ -143,30 +149,47 @@ mod tests {
         assert_eq!(label(1, 25, 26), "1z");
     }
 
+    const SHARE: Rect = Rect { x: 0, y: 0, width: 800, height: 600 };
+
+    #[test]
+    fn a_badge_flags_a_pins_spot_and_the_top_right_corner_of_a_box() {
+        assert_eq!(badge(Rect::new(100, 100, 0, 0), true, "3", SHARE, 1.0), Rect::new(100, 76, 24, 24));
+        assert_eq!(badge(Rect::new(100, 100, 200, 100), false, "12b", SHARE, 1.0), Rect::new(294, 82, 37, 24));
+    }
+
+    #[test]
+    fn a_badge_stays_inside_the_share() {
+        assert_eq!(badge(Rect::new(600, 0, 200, 40), false, "3", SHARE, 1.0), Rect::new(774, 2, 24, 24));
+        assert_eq!(badge(Rect::new(0, 599, 0, 0), true, "3", SHARE, 1.0), Rect::new(2, 574, 24, 24));
+    }
+
     #[test]
     fn a_click_on_the_badge_picks_a_mark() {
         let r = Rect::new(100, 100, 200, 100);
-        assert!(hits(r, (110, 105), 1.0, false));
-        assert!(!hits(r, (200, 150), 1.0, false));
+        let badge = badge(r, false, "1", SHARE, 1.0);
+        assert!(hits(r, badge, (300, 90), 1.0, false));
+        assert!(!hits(r, badge, (200, 150), 1.0, false));
     }
 
     #[test]
     fn a_click_inside_the_box_picks_it_only_where_boxes_count() {
         let r = Rect::new(100, 100, 200, 100);
-        assert!(hits(r, (200, 150), 1.0, true));
-        assert!(hits(r, (302, 150), 1.0, true));
-        assert!(!hits(r, (310, 150), 1.0, true));
+        let badge = badge(r, false, "1", SHARE, 1.0);
+        assert!(hits(r, badge, (200, 150), 1.0, true));
+        assert!(hits(r, badge, (302, 150), 1.0, true));
+        assert!(!hits(r, badge, (310, 150), 1.0, true));
     }
 
     #[test]
     fn a_pin_is_picked_on_its_badge_alone() {
         let pin = Rect::new(100, 100, 0, 0);
-        assert!(hits(pin, (110, 108), 1.0, true));
-        assert!(!hits(pin, (115, 110), 1.0, true));
+        let badge = badge(pin, true, "1", SHARE, 1.0);
+        assert!(hits(pin, badge, (110, 90), 1.0, true));
+        assert!(!hits(pin, badge, (110, 102), 1.0, true));
     }
 
     #[test]
     fn badges_grow_with_the_screen_scale() {
-        assert!(hits(Rect::new(100, 100, 0, 0), (120, 110), 2.0, false));
+        assert_eq!(badge(Rect::new(100, 100, 0, 0), true, "1", SHARE, 2.0), Rect::new(100, 52, 48, 48));
     }
 }

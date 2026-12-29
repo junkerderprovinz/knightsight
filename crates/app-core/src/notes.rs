@@ -138,7 +138,8 @@ impl Note {
     pub fn view(id: u32, text: &str, author: &str, marks: &[Mark]) -> snapshot::Note {
         let kind = marks.first().map_or(SpotKind::Pin, Mark::kind);
         let strokes = (kind == SpotKind::Drawing).then(|| marks.iter().map(|m| m.strokes().len() as u32).sum());
-        snapshot::Note { id, text: text.into(), author: author.into(), spots: marks.len() as u32, kind, strokes }
+        let spots = marks.iter().map(|mark| snapshot::Spot { kind: mark.kind(), name: mark.element().map(|e| e.shown.clone()).filter(|name| !name.is_empty()) }).collect();
+        snapshot::Note { id, text: text.into(), author: author.into(), spots, kind, strokes }
     }
 }
 
@@ -390,7 +391,7 @@ mod tests {
     #[test]
     fn the_page_names_a_note_by_its_first_mark_and_counts_the_strokes_of_a_drawing() {
         let note = Note::view(7, "Here", "Sam", &[drawing(&[1.0, 2.0]), Mark::pin(1.0, 1.0)]);
-        assert_eq!((note.kind, note.spots, note.strokes), (SpotKind::Drawing, 2, Some(2)));
+        assert_eq!((note.kind, note.spots.len(), note.strokes), (SpotKind::Drawing, 2, Some(2)));
         assert_eq!(Note::view(8, "", "", &[Mark::pin(1.0, 1.0)]).strokes, None);
     }
 

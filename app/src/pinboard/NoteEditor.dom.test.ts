@@ -11,13 +11,13 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver
 
 let editor: ReturnType<typeof mount> | undefined
-let backend: { undoStroke: ReturnType<typeof vi.fn>; saveNote: ReturnType<typeof vi.fn>; dropNote: ReturnType<typeof vi.fn> }
+let backend: { undoStroke: ReturnType<typeof vi.fn>; deleteNote: ReturnType<typeof vi.fn>; saveNote: ReturnType<typeof vi.fn>; dropNote: ReturnType<typeof vi.fn> }
 
-const DRAWING: Note = { id: 7, text: '', author: 'Sam', spots: 1, kind: 'drawing', strokes: 3 }
+const DRAWING: Note = { id: 7, text: '', author: 'Sam', spots: [{ kind: 'drawing' }], kind: 'drawing', strokes: 3 }
 
-function show(note: Note): HTMLTextAreaElement {
-  backend = { undoStroke: vi.fn(async () => {}), saveNote: vi.fn(async () => {}), dropNote: vi.fn(async () => {}) }
-  editor = mount(NoteEditor, { target: document.body, props: { note, number: null, act: (call) => void call(backend as unknown as Backend) } })
+function show(note: Note, saved = false): HTMLTextAreaElement {
+  backend = { undoStroke: vi.fn(async () => {}), deleteNote: vi.fn(async () => {}), saveNote: vi.fn(async () => {}), dropNote: vi.fn(async () => {}) }
+  editor = mount(NoteEditor, { target: document.body, props: { note, title: 'Checkout page', saved, act: (call) => void call(backend as unknown as Backend) } })
   flushSync()
   return document.querySelector('textarea')!
 }
@@ -82,6 +82,21 @@ describe('the note editor', () => {
     type(field, ' Move this up ')
     press(field, 'Enter', { ctrlKey: true })
     expect(backend.saveNote).toHaveBeenCalledWith(7, 'Move this up', 'Sam')
+  })
+
+  it('deletes a saved note on the second click only', () => {
+    show(DRAWING, true)
+    const button = document.querySelector<HTMLElement>('.pb-foot button')!
+    button.click()
+    flushSync()
+    expect(backend.deleteNote).not.toHaveBeenCalled()
+    button.click()
+    expect(backend.deleteNote).toHaveBeenCalledWith(7)
+  })
+
+  it('offers to delete only a note that was saved', () => {
+    show({ ...DRAWING, kind: 'pin', strokes: undefined })
+    expect(document.querySelectorAll('.pb-foot button')).toHaveLength(2)
   })
 
   it('closes the note on Escape', () => {

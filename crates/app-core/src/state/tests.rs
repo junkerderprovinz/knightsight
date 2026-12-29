@@ -72,7 +72,7 @@ fn fetch(app: &App) -> Value {
 fn a_new_app_shows_the_idle_state() {
     let s = App::new("1.2.0", Desk::Unsupported).snapshot();
     assert_eq!((s.version.as_str(), s.picking, s.target, s.shared, s.working, s.error, s.preview), ("1.2.0", false, None, false, None, None, None));
-    assert_eq!((s.pinboard.tool, s.pinboard.pen_width, s.pinboard.colour.as_str()), (Some(Tool::Mark), 5, ""));
+    assert_eq!((s.pinboard.tool, s.pinboard.pen_width, s.pinboard.colour.as_str()), (Some(Tool::Mark), 5, "blue"));
     assert_eq!(s.desk, Desk::Unsupported);
 }
 
@@ -282,7 +282,7 @@ fn what_1x_left_unreadable_keeps_the_defaults() {
     let mut app = App::new("1.2.0", Desk::Absent);
     app.carry_over(&legacy("chartreuse", "99"));
     let board = app.snapshot().pinboard;
-    assert_eq!((board.colour.as_str(), board.pen_width), ("", 5));
+    assert_eq!((board.colour.as_str(), board.pen_width), ("blue", 5));
 }
 
 #[test]
@@ -290,7 +290,7 @@ fn a_spot_begins_a_new_note_named_by_the_number_it_will_get() {
     let mut app = pinboard();
     app.on_pinboard(began(overlay::Mark::Area(overlay::Bounds { x: 1.0, y: 2.0, width: 30.0, height: 40.0 })), none);
     let editing = app.snapshot().pinboard.editing.unwrap();
-    assert_eq!((editing.id, editing.kind, editing.spots, editing.text.as_str()), (1, SpotKind::Area, 1, ""));
+    assert_eq!((editing.id, editing.kind, editing.spots.len(), editing.text.as_str()), (1, SpotKind::Area, 1, ""));
 }
 
 #[test]
@@ -305,9 +305,9 @@ fn shift_adds_spots_to_the_open_note_and_a_plain_spot_starts_over() {
     let mut app = pinboard();
     app.on_pinboard(began(pin_at(1.0, 1.0)), none);
     app.on_pinboard(Event::Added(overlay::Mark::Area(overlay::Bounds { x: 1.0, y: 2.0, width: 3.0, height: 4.0 })), none);
-    assert_eq!(app.snapshot().pinboard.editing.unwrap().spots, 2);
+    assert_eq!(app.snapshot().pinboard.editing.unwrap().spots.len(), 2);
     app.on_pinboard(began(pin_at(5.0, 5.0)), none);
-    assert_eq!(app.snapshot().pinboard.editing.unwrap().spots, 1);
+    assert_eq!(app.snapshot().pinboard.editing.unwrap().spots.len(), 1);
 }
 
 #[test]
@@ -316,7 +316,7 @@ fn a_note_holds_at_most_one_spot_per_letter() {
     for i in 0..40 {
         app.on_pinboard(Event::Added(pin_at(i as f32, 1.0)), none);
     }
-    assert_eq!(app.snapshot().pinboard.editing.unwrap().spots, MOST_MARKS as u32);
+    assert_eq!(app.snapshot().pinboard.editing.unwrap().spots.len(), MOST_MARKS);
 }
 
 #[test]
@@ -326,7 +326,7 @@ fn the_pen_goes_on_with_the_drawing_being_made() {
     app.on_pinboard(Event::Drew(line(40.0)), none);
     app.on_pinboard(Event::Drew(line(80.0)), none);
     let editing = app.snapshot().pinboard.editing.unwrap();
-    assert_eq!((editing.kind, editing.spots, editing.strokes), (SpotKind::Drawing, 1, Some(3)));
+    assert_eq!((editing.kind, editing.spots.len(), editing.strokes), (SpotKind::Drawing, 1, Some(3)));
 }
 
 #[test]
@@ -336,7 +336,7 @@ fn a_drawing_added_with_shift_takes_the_strokes_that_follow() {
     app.on_pinboard(Event::Added(drawing(0.0)), none);
     app.on_pinboard(Event::Drew(line(40.0)), none);
     let editing = app.snapshot().pinboard.editing.unwrap();
-    assert_eq!((editing.kind, editing.spots, editing.strokes), (SpotKind::Pin, 2, None));
+    assert_eq!((editing.kind, editing.spots.len(), editing.strokes), (SpotKind::Pin, 2, None));
     assert_eq!(app.draft().unwrap().marks[1].strokes().len(), 2);
 }
 
@@ -415,7 +415,7 @@ fn going_to_a_note_opens_it_and_saving_changes_it_in_place() {
     app.save_note(first, "One, changed", "Kim");
     let notes = app.snapshot().pinboard.notes;
     assert_eq!(notes.len(), 2);
-    assert_eq!((notes[0].text.as_str(), notes[0].author.as_str(), notes[0].spots), ("One, changed", "Kim", 2));
+    assert_eq!((notes[0].text.as_str(), notes[0].author.as_str(), notes[0].spots.len()), ("One, changed", "Kim", 2));
 }
 
 #[test]
@@ -642,4 +642,11 @@ fn the_core_coming_back_leaves_no_error_behind() {
     app.set_reachable(false);
     app.set_reachable(true);
     assert_eq!(app.snapshot().error, None);
+}
+
+#[test]
+fn saving_a_note_puts_the_tool_down() {
+    let mut app = pinboard();
+    pin(&mut app, "Here");
+    assert_eq!(app.snapshot().pinboard.tool, None);
 }

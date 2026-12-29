@@ -80,13 +80,22 @@ pub enum SpotKind {
     Drawing,
 }
 
+/// One spot a note points at.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Spot {
+    pub kind: SpotKind,
+    /// What the share calls the marked element, in the person's words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
 /// A note as the page lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Note {
     pub id: u32,
     pub text: String,
     pub author: String,
-    pub spots: u32,
+    pub spots: Vec<Spot>,
     pub kind: SpotKind,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub strokes: Option<u32>,
@@ -108,6 +117,7 @@ pub struct Pinboard {
     pub pen_width: u32,
     pub notes: Vec<Note>,
     pub list_open: bool,
+    pub marks_hidden: bool,
     pub editing: Option<Note>,
     pub sent: Option<Sent>,
     pub fetched: bool,
@@ -192,10 +202,11 @@ mod tests {
                 open: false,
                 tool: Some(Tool::Mark),
                 low: true,
-                colour: String::new(),
+                colour: "blue".into(),
                 pen_width: 5,
                 notes: Vec::new(),
                 list_open: false,
+                marks_hidden: false,
                 editing: None,
                 sent: None,
                 fetched: false,
@@ -218,8 +229,8 @@ mod tests {
             "working": null,
             "clicked": null,
             "pinboard": {
-                "open": false, "tool": "mark", "low": true, "colour": "", "penWidth": 5, "notes": [], "listOpen": false,
-                "editing": null, "sent": null, "fetched": false, "waiting": 0
+                "open": false, "tool": "mark", "low": true, "colour": "blue", "penWidth": 5, "notes": [], "listOpen": false,
+                "marksHidden": false, "editing": null, "sent": null, "fetched": false, "waiting": 0
             },
             "desk": { "state": "absent" },
             "error": null,
@@ -283,8 +294,9 @@ mod tests {
 
     #[test]
     fn a_drawing_note_counts_its_strokes() {
-        let note = Note { id: 4, text: "Here".into(), author: "Sam".into(), spots: 1, kind: SpotKind::Drawing, strokes: Some(3) };
-        assert_eq!(serde_json::to_value(note).unwrap(), json!({"id": 4, "text": "Here", "author": "Sam", "spots": 1, "kind": "drawing", "strokes": 3}));
+        let spots = vec![Spot { kind: SpotKind::Drawing, name: None }];
+        let note = Note { id: 4, text: "Here".into(), author: "Sam".into(), spots, kind: SpotKind::Drawing, strokes: Some(3) };
+        assert_eq!(serde_json::to_value(note).unwrap(), json!({"id": 4, "text": "Here", "author": "Sam", "spots": [{"kind": "drawing"}], "kind": "drawing", "strokes": 3}));
     }
 
     #[test]

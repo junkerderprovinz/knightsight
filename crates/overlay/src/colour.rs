@@ -10,8 +10,9 @@ pub const NEUTRAL: Rgb = Rgb(141, 136, 128);
 pub const WHITE: Rgb = Rgb(255, 255, 255);
 pub const BLACK: Rgb = Rgb(0, 0, 0);
 
-/// The marks take the colours of the web pinboard: an element in the accent, a pin orange, an
-/// area violet and a drawing in the pen's pink.
+/// The marks take the colours of the web pinboard: an element blue, a pin orange, an area violet
+/// and a drawing in the pen's pink.
+pub const MARK: Rgb = Rgb(29, 153, 243);
 pub const PIN: Rgb = WARNING;
 pub const AREA: Rgb = Rgb(165, 110, 255);
 pub const INK: Rgb = Rgb(238, 83, 150);
@@ -41,14 +42,28 @@ pub struct Theme {
     pub edge: Rgb,
     pub text: Rgb,
     pub secondary: Rgb,
+    pub board: Board,
+}
+
+/// The web pinboard's surfaces, which its badges and bubbles stand on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Board {
+    pub surface: Rgb,
+    pub edge: Rgb,
+    pub text: Rgb,
+    pub secondary: Rgb,
+    /// The blue as text on the surface.
+    pub blue: Rgb,
 }
 
 impl Theme {
     pub fn new(dark: bool) -> Theme {
         if dark {
-            Theme { surface: Rgb(28, 26, 23), edge: Rgb(78, 73, 66), text: Rgb(240, 236, 228), secondary: Rgb(190, 184, 173) }
+            let board = Board { surface: Rgb(38, 38, 38), edge: Rgb(57, 57, 57), text: Rgb(244, 244, 244), secondary: Rgb(198, 198, 198), blue: MARK };
+            Theme { surface: Rgb(28, 26, 23), edge: Rgb(78, 73, 66), text: Rgb(240, 236, 228), secondary: Rgb(190, 184, 173), board }
         } else {
-            Theme { surface: WHITE, edge: Rgb(210, 205, 197), text: Rgb(24, 22, 19), secondary: Rgb(86, 81, 73) }
+            let board = Board { surface: WHITE, edge: Rgb(209, 209, 209), text: Rgb(22, 22, 22), secondary: Rgb(82, 82, 82), blue: MARK.mix(BLACK, 0.45) };
+            Theme { surface: WHITE, edge: Rgb(210, 205, 197), text: Rgb(24, 22, 19), secondary: Rgb(86, 81, 73), board }
         }
     }
 }

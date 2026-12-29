@@ -77,6 +77,8 @@ pub struct App {
     bar_low: bool,
     settings: Settings,
     list_open: bool,
+    /// Whether the marks of the saved notes are off the share for now.
+    marks_hidden: bool,
     sent: Option<Sent>,
     notes: Notes,
     draft: Option<Draft>,
@@ -116,6 +118,7 @@ impl App {
             bar_low: true,
             settings,
             list_open: false,
+            marks_hidden: false,
             sent: None,
             notes,
             draft: None,
@@ -155,10 +158,11 @@ impl App {
                 open: self.open,
                 tool: self.tool,
                 low: self.bar_low,
-                colour: self.settings.bar_colour.clone().unwrap_or_default(),
+                colour: self.settings.bar_colour.clone().unwrap_or_else(|| "blue".into()),
                 pen_width: self.pen_width(),
                 notes: self.notes.views(),
                 list_open: self.list_open,
+                marks_hidden: self.marks_hidden,
                 editing,
                 sent: self.sent,
                 fetched: self.sent.is_some() && self.lock_rounds().fetched(),
@@ -391,6 +395,14 @@ impl App {
         }
     }
 
+    pub fn toggle_marks(&mut self) {
+        self.marks_hidden = !self.marks_hidden;
+    }
+
+    pub fn marks_hidden(&self) -> bool {
+        self.marks_hidden
+    }
+
     /// What the person did on the pinboard's surface. `shot` is the share as it looks, taken
     /// only for a note just begun. Returns whether the open note's card takes the keyboard, as
     /// it does once its marks changed, so what is typed next lands in the note.
@@ -460,6 +472,8 @@ impl App {
             }
         }
         self.draft = None;
+        // A tool left in hand would turn the next plain click into another note.
+        self.tool = None;
     }
 
     pub fn delete_note(&mut self, id: u32) {

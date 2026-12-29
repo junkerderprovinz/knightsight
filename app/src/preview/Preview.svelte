@@ -92,7 +92,7 @@
   }
 
   .preview-side {
-    flex: 1 1 66rem;
+    flex: 1 1 80rem;
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
@@ -145,7 +145,7 @@
     inset-inline: 0;
     bottom: 0;
     display: flex;
-    justify-content: center;
+    height: 35rem;
   }
 
   .preview-card {

@@ -23,13 +23,13 @@ export function solidsOf(elements: Iterable<Element>, passes: (el: Element) => b
   return solids
 }
 
-/** The bar, which comes first so the core can place it, and what it opens. */
-export const BAR = '.bar, .pinboard-cards > *'
+/** The bar, which comes first so the core can place it, and what it opens. The room above it
+ *  lets the mouse through, and only what stands in it takes the mouse. */
+export const BAR = '#pb-bar, .pb-widths, .pb-colours, .pb-room'
 /** The note's card, which comes first so the core can place it. */
 export const CARD = '.note-card'
 
-// The page's own boxes and whatever GlimStone lifts into the body, such as the
-// colour popover, a tooltip or the approve window.
+// The page's own boxes and whatever GlimStone lifts into the body, such as a tooltip.
 function solidsOfPage(app: Element, own: string): Solid[] {
   const drawn = app.querySelectorAll(own)
   const lifted = [...document.body.children].filter((el) => el !== app && el.tagName !== 'SCRIPT')

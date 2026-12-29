@@ -12,16 +12,13 @@ const USED = [
   'IconBitcoin',
   'IconBrowser',
   'IconClose',
-  'IconConfirm',
   'IconCopy',
   'IconCornerRound',
   'IconCornerSoft',
   'IconCornerSquare',
   'IconDesktop',
   'IconDiscord',
-  'IconExport',
   'IconEye',
-  'IconForward',
   'IconGear',
   'IconGithub',
   'IconGlyphsFilled',
@@ -43,12 +40,8 @@ const USED = [
   'IconMotionWild',
   'IconNote',
   'IconPayPal',
-  'IconPencil',
-  'IconPin',
   'IconPlay',
   'IconRetry',
-  'IconSave',
-  'IconSendTest',
   'IconSignIn',
   'IconStop',
   'IconSun',
@@ -56,13 +49,10 @@ const USED = [
   'IconTabLook',
   'IconThemeSystem',
   'IconTrash',
-  'IconUndo',
-  'IconViewList',
 ]
 
-// GlimStone has nothing for choosing a region or marking an element, so these
-// are drawn here in its manner: a solid shape on the 24-unit grid and a line
-// drawing with Lucide's stroke.
+// GlimStone has nothing for choosing a region, so this one is drawn here in its
+// manner: a solid shape on the 24-unit grid and a line drawing with Lucide's stroke.
 const DRAWN = [
   {
     name: 'IconRegion',
@@ -72,16 +62,6 @@ const DRAWN = [
     },
     line: {
       svg: '<path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /><path d="M10.5 3h3" /><path d="M10.5 21h3" /><path d="M3 10.5v3" /><path d="M21 10.5v3" />',
-    },
-  },
-  {
-    name: 'IconMark',
-    filled: {
-      viewBox: '0 0 24 24',
-      svg: '<path d="M3 3h4.5v2.3H5.3v2.2H3Zm13.5 0H21v4.5h-2.3V5.3h-2.2ZM3 16.5h2.3v2.2h2.2V21H3Zm7-13.5h4v2.3h-4ZM3 10h2.3v4H3Zm7 8.7h1.5V21H10Z" /><path d="M11.3 10.2a.8.8 0 0 0-1.1 1.1l4.4 10.5a.8.8 0 0 0 1.5-.1l1.2-4 4-1.2a.8.8 0 0 0 .1-1.5Z" />',
-    },
-    line: {
-      svg: '<path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" /><path d="M5 3a2 2 0 0 0-2 2" /><path d="M19 3a2 2 0 0 1 2 2" /><path d="M5 21a2 2 0 0 1-2-2" /><path d="M9 3h1" /><path d="M9 21h2" /><path d="M14 3h1" /><path d="M3 9v1" /><path d="M21 9v2" /><path d="M3 14v1" />',
     },
   },
 ]

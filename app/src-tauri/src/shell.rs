@@ -37,16 +37,18 @@ const PREVIEW_EVERY: u32 = 4;
 const PREVIEW_BOX: (u32, u32) = (640, 400);
 
 pub const BAR: &str = "bar";
-const BAR_SIZE: (f64, f64) = (1160.0, 560.0);
+/// Wide enough for the bar with every label in German. Its page drops the labels where the window
+/// is narrower.
+const BAR_SIZE: (f64, f64) = (1280.0, 560.0);
 /// Where the bar stands in its window until its page reports it.
-const BAR_GUESS: Solid = Solid { x: 8.0, y: 512.0, width: 1000.0, height: 40.0 };
+const BAR_GUESS: Solid = Solid { x: 40.0, y: 488.0, width: 1200.0, height: 56.0 };
 /// How often the bar asks whether the pointer is over something it draws.
 const HOVER: Duration = Duration::from_millis(30);
 
 pub const CARD: &str = "card";
 const CARD_SIZE: (f64, f64) = (520.0, 480.0);
 /// Where the card stands in its window until its page reports it, about where a new note's does.
-const CARD_GUESS: Solid = Solid { x: 16.0, y: 16.0, width: 464.0, height: 280.0 };
+const CARD_GUESS: Solid = Solid { x: 16.0, y: 16.0, width: 380.0, height: 260.0 };
 
 pub struct Shell {
     app: Mutex<App>,
@@ -72,8 +74,14 @@ pub struct Shell {
     bar_held: AtomicBool,
     /// Whether the note's card shows, read apart from `shown` as `bar_open` is.
     card_open: AtomicBool,
-    /// What the card's page draws, the card itself first.
+    /// What the card's page draws.
     card_solids: Mutex<Vec<Solid>>,
+    /// The card itself within its window.
+    card_box: Mutex<Solid>,
+    /// Whether a button is held on the card.
+    card_held: AtomicBool,
+    /// Whether the person dragged the card, which then stays there until another note opens.
+    card_dragged: AtomicBool,
 }
 
 /// What the page, the overlay and the bar were last given.
@@ -134,6 +142,9 @@ impl Shell {
             bar_held: AtomicBool::new(false),
             card_open: AtomicBool::new(false),
             card_solids: Mutex::new(Vec::new()),
+            card_box: Mutex::new(CARD_GUESS),
+            card_held: AtomicBool::new(false),
+            card_dragged: AtomicBool::new(false),
         });
 
         let listener = shell.clone();
@@ -209,6 +220,10 @@ impl Shell {
             self.bar(open, chosen);
             shown.bar = open;
         }
+        let editing = |snapshot: &Snapshot| snapshot.pinboard.editing.as_ref().map(|note| note.id);
+        if shown.snapshot.as_ref().and_then(editing) != editing(&snapshot) {
+            self.card_dragged.store(false, Ordering::SeqCst);
+        }
         if shown.card != card {
             self.card(card);
             shown.card = card;
@@ -256,16 +271,23 @@ impl Shell {
 
     /// The pinboard's tools and list live in a window of their own over the share.
     fn bar(&self, open: bool, chosen: Option<Share>) {
-        let Some(window) = self.over_share(BAR, "bar", BAR_SIZE) else { return };
+        let (width, height) = chosen.map_or(BAR_SIZE, |share| self.bar_size(share));
+        let Some(window) = self.over_share(BAR, "bar", (width, height)) else { return };
         if !open {
             let _ = window.hide();
             return;
         }
-        let _ = window.set_size(LogicalSize::new(BAR_SIZE.0, BAR_SIZE.1));
+        let _ = window.set_size(LogicalSize::new(width, height));
         if let Some(share) = chosen {
             self.place_bar(&window, share);
         }
         let _ = window.show();
+    }
+
+    fn bar_size(&self, share: Share) -> (f64, f64) {
+        let area = Platform::area(share);
+        let Some(monitor) = self.handle.monitor_from_point(f64::from(area.x), f64::from(area.y)).ok().flatten() else { return BAR_SIZE };
+        (BAR_SIZE.0.min(f64::from(monitor.work_area().size.width) / monitor.scale_factor()), BAR_SIZE.1)
     }
 
     /// Puts the bar's window where the bar in it stands right over the share, and tells whether
@@ -296,10 +318,12 @@ impl Shell {
             return;
         };
         let Some(window) = self.over_share(CARD, "card", CARD_SIZE) else { return };
-        let card = lock(&self.card_solids).first().copied().unwrap_or(CARD_GUESS);
-        let work = self.work_at(spot.x, spot.y).unwrap_or(spot);
-        let (x, y) = bar::card_window(spot, card, window.scale_factor().unwrap_or(1.0), work);
-        let _ = window.set_position(PhysicalPosition::new(x, y));
+        if !self.card_dragged.load(Ordering::SeqCst) {
+            let card = *lock(&self.card_box);
+            let work = self.work_at(spot.x, spot.y).unwrap_or(spot);
+            let (x, y) = bar::card_window(spot, card, window.scale_factor().unwrap_or(1.0), work);
+            let _ = window.set_position(PhysicalPosition::new(x, y));
+        }
         if !window.is_visible().unwrap_or(false) {
             self.card_open.store(true, Ordering::SeqCst);
             let _ = window.show();
@@ -307,10 +331,25 @@ impl Shell {
         }
     }
 
-    pub fn set_card_shape(&self, solids: Vec<Solid>) {
+    pub fn set_card_shape(&self, solids: Vec<Solid>, held: bool) {
+        let card = solids.first().copied();
         *lock(&self.card_solids) = solids;
+        self.card_held.store(held, Ordering::SeqCst);
+        let (Some(card), false) = (card, held) else { return };
+        *lock(&self.card_box) = card;
         let spot = lock(&self.shown).card;
         self.card(spot);
+    }
+
+    pub fn card_moved(&self) {
+        if self.card_held.load(Ordering::SeqCst) {
+            self.card_dragged.store(true, Ordering::SeqCst);
+        }
+    }
+
+    pub fn reset_bar(&self) {
+        lock(&self.spot).reset();
+        self.settle_bar();
     }
 
     pub fn bar_moved(&self, to: PhysicalPosition<i32>, scale: f64) {
@@ -332,6 +371,10 @@ impl Shell {
         self.bar_held.store(held, Ordering::SeqCst);
         let (Some(bar), false) = (bar, held) else { return };
         *lock(&self.bar_box) = bar;
+        self.settle_bar();
+    }
+
+    fn settle_bar(&self) {
         let (Some(window), Some(share)) = (self.handle.get_webview_window(BAR), *lock(&self.chosen)) else { return };
         if let Some(low) = self.place_bar(&window, share) {
             self.update(|app| app.set_bar_low(low));

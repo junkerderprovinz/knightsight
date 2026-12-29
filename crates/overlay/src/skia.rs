@@ -164,20 +164,20 @@ impl Canvas {
         self.fill(Rect::from_xywh(r.x, r.y, r.width, r.height).map(PathBuilder::from_rect), argb, FillRule::Winding);
     }
 
-    pub fn stroke_rect(&mut self, r: Area, argb: u32, width: f32, dashed: bool) {
-        let mut line = stroke(width, false);
-        if dashed {
-            line.dash = StrokeDash::new(vec![3.0 * width, width], 0.0);
-        }
-        self.outline(Rect::from_xywh(r.x, r.y, r.width, r.height).map(PathBuilder::from_rect), argb, &line);
+    pub fn stroke_rect(&mut self, r: Area, argb: u32, width: f32) {
+        self.outline(Rect::from_xywh(r.x, r.y, r.width, r.height).map(PathBuilder::from_rect), argb, &stroke(width, false));
     }
 
     pub fn fill_round(&mut self, r: Area, radius: f32, argb: u32) {
         self.fill(rounded(r, radius), argb, FillRule::Winding);
     }
 
-    pub fn stroke_round(&mut self, r: Area, radius: f32, argb: u32, width: f32) {
-        self.outline(rounded(r, radius), argb, &stroke(width, false));
+    pub fn stroke_round(&mut self, r: Area, radius: f32, argb: u32, width: f32, dashed: bool) {
+        let mut line = stroke(width, false);
+        if dashed {
+            line.dash = StrokeDash::new(vec![3.0 * width, 3.0 * width], 0.0);
+        }
+        self.outline(rounded(r, radius), argb, &line);
     }
 
     pub fn fill_circle(&mut self, (cx, cy): (f32, f32), radius: f32, argb: u32) {

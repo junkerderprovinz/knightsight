@@ -135,9 +135,28 @@ export function deskView(lang: Lang, desk: Desk): DeskView {
   }
 }
 
-/** What a note's row in the list says about the spot it points at. */
-export function spotText(lang: Lang, note: Note): string {
-  if (note.spots > 1) return translate(lang, 'note.spots', { count: note.spots })
-  if (note.kind === 'drawing') return plural(lang, 'note.drawing', note.strokes ?? 1)
-  return translate(lang, `note.${note.kind}`)
+/** A line for each spot of a note, by the element's name where the share has one. */
+export function spotLines(lang: Lang, note: Note): string[] {
+  return note.spots.map(({ kind, name }) => {
+    if (name) return name
+    return kind === 'drawing' ? plural(lang, 'note.drawing', note.strokes ?? 1) : translate(lang, `note.${kind}`)
+  })
+}
+
+const PLACED = { mark: 'note.placed', pin: 'note.pinned', area: 'note.framed', drawing: 'note.drawn' } as const
+
+/** How much the open note marks so far. */
+export function placed(lang: Lang, note: Note): string {
+  const same = note.spots.every((spot) => spot.kind === note.kind)
+  if (!same) return plural(lang, 'note.placed', note.spots.length)
+  return plural(lang, PLACED[note.kind], note.kind === 'drawing' ? (note.strokes ?? 1) : note.spots.length)
+}
+
+/** The notes as text to paste somewhere else. */
+export function notesText(lang: Lang, title: string, notes: Note[]): string {
+  const parts = notes.map((note) => {
+    const lines = spotLines(lang, note).map((line) => `- ${line}`)
+    return [`## ${translate(lang, 'note.title', { number: note.id })}`, lines.join('\n'), note.text].join('\n\n')
+  })
+  return [`# ${title}`, ...parts].join('\n\n')
 }

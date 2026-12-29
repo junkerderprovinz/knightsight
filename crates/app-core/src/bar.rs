@@ -70,6 +70,10 @@ impl Spot {
         }
     }
 
+    pub fn reset(&mut self) {
+        self.offset = None;
+    }
+
     pub fn dragged(&mut self, to: (i32, i32), area: Rect) {
         self.offset = Some((to.0 - area.x, to.1 - area.y));
     }
@@ -106,6 +110,14 @@ mod tests {
         spot.dragged((420, 600), SHARE);
         let moved_share = Rect { x: 200, y: 80, ..SHARE };
         assert_eq!(spot.place(moved_share, BAR, Some(SCREEN)), (520, 630));
+    }
+
+    #[test]
+    fn a_dragged_bar_goes_back_to_the_bottom_of_the_share() {
+        let mut spot = Spot::default();
+        spot.dragged((420, 600), SHARE);
+        spot.reset();
+        assert_eq!(spot.place(SHARE, BAR, Some(SCREEN)), (300, 678));
     }
 
     #[test]

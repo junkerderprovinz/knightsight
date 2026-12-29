@@ -35,12 +35,17 @@ export type Tool = 'mark' | 'pin' | 'area' | 'pen'
 
 export type SpotKind = 'mark' | 'pin' | 'area' | 'drawing'
 
+export interface Spot {
+  kind: SpotKind
+  /** What the share calls the marked element, in the person's words. */
+  name?: string
+}
+
 export interface Note {
   id: number
   text: string
   author: string
-  /** How many spots on the share the note points at. */
-  spots: number
+  spots: Spot[]
   /** What the first spot is, which names the note in the list. */
   kind: SpotKind
   /** For a drawing, its strokes. */
@@ -58,12 +63,14 @@ export interface Pinboard {
   tool: Tool | null
   /** Whether the bar stands in the lower half of the screen, so what it opens goes up. */
   low: boolean
-  /** A GlimStone hue name, or '' for the plain bar. */
+  /** The name the core keeps for the bar's colour, '' for grey. */
   colour: string
   /** In the share's own pixels, 1 to 24. */
   penWidth: number
   notes: Note[]
   listOpen: boolean
+  /** Whether the marks of the saved notes are off the share for now. */
+  marksHidden: boolean
   /** The note being written, until it is saved or dropped. */
   editing: Note | null
   /** What went out last, until the share ends. */
@@ -121,7 +128,10 @@ export interface Backend {
   setTool(tool: Tool): Promise<void>
   setBarColour(colour: string): Promise<void>
   setPenWidth(width: number): Promise<void>
+  /** Puts a dragged bar back at the bottom of the share. */
+  resetBar(): Promise<void>
   toggleNoteList(): Promise<void>
+  toggleMarks(): Promise<void>
   saveNote(id: number, text: string, author: string): Promise<void>
   deleteNote(id: number): Promise<void>
   undoStroke(id: number): Promise<void>
@@ -136,7 +146,7 @@ export interface Backend {
   setBarShape(solids: Solid[], held: boolean): Promise<void>
   /** The boxes the note card's window draws, the card itself first, so the
    *  core can place the card and let the mouse through everywhere else. */
-  setCardShape(solids: Solid[]): Promise<void>
+  setCardShape(solids: Solid[], held: boolean): Promise<void>
   /** The name 1.x put on new notes, '' where it kept none. */
   legacyName(): Promise<string>
 
@@ -177,10 +187,11 @@ export function idleSnapshot(version: string): Snapshot {
       open: false,
       tool: 'mark',
       low: true,
-      colour: '',
+      colour: 'blue',
       penWidth: 5,
       notes: [],
       listOpen: false,
+      marksHidden: false,
       editing: null,
       sent: null,
       fetched: false,

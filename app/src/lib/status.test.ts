@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { idleSnapshot, type Snapshot, type Target } from './backend/types'
-import { actionText, controls, deskView, spotText, status } from './status'
+import { idleSnapshot, type Note, type Snapshot, type Target } from './backend/types'
+import { actionText, controls, deskView, notesText, placed, spotLines, status } from './status'
 
 const window: Target = { kind: 'window', title: 'Editor', width: 800, height: 600 }
 
@@ -154,10 +154,24 @@ describe('deskView', () => {
   })
 })
 
-describe('spotText', () => {
-  it('counts spots and strokes', () => {
-    expect(spotText('en', { id: 1, text: '', author: '', spots: 3, kind: 'pin' })).toBe('3 spots')
-    expect(spotText('de', { id: 1, text: '', author: '', spots: 1, kind: 'drawing', strokes: 1 })).toBe('Zeichnung, 1 Strich')
-    expect(spotText('en', { id: 1, text: '', author: '', spots: 1, kind: 'area' })).toBe('Area')
+describe('the words for a note', () => {
+  const button: Note = { id: 2, text: 'Too small', author: '', spots: [{ kind: 'mark', name: 'Pay, button' }, { kind: 'pin' }], kind: 'mark' }
+  const drawing: Note = { id: 5, text: 'Move it here', author: '', spots: [{ kind: 'drawing' }], kind: 'drawing', strokes: 3 }
+
+  it('names each spot, by its element where there is one', () => {
+    expect(spotLines('en', button)).toEqual(['Pay, button', 'Pin'])
+    expect(spotLines('de', drawing)).toEqual(['Zeichnung, 3 Striche'])
+  })
+
+  it('counts what the note marks in the words of its tool', () => {
+    expect(placed('en', drawing)).toBe('3 strokes drawn')
+    expect(placed('de', { ...drawing, spots: [{ kind: 'pin' }], kind: 'pin' })).toBe('1 Nadel gesetzt')
+    expect(placed('en', button)).toBe('2 spots marked')
+  })
+
+  it('copies the notes with their numbers and spots', () => {
+    expect(notesText('en', 'Checkout page', [button, drawing])).toBe(
+      '# Checkout page\n\n## Note 2\n\n- Pay, button\n- Pin\n\nToo small\n\n## Note 5\n\n- Drawing, 3 strokes\n\nMove it here',
+    )
   })
 })

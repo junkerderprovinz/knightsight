@@ -116,12 +116,13 @@ impl App {
                 number: draft.note.unwrap_or_else(|| self.next_note()),
                 marks: marks(&draft.marks),
                 unsaved: saved.is_none_or(|note| note.marks != draft.marks),
+                fresh: draft.note.is_none(),
             }
         });
         Some(overlay::Pinboard {
             tool: self.tool_in_hand().map(Into::into),
             pen_width: self.pen_width() as f32,
-            notes: self.notes().iter().map(|note| overlay::Note { number: note.number, marks: marks(&note.marks) }).collect(),
+            notes: if self.marks_hidden() { Vec::new() } else { self.notes().iter().map(|note| overlay::Note { number: note.number, text: note.text.clone(), marks: marks(&note.marks) }).collect() },
             open,
             words: lang.words(),
         })
@@ -210,16 +211,29 @@ mod tests {
     #[test]
     fn the_surface_carries_tool_pen_saved_notes_and_the_open_one() {
         let mut app = board();
-        app.set_tool(Tool::Pen);
-        app.set_pen_width(9.0);
         app.on_pinboard(Event::Began(overlay::Mark::Pin { x: 1.0, y: 2.0 }), || None);
         app.save_note(1, "Saved", "");
+        app.set_tool(Tool::Pen);
+        app.set_pen_width(9.0);
         app.on_pinboard(Event::Began(overlay::Mark::Area(bounds(1.0, 1.0, 9.0, 9.0))), || None);
         let surface = app.surface(Lang::De).unwrap();
         assert_eq!((surface.tool, surface.pen_width), (Some(overlay::Tool::Pen), 9.0));
-        assert_eq!(surface.notes, [overlay::Note { number: 1, marks: vec![overlay::Mark::Pin { x: 1.0, y: 2.0 }] }]);
-        assert_eq!(surface.open, Some(overlay::OpenNote { number: 2, marks: vec![overlay::Mark::Area(bounds(1.0, 1.0, 9.0, 9.0))], unsaved: true }));
+        assert_eq!(surface.notes, [overlay::Note { number: 1, text: "Saved".into(), marks: vec![overlay::Mark::Pin { x: 1.0, y: 2.0 }] }]);
+        assert_eq!(surface.open, Some(overlay::OpenNote { number: 2, marks: vec![overlay::Mark::Area(bounds(1.0, 1.0, 9.0, 9.0))], unsaved: true, fresh: true }));
         assert_eq!(surface.words, Lang::De.words());
+    }
+
+    #[test]
+    fn hidden_marks_leave_the_surface_to_the_open_note() {
+        let mut app = board();
+        app.on_pinboard(Event::Began(overlay::Mark::Pin { x: 5.0, y: 6.0 }), || None);
+        app.save_note(1, "Saved", "");
+        app.toggle_marks();
+        assert!(app.surface(Lang::En).unwrap().notes.is_empty());
+        app.go_to_note(1);
+        assert_eq!(app.surface(Lang::En).unwrap().open.unwrap().number, 1);
+        app.toggle_marks();
+        assert_eq!(app.surface(Lang::En).unwrap().notes.len(), 1);
     }
 
     #[test]

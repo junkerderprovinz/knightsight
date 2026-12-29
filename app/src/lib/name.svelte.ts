@@ -11,6 +11,11 @@ function stored(): string | null {
 /** The name that goes on new notes, kept on this device. */
 export const savedName = $state({ value: stored() ?? '' })
 
+// The panel, the bar and the note's card are pages of their own that share one storage.
+globalThis.addEventListener?.('storage', (event) => {
+  if (event.key === KEY) savedName.value = event.newValue ?? ''
+})
+
 export function setName(name: string): void {
   savedName.value = name
   try {

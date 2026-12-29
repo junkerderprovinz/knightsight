@@ -47,9 +47,9 @@ const REGION: Target = { kind: 'region', title: 'Region 960 x 540', width: 960, 
 const SCREEN: Target = { kind: 'screen', title: 'Screen 1 (2560 x 1440)', width: 2560, height: 1440, screen: 1 }
 
 const SAMPLE_NOTES: Note[] = [
-  { id: 1, text: 'The Pay button jumps down when the toast shows up.', author: 'Sam', spots: 1, kind: 'mark' },
-  { id: 2, text: 'This should say "Sign in", not "Login".', author: 'Sam', spots: 1, kind: 'pin' },
-  { id: 3, text: 'Too much space between the price and the total.', author: 'Sam', spots: 2, kind: 'area' },
+  { id: 1, text: 'The Pay button jumps down when the toast shows up.', author: 'Sam', spots: [{ kind: 'mark', name: 'Pay, button' }], kind: 'mark' },
+  { id: 2, text: 'This should say "Sign in", not "Login".', author: 'Sam', spots: [{ kind: 'pin' }], kind: 'pin' },
+  { id: 3, text: 'Too much space between the price and the total.', author: 'Sam', spots: [{ kind: 'area' }, { kind: 'area' }], kind: 'area' },
 ]
 
 // A plain sketch of a web page, so the preview has something to show.
@@ -82,7 +82,7 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
   let s: Snapshot = { ...idleSnapshot(options.version ?? '1.2.0'), desk: deskState }
   const listeners = new Set<(snapshot: Snapshot) => void>()
   const pending = new Set<() => void>()
-  let nextId = 10
+  let nextId = 4
   let clicks = 0
 
   function click(): Click {
@@ -187,6 +187,10 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
     async setPenWidth(width: number) {
       board({ penWidth: Math.min(PEN_MAX, Math.max(PEN_MIN, Math.round(width))) })
     },
+    async resetBar() {},
+    async toggleMarks() {
+      board({ marksHidden: !s.pinboard.marksHidden })
+    },
     async toggleNoteList() {
       board({ listOpen: !s.pinboard.listOpen })
     },
@@ -195,7 +199,7 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
       if (!editing || editing.id !== id) return
       const saved = { ...editing, text, author }
       const known = s.pinboard.notes.some((n) => n.id === id)
-      board({ editing: null, notes: known ? s.pinboard.notes.map((n) => (n.id === id ? saved : n)) : [...s.pinboard.notes, saved] })
+      board({ editing: null, tool: null, notes: known ? s.pinboard.notes.map((n) => (n.id === id ? saved : n)) : [...s.pinboard.notes, saved] })
     },
     async deleteNote(id: number) {
       board({
@@ -269,7 +273,7 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
       const tool = s.pinboard.tool
       if (!tool) return
       const kind = tool === 'pen' ? 'drawing' : tool
-      board({ editing: { id: nextId++, text: '', author: '', spots: 1, kind, ...(kind === 'drawing' ? { strokes: 3 } : {}) } })
+      board({ editing: { id: nextId++, text: '', author: '', spots: [{ kind }], kind, ...(kind === 'drawing' ? { strokes: 3 } : {}) } })
     },
 
     scenario(name: Scenario) {
@@ -294,7 +298,7 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
         case 'pinboard':
           return set({ ...shared, pinboard: open })
         case 'editing':
-          return set({ ...shared, pinboard: { ...open, editing: { id: nextId++, text: '', author: 'Sam', spots: 1, kind: 'drawing', strokes: 2 } } })
+          return set({ ...shared, pinboard: { ...open, editing: { id: nextId++, text: '', author: 'Sam', spots: [{ kind: 'drawing' }], kind: 'drawing', strokes: 2 } } })
         case 'list':
           return set({ ...shared, pinboard: { ...open, listOpen: true } })
         case 'sent':

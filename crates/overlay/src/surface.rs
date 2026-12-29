@@ -4,6 +4,7 @@
 
 use knightsight_desk::marking::{self, Part};
 
+use crate::motion;
 use crate::spot::{self, MOST_MARKS};
 use crate::{Event, Key, Mark, Pinboard, Rect, Stroke, Tool};
 
@@ -11,8 +12,10 @@ use crate::{Event, Key, Mark, Pinboard, Rect, Stroke, Tool};
 const DRAG_START: f32 = 6.0;
 /// How long a reading of the elements stays fresh, since the window may change under the pinboard.
 const PARTS_AGE: f64 = 2000.0;
-/// How long the rings around a note's marks last when the shell asks to find it.
-pub const FLASH_SPAN: f64 = 900.0;
+/// One swell of a note's badges, in milliseconds, and how long they swell when the shell asks to
+/// find the note.
+const SWELL: f64 = 600.0;
+const FLASH_SPAN: f64 = 3.0 * SWELL;
 
 /// The keys the surface knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,11 +71,15 @@ enum Goes {
 pub struct Drawn {
     pub mark: Mark,
     pub label: String,
-    pub lit: bool,
+    pub badge: Rect,
+    /// Belongs to the note that is open.
+    pub open: bool,
     /// Without a tool in hand a box lets clicks through to the window under the pinboard.
     pub hollow: bool,
-    /// How far the rings of a flash have run, from 0 to 1.
-    pub halo: Option<f32>,
+    /// How large a flash makes the badge, 1 at rest.
+    pub swell: f32,
+    /// The note's words, which stand beside the badge.
+    pub bubble: Option<String>,
 }
 
 /// A card with a line or two beside the pointer.
@@ -116,7 +123,8 @@ pub struct Surface {
     draft: Option<Rect>,
     ink: Option<(Stroke, Goes)>,
     adding: bool,
-    hover: Option<u32>,
+    /// The saved mark under the pointer, by its note's number and its place in the note.
+    hover: Option<(u32, usize)>,
     flash: Option<(u32, f64)>,
 }
 
@@ -196,21 +204,26 @@ impl Surface {
         self.board.as_ref()?.open.as_ref().map(|o| o.marks.as_slice())
     }
 
-    fn mark_at(&self, marks: &[Mark], p: (i32, i32), boxes: bool) -> Option<usize> {
-        (0..marks.len())
-            .rev()
-            .find(|&m| marks[m].shows(self.area, self.density) && spot::hits(spot::to_screen(marks[m].bounds(), self.area, self.density), p, self.k, boxes))
+    fn badge(&self, mark: &Mark, label: &str) -> Rect {
+        spot::badge(spot::to_screen(mark.bounds(), self.area, self.density), mark.is_pin(), label, self.area, self.k)
     }
 
-    /// The note whose mark lies under the point. While marking elements, or with no tool, only a
-    /// badge counts, so what lies inside a box stays free.
-    fn note_at(&self, p: (i32, i32)) -> Option<u32> {
+    fn mark_at(&self, number: u32, marks: &[Mark], p: (i32, i32), boxes: bool) -> Option<usize> {
+        (0..marks.len()).rev().find(|&m| {
+            let badge = self.badge(&marks[m], &spot::label(number, m, marks.len()));
+            marks[m].shows(self.area, self.density) && spot::hits(spot::to_screen(marks[m].bounds(), self.area, self.density), badge, p, self.k, boxes)
+        })
+    }
+
+    /// The mark under the point, by its note's number and its place in the note. While marking
+    /// elements, or with no tool, only a badge counts, so what lies inside a box stays free.
+    fn note_at(&self, p: (i32, i32)) -> Option<(u32, usize)> {
         let board = self.board.as_ref()?;
         let boxes = matches!(board.tool, Some(Tool::Pin | Tool::Area));
         let open = board.open.as_ref();
         board.notes.iter().rev().find_map(|note| {
             let marks = open.filter(|o| o.number == note.number).map_or(&note.marks, |o| &o.marks);
-            self.mark_at(marks, p, boxes).map(|_| note.number)
+            self.mark_at(note.number, marks, p, boxes).map(|mark| (note.number, mark))
         })
     }
 
@@ -245,7 +258,7 @@ impl Surface {
             return self.ink(p);
         }
         if let Some(open) = open.filter(|_| self.adding) {
-            let Some(own) = self.mark_at(&open.marks, p, true) else {
+            let Some(own) = self.mark_at(open.number, &open.marks, p, true) else {
                 self.down = Some(p);
                 return Outcome::default();
             };
@@ -258,7 +271,7 @@ impl Surface {
             return Outcome::event(Event::FocusNote);
         }
         match self.note_at(p) {
-            Some(note) => Outcome::event(Event::Opened(note)),
+            Some((note, _)) => Outcome::event(Event::Opened(note)),
             None => {
                 self.down = Some(p);
                 Outcome::default()
@@ -284,7 +297,7 @@ impl Surface {
                 if open.is_some_and(|o| o.unsaved) {
                     return Outcome::event(Event::FocusNote);
                 }
-                if let Some(note) = self.note_at(p) {
+                if let Some((note, _)) = self.note_at(p) {
                     return Outcome::event(Event::Opened(note));
                 }
                 Goes::NewNote
@@ -417,20 +430,25 @@ impl Surface {
             self.flash = None;
         }
         let Some(board) = &self.board else { return Scene::default() };
-        let halo = |number: u32| self.flash.filter(|&(n, _)| n == number).map(|(_, start)| ((now - start) / FLASH_SPAN).min(1.0) as f32);
+        let swell = |number: u32| self.flash.filter(|&(n, _)| n == number).map_or(1.0, |(_, start)| swell((now - start) % SWELL / SWELL));
         let hollow = board.tool.is_none();
+        let shown = |mark: &&Mark| mark.shows(self.area, self.density);
         let mut marks = Vec::new();
-        let mut draw = |number: u32, those: &[Mark], lit: bool| {
-            for (i, mark) in those.iter().enumerate().filter(|(_, m)| m.shows(self.area, self.density)) {
-                marks.push(Drawn { mark: mark.clone(), label: spot::label(number, i, those.len()), lit, hollow, halo: halo(number) });
-            }
-        };
         let open = board.open.as_ref();
         for note in board.notes.iter().filter(|n| open.is_none_or(|o| o.number != n.number)) {
-            draw(note.number, &note.marks, self.hover == Some(note.number) || halo(note.number).is_some());
+            let first_pin = note.marks.iter().position(Mark::is_pin);
+            for (i, mark) in note.marks.iter().enumerate().filter(|(_, mark)| shown(mark)) {
+                let label = spot::label(note.number, i, note.marks.len());
+                let hovered = self.hover == Some((note.number, i));
+                let bubble = (hovered || first_pin == Some(i)).then(|| note.text.clone()).filter(|text| !text.is_empty());
+                marks.push(Drawn { mark: mark.clone(), badge: self.badge(mark, &label), label, open: false, hollow, swell: swell(note.number), bubble });
+            }
         }
         if let Some(open) = open {
-            draw(open.number, &open.marks, true);
+            for (i, mark) in open.marks.iter().enumerate().filter(|(_, mark)| shown(mark)) {
+                let label = if open.fresh { "+".to_owned() } else { spot::label(open.number, i, open.marks.len()) };
+                marks.push(Drawn { mark: mark.clone(), badge: self.badge(mark, &label), label, open: true, hollow, swell: swell(open.number), bubble: None });
+            }
         }
         let mut scene = Scene { veil: board.tool.is_some(), marks, draft: self.draft, ink: self.ink.as_ref().map(|(s, _)| s.clone()), ..Scene::default() };
         match (&self.parts, self.part) {
@@ -449,6 +467,12 @@ impl Surface {
         }
         scene
     }
+}
+
+// Up to half again as large at the middle of a swell and back.
+fn swell(t: f64) -> f32 {
+    let t = t as f32;
+    1.0 + 0.5 * if t < 0.5 { motion::ease(2.0 * t) } else { 1.0 - motion::ease(2.0 * t - 1.0) }
 }
 
 fn clamp(area: Rect, (x, y): (i32, i32)) -> (i32, i32) {
@@ -508,7 +532,7 @@ mod tests {
     }
 
     fn note(number: u32, marks: Vec<Mark>) -> Note {
-        Note { number, marks }
+        Note { number, text: format!("Note {number}"), marks }
     }
 
     fn area(x: f32, y: f32, width: f32, height: f32) -> Mark {
@@ -638,7 +662,7 @@ mod tests {
     #[test]
     fn the_pen_draws_on_into_the_open_notes_drawing() {
         let drawing = Mark::Drawing(vec![Stroke { width: 5.0, points: vec![(1.0, 1.0)] }]);
-        let open = OpenNote { number: 1, marks: vec![drawing], unsaved: true };
+        let open = OpenNote { number: 1, marks: vec![drawing], unsaved: true, fresh: false };
         let mut s = surface(Pinboard { open: Some(open), ..board(Some(Tool::Pen)) });
         s.press((200, 200), false);
         assert!(matches!(s.released((200, 200)).event, Some(Event::Drew(_))));
@@ -646,7 +670,7 @@ mod tests {
 
     #[test]
     fn the_pen_with_shift_adds_a_drawing_beside_the_other_marks() {
-        let open = OpenNote { number: 1, marks: vec![Mark::Pin { x: 5.0, y: 5.0 }], unsaved: false };
+        let open = OpenNote { number: 1, marks: vec![Mark::Pin { x: 5.0, y: 5.0 }], unsaved: false, fresh: false };
         let mut s = surface(Pinboard { open: Some(open), ..board(Some(Tool::Pen)) });
         s.press((300, 300), true);
         assert!(matches!(s.released((300, 300)).event, Some(Event::Added(Mark::Drawing(_)))));
@@ -663,8 +687,8 @@ mod tests {
     #[test]
     fn a_click_on_a_notes_badge_opens_it() {
         let mut s = surface(Pinboard { notes: vec![note(4, vec![area(100.0, 100.0, 200.0, 100.0)])], ..board(Some(Tool::Mark)) });
-        assert_eq!(click(&mut s, (202, 202), false).event, Some(Event::Opened(4)));
-        assert_eq!(s.cursor((202, 202)), Cursor::Hand);
+        assert_eq!(click(&mut s, (400, 190), false).event, Some(Event::Opened(4)));
+        assert_eq!(s.cursor((400, 190)), Cursor::Hand);
         assert_eq!(s.cursor((300, 250)), Cursor::Cross);
     }
 
@@ -683,31 +707,31 @@ mod tests {
 
     #[test]
     fn unsaved_words_send_a_stray_click_back_to_the_card() {
-        let open = OpenNote { number: 2, marks: vec![Mark::Pin { x: 5.0, y: 5.0 }], unsaved: true };
+        let open = OpenNote { number: 2, marks: vec![Mark::Pin { x: 5.0, y: 5.0 }], unsaved: true, fresh: false };
         let mut s = surface(Pinboard { open: Some(open), ..board(Some(Tool::Pin)) });
         assert_eq!(s.press((500, 500), false).event, Some(Event::FocusNote));
     }
 
     #[test]
     fn shift_adds_a_mark_to_the_open_note() {
-        let open = OpenNote { number: 2, marks: vec![Mark::Pin { x: 5.0, y: 5.0 }], unsaved: true };
+        let open = OpenNote { number: 2, marks: vec![Mark::Pin { x: 5.0, y: 5.0 }], unsaved: true, fresh: false };
         let mut s = surface(Pinboard { open: Some(open), ..board(Some(Tool::Pin)) });
         assert_eq!(click(&mut s, (500, 500), true).event, Some(Event::Added(Mark::Pin { x: 400.0, y: 400.0 })));
     }
 
     #[test]
     fn shift_on_one_of_its_marks_takes_it_away_but_never_the_last() {
-        let two = OpenNote { number: 2, marks: vec![Mark::Pin { x: 5.0, y: 5.0 }, Mark::Pin { x: 300.0, y: 300.0 }], unsaved: false };
+        let two = OpenNote { number: 2, marks: vec![Mark::Pin { x: 5.0, y: 5.0 }, Mark::Pin { x: 300.0, y: 300.0 }], unsaved: false, fresh: false };
         let mut s = surface(Pinboard { open: Some(two), ..board(Some(Tool::Pin)) });
-        assert_eq!(s.press((400, 400), true).event, Some(Event::Removed(1)));
-        let one = OpenNote { number: 2, marks: vec![Mark::Pin { x: 5.0, y: 5.0 }], unsaved: false };
+        assert_eq!(s.press((405, 390), true).event, Some(Event::Removed(1)));
+        let one = OpenNote { number: 2, marks: vec![Mark::Pin { x: 5.0, y: 5.0 }], unsaved: false, fresh: false };
         s.show(Some(Pinboard { open: Some(one), ..board(Some(Tool::Pin)) }));
-        assert!(s.press((105, 105), true).beep);
+        assert!(s.press((110, 110), true).beep);
     }
 
     #[test]
     fn a_note_holds_no_more_than_one_mark_per_letter() {
-        let full = OpenNote { number: 2, marks: vec![Mark::Pin { x: 700.0, y: 500.0 }; MOST_MARKS], unsaved: false };
+        let full = OpenNote { number: 2, marks: vec![Mark::Pin { x: 700.0, y: 500.0 }; MOST_MARKS], unsaved: false, fresh: false };
         let mut s = surface(Pinboard { open: Some(full), ..board(Some(Tool::Pin)) });
         let refused = click(&mut s, (150, 150), true);
         assert!(refused.beep);
@@ -717,9 +741,9 @@ mod tests {
     #[test]
     fn the_open_notes_marks_show_in_place_of_the_saved_ones() {
         let saved = note(2, vec![Mark::Pin { x: 5.0, y: 5.0 }]);
-        let open = OpenNote { number: 2, marks: vec![Mark::Pin { x: 5.0, y: 5.0 }, Mark::Pin { x: 50.0, y: 50.0 }], unsaved: true };
+        let open = OpenNote { number: 2, marks: vec![Mark::Pin { x: 5.0, y: 5.0 }, Mark::Pin { x: 50.0, y: 50.0 }], unsaved: true, fresh: false };
         let mut s = surface(Pinboard { notes: vec![saved, note(3, vec![Mark::Pin { x: 90.0, y: 90.0 }])], open: Some(open), ..board(None) });
-        let labels: Vec<(String, bool)> = s.scene(0.0).marks.into_iter().map(|d| (d.label, d.lit)).collect();
+        let labels: Vec<(String, bool)> = s.scene(0.0).marks.into_iter().map(|d| (d.label, d.open)).collect();
         assert_eq!(labels, [("3".to_owned(), false), ("2a".to_owned(), true), ("2b".to_owned(), true)]);
     }
 
@@ -740,19 +764,31 @@ mod tests {
     }
 
     #[test]
-    fn hovering_a_note_lights_its_marks() {
-        let mut s = surface(Pinboard { notes: vec![note(1, vec![Mark::Pin { x: 100.0, y: 100.0 }])], ..board(None) });
-        assert!(s.moved((200, 200)).redraw);
-        assert!(s.scene(0.0).marks[0].lit);
+    fn a_notes_words_stand_beside_its_first_pin_and_the_badge_under_the_pointer() {
+        let marks = vec![area(10.0, 50.0, 50.0, 50.0), Mark::Pin { x: 100.0, y: 100.0 }, Mark::Pin { x: 300.0, y: 300.0 }];
+        let mut s = surface(Pinboard { notes: vec![note(1, marks)], ..board(None) });
+        let bubbles = |s: &mut Surface| s.scene(0.0).marks.into_iter().map(|d| d.bubble.is_some()).collect::<Vec<_>>();
+        assert_eq!(bubbles(&mut s), [false, true, false]);
+        assert!(s.moved((410, 390)).redraw);
+        assert_eq!(bubbles(&mut s), [false, true, true]);
     }
 
     #[test]
-    fn a_flash_rings_the_notes_marks_and_runs_out() {
+    fn a_note_not_saved_yet_wears_a_plus() {
+        let open = OpenNote { number: 2, marks: vec![Mark::Pin { x: 5.0, y: 5.0 }], unsaved: true, fresh: true };
+        let mut s = surface(Pinboard { open: Some(open), ..board(None) });
+        let drawn = s.scene(0.0).marks.remove(0);
+        assert_eq!((drawn.label.as_str(), drawn.open, drawn.bubble), ("+", true, None));
+    }
+
+    #[test]
+    fn a_flash_swells_the_notes_badges_and_runs_out() {
         let mut s = surface(Pinboard { notes: vec![note(1, vec![Mark::Pin { x: 100.0, y: 100.0 }])], ..board(None) });
         s.flash(1, 1000.0);
         assert!(s.animating());
-        assert_eq!(s.scene(1450.0).marks[0].halo, Some(0.5));
-        assert_eq!(s.scene(2000.0).marks[0].halo, None);
+        assert_eq!(s.scene(1300.0).marks[0].swell, 1.5);
+        assert_eq!(s.scene(1600.0).marks[0].swell, 1.0);
+        assert_eq!(s.scene(2900.0).marks[0].swell, 1.0);
         assert!(!s.animating());
     }
 

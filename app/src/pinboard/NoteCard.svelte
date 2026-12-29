@@ -6,30 +6,25 @@
 
   const board = $derived(snap.pinboard)
   const note = $derived(board.open ? board.editing : null)
-
-  function noteNumber(id: number): number | null {
-    const at = board.notes.findIndex((n) => n.id === id)
-    return at < 0 ? null : at + 1
-  }
 </script>
 
 {#if note}
   <div class="note-room">
     <div class="note-card">
       {#key note.id}
-        <NoteEditor {note} number={noteNumber(note.id)} {act} />
+        <NoteEditor {note} title={snap.target?.title ?? ''} saved={board.notes.some((n) => n.id === note.id)} {act} />
       {/key}
     </div>
   </div>
 {/if}
 
 <style>
-  /* The card's badge stands out over its top edge, and the room keeps it in the window. */
+  /* Room for the card's shadow. */
   .note-room {
-    padding: var(--space-4);
+    padding: 16px;
   }
 
   .note-card {
-    width: 29rem;
+    width: 380px;
   }
 </style>

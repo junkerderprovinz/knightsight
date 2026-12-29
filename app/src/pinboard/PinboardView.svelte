@@ -1,64 +1,99 @@
 <script lang="ts">
-  import { Slider } from '@glimstone/svelte/Slider'
-  import { PEN_MAX, PEN_MIN, type Backend, type Snapshot } from '../lib/backend/types'
-  import { t } from '../lib/locale.svelte'
-  import ApproveWindow from './ApproveWindow.svelte'
+  import { untrack } from 'svelte'
+  import type { Backend, Snapshot, Tool } from '../lib/backend/types'
+  import { plural } from '../lib/i18n'
+  import { lang, t } from '../lib/locale.svelte'
+  import { TOOLS } from './kinds'
   import NoteList from './NoteList.svelte'
   import PinboardBar from './PinboardBar.svelte'
+  import Toasts, { type Toast } from './Toasts.svelte'
 
   let { snap, act }: { snap: Snapshot; act: (call: (b: Backend) => Promise<unknown>) => void } = $props()
 
   const board = $derived(snap.pinboard)
-  let asking = $state(false)
+  let toasts: Toast[] = $state([])
+  let nextToast = 0
+
+  function toast(text: string, ...actions: Toast['actions']): void {
+    toasts.push({ id: nextToast++, text, actions })
+  }
+
+  function send(): void {
+    if (board.notes.length === 0) toast(t('list.empty'))
+    else act((b) => b.sendNotes())
+  }
 
   function approve(): void {
-    if (board.notes.length === 0) act((b) => b.approve(false))
-    else asking = true
+    if (board.notes.length === 0) {
+      act((b) => b.approve(false))
+      return
+    }
+    toast(
+      plural(lang(), 'approve.question', board.notes.length),
+      { label: t('approve.along'), run: () => act((b) => b.approve(true)) },
+      { label: t('approve.only'), run: () => act((b) => b.approve(false)) },
+    )
   }
+
+  function keys(event: KeyboardEvent): void {
+    if (!board.open || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
+    const tool = event.key === 'Escape' ? board.tool : TOOLS.find((known) => known.key === event.key.toUpperCase())?.id
+    if (!tool) return
+    event.preventDefault()
+    act((b) => b.setTool(tool))
+  }
+
+  interface Seen {
+    tool: Tool | null
+    notes: number[]
+  }
+  let seen: Seen | null = null
+
+  // Says what just changed, whether it changed here, on the share or by a key.
+  function tell(now: Seen | null): void {
+    const before = seen
+    seen = now
+    if (!now) {
+      toasts = []
+      return
+    }
+    const added = before && now.notes.find((id) => !before.notes.includes(id))
+    const gone = before?.notes.filter((id) => !now.notes.includes(id)) ?? []
+    if (added) toast(t('note.saved', { number: added }))
+    else if (gone.length === 1) toast(t('note.deleted', { number: gone[0]! }))
+    else if (now.tool !== (before?.tool ?? null)) toast(t(now.tool ? `pinboard.${now.tool}Hint` : 'pinboard.off'))
+  }
+
+  $effect(() => {
+    const now = board.open ? { tool: board.tool, notes: board.notes.map((note) => note.id) } : null
+    untrack(() => tell(now))
+  })
 </script>
+
+<svelte:window onkeydown={keys} />
 
 {#if board.open}
   <div class={["pinboard", { "is-low": board.low }]}>
-    <PinboardBar {board} {act} onApprove={approve} />
-    <div class="pinboard-cards">
-      {#if board.tool === 'pen'}
-        <div class="pen-width">
-          <Slider
-            label={t('pinboard.penWidth')}
-            value={board.penWidth}
-            min={PEN_MIN}
-            max={PEN_MAX}
-            step={1}
-            format={(px) => `${px} px`}
-            onChange={(px) => act((b) => b.setPenWidth(px))}
-          />
-        </div>
-      {/if}
+    <PinboardBar {board} {act} onSend={send} onApprove={approve} />
+    <div class={["pb-room", { below: !board.low }]}>
       {#if board.listOpen}
-        <NoteList notes={board.notes} {act} />
+        <NoteList {board} title={snap.target?.title ?? ''} {act} {toast} onSend={send} onApprove={approve} />
       {/if}
+      <Toasts {toasts} onDone={(id) => (toasts = toasts.filter((toast) => toast.id !== id))} />
     </div>
   </div>
-{/if}
-
-{#if asking}
-  <ApproveWindow
-    onAnswer={(withNotes) => {
-      asking = false
-      act((b) => b.approve(withNotes))
-    }}
-    onClose={() => (asking = false)}
-  />
 {/if}
 
 <style>
   .pinboard {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-4);
+    align-items: center;
+    gap: 16px;
     box-sizing: border-box;
-    padding: var(--space-4);
+    width: 100%;
+    padding: 16px;
   }
 
   .pinboard.is-low {
@@ -67,22 +102,5 @@
 
   :global(html[data-view='bar']) .pinboard {
     height: 100vh;
-  }
-
-  .pen-width {
-    box-sizing: border-box;
-    flex: none;
-    width: 16rem;
-    padding: var(--space-4) var(--space-6);
-    border-radius: var(--radius-card);
-    background: var(--stone-surface);
-    box-shadow: var(--elevation-float);
-  }
-
-  .pinboard-cards {
-    display: flex;
-    align-items: flex-end;
-    min-height: 0;
-    gap: var(--space-4);
   }
 </style>
