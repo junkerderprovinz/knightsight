@@ -190,7 +190,8 @@ mod tests {
             clicked: None,
             pinboard: Pinboard {
                 open: false,
-                tool: Tool::Mark,
+                tool: Some(Tool::Mark),
+                low: true,
                 colour: String::new(),
                 pen_width: 5,
                 notes: Vec::new(),
@@ -217,7 +218,7 @@ mod tests {
             "working": null,
             "clicked": null,
             "pinboard": {
-                "open": false, "tool": "mark", "colour": "", "penWidth": 5, "notes": [], "listOpen": false,
+                "open": false, "tool": "mark", "low": true, "colour": "", "penWidth": 5, "notes": [], "listOpen": false,
                 "editing": null, "sent": null, "fetched": false, "waiting": 0
             },
             "desk": { "state": "absent" },

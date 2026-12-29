@@ -59,9 +59,8 @@ describe('the pinboard bar', () => {
   })
 
   it('shows no tool as chosen once every tool is put down', () => {
-    const toolbar = show({ tool: null })
-    expect(toolbar.querySelectorAll('[aria-pressed]')).toHaveLength(4)
-    expect(toolbar.querySelector('[aria-pressed="true"]')).toBeNull()
+    const tools = [...show({ tool: null }).querySelectorAll('.bar-tools button')]
+    expect(tools.map((tool) => tool.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false', 'false'])
   })
 
   it('takes a click without a move for a click', () => {
