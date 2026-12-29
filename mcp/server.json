@@ -1,0 +1,11 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.junkerderprovinz/knightsight",
+  "title": "KnightSight",
+  "description": "Show your assistant one window or region. It looks, clicks and types there and nowhere else.",
+  "repository": {
+    "url": "https://github.com/junkerderprovinz/knightsight",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/junkerderprovinz/knightsight#5-getting-started"
+}

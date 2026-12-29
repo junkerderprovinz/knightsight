@@ -1,0 +1,39 @@
+name: MCP registry
+
+# Lists the version in Cargo.toml in the official MCP registry. The entry leads to the README,
+# because the server only works beside the KnightSight app and is no package of its own.
+on:
+  workflow_call:
+  push:
+    branches: [mcp-registry]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Get the publisher
+        env:
+          VERSION: v1.8.57
+          SHA256: c007e0a40e2d147930cdfaa59183643c8107918a84bf11654fc965901a46530a
+        run: |
+          curl -fsSL -o publisher.tar.gz "https://github.com/modelcontextprotocol/registry/releases/download/$VERSION/mcp-publisher_linux_amd64.tar.gz"
+          echo "$SHA256  publisher.tar.gz" | sha256sum -c
+          tar xzf publisher.tar.gz mcp-publisher
+
+      - name: Publish the entry
+        run: |
+          set -eu
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          jq --arg version "$version" '.version = $version' mcp/server.json > server.json
+          ./mcp-publisher validate server.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish server.json

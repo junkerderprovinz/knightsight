@@ -107,6 +107,14 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  mcp-registry:
+    needs: publish
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/mcp-registry.yml
+
   # The Flatpak repository rebuilds from the newest release of every app and
   # would otherwise only see this one on its weekly run. A job of its own, so
   # an expired token cannot hold up the release.
