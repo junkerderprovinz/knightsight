@@ -193,6 +193,10 @@ The assistant can also run somewhere else, in a VM or on a server, and reach Kni
 
 That machine needs an SSH server, and the login has to work with a key, since the MCP server cannot type a password. If you switch between several machines, `KNIGHTSIGHT_SSH_MODULE` can name a module of your own instead. Its `desk()` returns `{ host, user }` or `null` and is asked before every call.
 
+### On Glama
+
+KnightSight is also [listed on Glama](https://glama.ai/mcp/servers/junkerderprovinz/knightsight).
+
 <br>
 
 <p><a id="6-building-from-source" href="#6-building-from-source"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/sections/6-building-from-source-dark.svg"><img src=".github/assets/sections/6-building-from-source.svg" alt="6. Building from source" width="100%"></picture></a></p>
