@@ -36,7 +36,7 @@
     "license": "AGPL-3.0-only",
     "homepage": "https://github.com/junkerderprovinz/knightsight",
     "category": "Utility",
-    "shortDescription": "Show your coding assistant one window, only that one",
+    "shortDescription": "MCP server that lets your agent do things in desktop apps by itself",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }
 }

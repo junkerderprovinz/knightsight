@@ -5,7 +5,7 @@
   <project_license>AGPL-3.0-only</project_license>
 
   <name>KnightSight</name>
-  <summary>Show your coding assistant one window, only that one</summary>
+  <summary>MCP server that lets your agent do things in desktop apps by itself</summary>
   <developer id="io.github.junkerderprovinz">
     <name>junkerderprovinz</name>
   </developer>
