@@ -30,7 +30,7 @@ const { Resvg } = require(`${groot}/@resvg/resvg-js`);
 const __dir = dirname(fileURLToPath(import.meta.url));
 
 const NAME = "KnightSight";
-const CLAIM = "Eyes on one window. Hands off the rest.";
+const CLAIM = "It does the clicking. You keep working.";
 const W = 1600, H = 500;
 const LOGO = 400;
 // Sizes and gaps shared by the banners of all repos.
