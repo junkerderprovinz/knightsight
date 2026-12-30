@@ -18,9 +18,9 @@
 <br>
 
 <p align="center">
-<b>Show your coding assistant one window. Only that one.</b><br>
+<b>Hand your agent the clicking and get on with your day.</b><br>
 <br>
-KnightSight is a small program for Windows, macOS and Linux. You click a window or drag a rectangle across the screen, and an assistant that speaks MCP can look at it, click in it and type into it. It sees nothing outside the frame, and nothing at all until it asks. Your mouse and keyboard stay with you the whole time, so you can get on with your own work while it pokes around.
+KnightSight is a small program for Windows, macOS and Linux that lets an assistant that speaks MCP work in desktop apps by itself. You say what you want done, and it looks, clicks and types its way through. On Windows it gets a hidden desk of its own, with its own mouse and keyboard, so yours stay free. You can also point it at a window you already have open, or at a part of the screen, and it sees nothing outside that frame.
 </p>
 
 <br>
