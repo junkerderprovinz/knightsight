@@ -25,7 +25,6 @@
   }
 
   const rows: ComponentRow[] = $derived([
-    { name: 'KnightSight', kind: 'part', version, repoUrl: REPO, hint: t('info.partCore') },
     { name: 'KnightSight MCP', kind: 'part', version, repoUrl: REPO, hint: t('info.partMcp') },
   ])
 </script>

@@ -286,7 +286,6 @@ export const en = {
   'info.cryptoNoTag': 'No destination tag and no memo needed.',
   'info.copy': 'Copy',
   'info.copied': 'Copied',
-  'info.partCore': 'The panel and the engine that shares your window.',
   'info.partMcp': 'Lets your assistant look, click and type in the share.',
 
   'preview.title': 'Preview states',
@@ -605,7 +604,6 @@ export const de: Strings = {
   'info.cryptoNoTag': 'Kein Destination Tag und kein Memo nötig.',
   'info.copy': 'Kopieren',
   'info.copied': 'Kopiert',
-  'info.partCore': 'Das Panel und der Kern, der dein Fenster freigibt.',
   'info.partMcp': 'Damit kann dein Assistent in der Freigabe schauen, klicken und tippen.',
 
   'preview.title': 'Zustände der Vorschau',

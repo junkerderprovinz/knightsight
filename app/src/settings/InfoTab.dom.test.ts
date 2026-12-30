@@ -59,6 +59,13 @@ describe('the Info tab', () => {
     expect(cards).toEqual(['InfoVersionCard', 'InfoComponentsCard', 'InfoHelpCard', 'InfoAboutCard'])
   })
 
+  it('names the app in the Version card and its parts in the Components card', () => {
+    show()
+    expect(card('InfoVersionCard').querySelector('.glim-version-app')?.textContent).toBe('KnightSight')
+    const parts = [...card('InfoComponentsCard').querySelectorAll('.glim-version-part')].map((p) => p.textContent)
+    expect(parts).toEqual(['KnightSight MCP', 'GlimStone'])
+  })
+
   it('reaches the issues and Discord through the backend', () => {
     show()
     const help = card('InfoHelpCard')
