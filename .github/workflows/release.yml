@@ -129,3 +129,21 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FLATPAK_DISPATCH_TOKEN }}
         run: gh api repos/junkerderprovinz/flatpak/dispatches -f event_type=release
+
+  itch-io:
+    needs: publish
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    uses: junkerderprovinz/junkerderprovinz/.github/workflows/itch-io.yml@77a7d8dc35435a0c1a1909ce45a3dc9b6e643c28 # main
+    with:
+      game: knightsight
+      files: |
+        windows-amd64 KnightSight.exe
+        windows-amd64-mcp-server knightsight-mcp.exe
+        windows-arm64 KnightSight-arm64.exe
+        windows-arm64-mcp-server knightsight-mcp-arm64.exe
+        mac-universal knightsight-macos-universal.zip
+        mac-mcp-server knightsight-mcp.mjs
+        linux-amd64 knightsight-linux-amd64.zip
+        linux-arm64 knightsight-linux-arm64.zip
+    secrets:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
