@@ -16,8 +16,8 @@
   "dependencies": {
     "@fontsource-variable/ibm-plex-sans": "6.0.0",
     "@fontsource-variable/noto-sans": "6.0.0",
-    "@glimstone/core": "5.4.8",
-    "@glimstone/svelte": "5.4.8",
+    "@glimstone/core": "5.4.10",
+    "@glimstone/svelte": "5.4.10",
     "@tauri-apps/api": "2.13.0"
   },
   "devDependencies": {
