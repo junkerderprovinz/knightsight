@@ -149,11 +149,14 @@ impl Started {
         loop {
             let wrong: Vec<_> = pids.iter().filter_map(|&pid| running(pid)).filter(|app| !app.isFinishedLaunching() || app.isHidden() == (app.processIdentifier() == pid)).collect();
             if wrong.is_empty() || Instant::now() > until {
-                return;
+                break;
             }
             for app in wrong {
                 if app.processIdentifier() == pid { app.unhide() } else { app.hide() };
             }
+            thread::sleep(Duration::from_millis(50));
+        }
+        while !macos::surface(pid) && Instant::now() < until {
             thread::sleep(Duration::from_millis(50));
         }
     }

@@ -92,6 +92,20 @@ pub fn raise(window: &AXUIElement) {
     unsafe { window.perform_action(&CFString::from_static_str("AXRaise")) };
 }
 
+/// Raises the windows of a program that has none on screen, and returns whether there is nothing
+/// left to raise. From macOS 26 on, unhiding alone can leave a program that was started hidden
+/// off screen.
+pub fn surface(pid: i32) -> bool {
+    let windows = windows_of(pid);
+    if windows.is_empty() || windows::visible().iter().any(|w| w.pid == pid) {
+        return true;
+    }
+    for window in windows.iter().rev() {
+        raise(window);
+    }
+    false
+}
+
 /// Presses the control of this window under the point, which works while other apps cover it.
 pub fn press(target: &WindowInfo, at: (i32, i32)) -> Answer {
     control_at(target, at).map_or(Answer::Untouched, |control| perform_press(&control))

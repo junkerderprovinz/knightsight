@@ -32,7 +32,7 @@ mod windows;
 #[cfg(target_os = "macos")]
 pub use alone::{Alone, Programs};
 #[cfg(target_os = "macos")]
-pub use ax::{Placing, activate, front_pid, place};
+pub use ax::{Placing, activate, front_pid, place, surface};
 #[cfg(target_os = "macos")]
 pub use capture::has_screenshots;
 #[cfg(target_os = "macos")]
