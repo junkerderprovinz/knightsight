@@ -84,6 +84,15 @@ jobs:
       - name: Test the Mac desk
         run: cargo test --locked -p knightsight-desk --test macos -- --ignored
 
+      # The runner's Firefox still counts as a download, and the first start would ask about it.
+      - name: Test the own desk
+        env:
+          PICTURES: ${{ github.workspace }}/e2e
+        run: |
+          mkdir -p e2e
+          sudo xattr -dr com.apple.quarantine /Applications/Firefox.app
+          cargo test --locked -p knightsight-tisch --test macos -- --ignored
+
       - name: Picture of the whole screen
         if: always()
         run: mkdir -p e2e && screencapture -x e2e/screen.png
