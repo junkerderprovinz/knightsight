@@ -33,6 +33,7 @@ impl DeskEvent {
             Event::Connected => Some(DeskEvent::Connected),
             Event::Shown(shown) => Some(DeskEvent::Shown(*shown)),
             Event::Disconnected { reason: DisconnectReason::LoginFailed, .. } => Some(DeskEvent::SignInFailed),
+            Event::Disconnected { reason: DisconnectReason::Fatal(_) | DisconnectReason::HostGone | DisconnectReason::Other { .. }, .. } => Some(DeskEvent::BrokeOff),
             Event::Disconnected { .. } => Some(DeskEvent::Ended),
         }
     }
@@ -48,6 +49,16 @@ mod tests {
         assert_eq!(Desk::from(Status { enabled: true, session: None, hosted: false }), Desk::Closed);
         assert_eq!(Desk::from(Status { enabled: true, session: Some(3), hosted: false }), Desk::Closed);
         assert_eq!(Desk::from(Status { enabled: true, session: Some(3), hosted: true }), Desk::Open { shown: false });
+    }
+
+    #[test]
+    fn a_desk_that_breaks_off_is_told_apart_from_one_that_was_ended() {
+        let gone = |reason| DeskEvent::of(&Event::Disconnected { reason, detail: None });
+        assert_eq!(gone(DisconnectReason::Other { code: 3335, extended: 0 }), Some(DeskEvent::BrokeOff));
+        assert_eq!(gone(DisconnectReason::Fatal(7)), Some(DeskEvent::BrokeOff));
+        assert_eq!(gone(DisconnectReason::HostGone), Some(DeskEvent::BrokeOff));
+        assert_eq!(gone(DisconnectReason::EndedRemotely), Some(DeskEvent::Ended));
+        assert_eq!(gone(DisconnectReason::Closed), Some(DeskEvent::Ended));
     }
 
     #[test]

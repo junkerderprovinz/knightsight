@@ -50,7 +50,9 @@ pub enum DeskEvent {
     /// Its window came onto the screen or was put away.
     Shown(bool),
     SignInFailed,
-    /// Closed by the person, cancelled at the password prompt or gone on its own.
+    /// The connection could not be made or was lost.
+    BrokeOff,
+    /// Closed by the person, cancelled at the password prompt or signed out.
     Ended,
 }
 
@@ -604,7 +606,8 @@ impl App {
             (Desk::Opening, DeskEvent::Connected) => Desk::Open { shown: false },
             (Desk::Open { .. }, DeskEvent::Shown(shown)) => Desk::Open { shown },
             (Desk::Opening | Desk::Open { .. }, DeskEvent::SignInFailed) => Desk::Failed { reason: DeskFailure::SignIn },
-            (Desk::Opening | Desk::Open { .. }, DeskEvent::Ended) => Desk::Closed,
+            (Desk::Opening, DeskEvent::BrokeOff) => Desk::Failed { reason: DeskFailure::Opening },
+            (Desk::Opening | Desk::Open { .. }, DeskEvent::BrokeOff | DeskEvent::Ended) => Desk::Closed,
             (desk, _) => desk,
         };
     }

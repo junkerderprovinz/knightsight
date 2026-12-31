@@ -561,7 +561,7 @@ impl Shell {
             return;
         }
         let Some(events) = self.platform.open_desk(&owner) else {
-            self.update(|app| app.on_desk(DeskEvent::Ended));
+            self.update(|app| app.on_desk(DeskEvent::BrokeOff));
             return;
         };
         let shell = self.clone();

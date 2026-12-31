@@ -652,6 +652,19 @@ fn a_wrong_password_is_named_and_the_desk_can_be_opened_again() {
 }
 
 #[test]
+fn a_desk_that_does_not_open_says_so_and_can_be_opened_again() {
+    let mut app = App::new("1.2.0", Desk::Closed);
+    app.open_desk();
+    app.on_desk(DeskEvent::BrokeOff);
+    assert_eq!(app.snapshot().desk, Desk::Failed { reason: DeskFailure::Opening });
+    assert!(!app.set_up_desk());
+    assert!(app.open_desk());
+    app.on_desk(DeskEvent::Connected);
+    app.on_desk(DeskEvent::BrokeOff);
+    assert_eq!(app.snapshot().desk, Desk::Closed);
+}
+
+#[test]
 fn a_desk_can_be_removed_after_a_wrong_password() {
     let mut app = App::new("1.2.0", Desk::Closed);
     app.open_desk();

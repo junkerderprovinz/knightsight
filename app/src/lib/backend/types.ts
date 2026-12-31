@@ -92,12 +92,13 @@ export type Desk =
   | { state: 'failed'; reason: DeskFailure }
 
 /** declined: the Windows prompt was turned down. signIn: the password was
- *  wrong, so the desk is set up and can be opened again. */
-export type DeskFailure = 'declined' | 'signIn' | 'unknown'
+ *  wrong. opening: the desk did not open for another reason. After both it is
+ *  still set up and can be opened again. */
+export type DeskFailure = 'declined' | 'signIn' | 'opening' | 'unknown'
 
 /** Whether the desk is set up but not open, so it can be opened or removed. */
 export function deskAtRest(desk: Desk): boolean {
-  return desk.state === 'closed' || (desk.state === 'failed' && desk.reason === 'signIn')
+  return desk.state === 'closed' || (desk.state === 'failed' && (desk.reason === 'signIn' || desk.reason === 'opening'))
 }
 
 export type ErrorCode = 'windowClosed' | 'capture' | 'unreachable'

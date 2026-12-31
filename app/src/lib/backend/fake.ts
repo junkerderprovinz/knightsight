@@ -26,6 +26,7 @@ export const SCENARIOS = [
   'deskShown',
   'deskFailed',
   'deskSignInFailed',
+  'deskOpeningFailed',
   'deskUnsupported',
 ] as const
 export type Scenario = (typeof SCENARIOS)[number]
@@ -333,6 +334,8 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
           return set({ desk: { state: 'failed', reason: 'declined' } })
         case 'deskSignInFailed':
           return set({ desk: { state: 'failed', reason: 'signIn' } })
+        case 'deskOpeningFailed':
+          return set({ desk: { state: 'failed', reason: 'opening' } })
         case 'deskUnsupported':
           return set({ desk: { state: 'unsupported' } })
       }

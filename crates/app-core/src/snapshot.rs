@@ -140,7 +140,7 @@ pub enum Desk {
 impl Desk {
     /// Whether it is set up but not open, so it can be opened or removed.
     pub fn is_at_rest(self) -> bool {
-        matches!(self, Desk::Closed | Desk::Failed { reason: DeskFailure::SignIn })
+        matches!(self, Desk::Closed | Desk::Failed { reason: DeskFailure::SignIn | DeskFailure::Opening })
     }
 }
 
@@ -151,6 +151,8 @@ pub enum DeskFailure {
     Declined,
     /// Windows did not take the password when the desk was opened.
     SignIn,
+    /// It is set up, but it did not open.
+    Opening,
     Unknown,
 }
 
@@ -300,6 +302,7 @@ mod tests {
         assert_eq!(serde_json::to_value(Desk::Open { shown: true }).unwrap(), json!({"state": "open", "shown": true}));
         assert_eq!(serde_json::to_value(Desk::Failed { reason: DeskFailure::Declined }).unwrap(), json!({"state": "failed", "reason": "declined"}));
         assert_eq!(serde_json::to_value(Desk::Failed { reason: DeskFailure::SignIn }).unwrap(), json!({"state": "failed", "reason": "signIn"}));
+        assert_eq!(serde_json::to_value(Desk::Failed { reason: DeskFailure::Opening }).unwrap(), json!({"state": "failed", "reason": "opening"}));
         assert_eq!(serde_json::to_value(ErrorCode::WindowClosed).unwrap(), json!("windowClosed"));
         assert_eq!(serde_json::to_value(ErrorCode::Unreachable).unwrap(), json!("unreachable"));
     }

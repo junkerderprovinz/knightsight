@@ -153,6 +153,12 @@ describe('deskView', () => {
     expect(view.line).toMatch(/^Die Abfrage von Windows wurde abgelehnt/)
   })
 
+  it('says that the desk did not open rather than that its setup failed', () => {
+    const opening = deskView('en', { state: 'failed', reason: 'opening' })
+    expect(opening.tone).toBe('fail')
+    expect(opening.line).toMatch(/^The desk didn't open/)
+  })
+
   it('says that a PIN does not sign in after a wrong password', () => {
     for (const lang of ['en', 'de'] as const) {
       const view = deskView(lang, { state: 'failed', reason: 'signIn' })

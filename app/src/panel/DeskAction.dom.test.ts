@@ -60,8 +60,8 @@ describe('the own desk buttons', () => {
     expect(names()).toContain(t('desk.show'))
   })
 
-  it('offer to open again after a wrong password', () => {
-    show({ state: 'failed', reason: 'signIn' })
+  it.each(['signIn', 'opening'] as const)('offer to open again after a failed attempt (%s)', (reason) => {
+    show({ state: 'failed', reason })
     expect(names()).toEqual([t('desk.remove'), t('desk.openButton')])
     press(t('desk.openButton'))
     expect(called).toEqual(['openDesk'])

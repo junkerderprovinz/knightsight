@@ -111,7 +111,7 @@ export interface DeskView {
   busy: boolean
 }
 
-const DESK_FAILED = { declined: 'desk.failedDeclined', signIn: 'desk.failedSignIn', unknown: 'desk.failedUnknown' } as const
+const DESK_FAILED = { declined: 'desk.failedDeclined', signIn: 'desk.failedSignIn', opening: 'desk.failedOpening', unknown: 'desk.failedUnknown' } as const
 
 export function deskView(lang: Lang, desk: Desk): DeskView {
   switch (desk.state) {
