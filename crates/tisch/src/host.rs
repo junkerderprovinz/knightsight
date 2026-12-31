@@ -171,18 +171,21 @@ fn run(owner: HWND, options: Options, events: Sender<Event>, ready: SyncSender<R
         };
         signal(Signal::FatalError(code));
     }
-    // Closing during the credential prompt can destroy the window inside the prompt's own loop.
-    if unsafe { IsWindow(Some(window)) }.as_bool() {
-        let mut msg = MSG::default();
-        while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
-            unsafe {
-                let _ = TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-        }
-    }
+    pump(window);
     STATE.set(None);
     unsafe { CoUninitialize() };
+}
+
+/// Runs until the window is gone. The credential prompt and the control run loops of their own,
+/// and a window destroyed inside one of them leaves no WM_QUIT for this one.
+fn pump(window: HWND) {
+    let mut msg = MSG::default();
+    while unsafe { IsWindow(Some(window)) }.as_bool() && unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
+        unsafe {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
 }
 
 fn connect(owner: HWND, window: HWND, options: &Options) -> Result<(), Error> {

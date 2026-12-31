@@ -1,5 +1,7 @@
 use super::*;
+use crate::session::DisconnectReason;
 use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
 use windows::Win32::Foundation::GENERIC_ALL;
 use windows::Win32::System::StationsAndDesktops::{CreateDesktopW, DESKTOP_CONTROL_FLAGS, SetThreadDesktop};
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -29,7 +31,7 @@ fn unseen(test: impl FnOnce(HWND, HWND, Receiver<Event>) + Send + 'static) {
     thread::spawn(run).join().unwrap();
 }
 
-fn pump() {
+fn drain() {
     let mut msg = MSG::default();
     while unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
         unsafe { DispatchMessageW(&msg) };
@@ -116,7 +118,7 @@ fn a_minimized_host_goes_back_to_its_parking_spot() {
     unseen(|window, _, told| {
         unsafe { SendMessageW(window, WM_SHOW_HOST, Some(WPARAM(1)), None) };
         let _ = unsafe { ShowWindow(window, SW_MINIMIZE) };
-        pump();
+        drain();
         assert_parked(window);
         assert_eq!(told.try_iter().last(), Some(Event::Shown(false)));
     });
@@ -128,7 +130,36 @@ fn closing_the_desk_takes_the_window_down() {
         with_state(|state| state.machine.handle(Signal::Open));
         unsafe { SendMessageW(window, WM_CLOSE_HOST, None, None) };
         assert!(!unsafe { IsWindow(Some(window)) }.as_bool());
-        let gone = Event::Disconnected { reason: crate::session::DisconnectReason::Closed, detail: None };
+        let gone = Event::Disconnected { reason: DisconnectReason::Closed, detail: None };
         assert_eq!(told.try_iter().collect::<Vec<_>>(), [gone]);
     });
+}
+
+/// Not on a desktop of its own, because the control refuses to connect there.
+#[test]
+fn closing_a_connecting_desk_ends_its_thread() {
+    let (done, ended) = channel();
+    thread::spawn(move || {
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.unwrap();
+        let window = create_frame(SESSION, "KnightSight: Own desk").unwrap();
+        let (view, control) = embed(window, SESSION).unwrap();
+        let rdp: IDispatch = control.cast().unwrap();
+        // An address nothing answers on keeps the control connecting.
+        auto::put(&rdp, "Server", &"192.0.2.1".into()).unwrap();
+        let advice = Some(advise(&control).unwrap());
+        let (events, told) = channel();
+        STATE.set(Some(State { window, owner: HWND::default(), view, shown: false, size: SESSION, machine: Machine::default(), events, control: Some(rdp.clone()), advice }));
+        place(window, parked(SESSION), false);
+        signal(Signal::Open);
+        signal(Signal::Credentials);
+        auto::call(&rdp, "Connect", &[]).unwrap();
+        drop((rdp, control));
+        unsafe { PostMessageW(Some(window), WM_CLOSE_HOST, WPARAM(0), LPARAM(0)) }.unwrap();
+        pump(window);
+        STATE.set(None);
+        unsafe { CoUninitialize() };
+        let _ = done.send(told.try_iter().last());
+    });
+    let last = ended.recv_timeout(Duration::from_secs(12)).expect("the thread goes on after its window is gone");
+    assert!(matches!(last, Some(Event::Disconnected { reason: DisconnectReason::Closed, .. })));
 }
