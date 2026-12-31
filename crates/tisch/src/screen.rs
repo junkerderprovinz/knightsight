@@ -11,6 +11,7 @@ use serde_json::Map;
 
 use crate::Error;
 use crate::setup::{firefox_args, firefox_candidates, firefox_prefs, is_url};
+use crate::startup;
 
 pub struct Screen(WindowsDesk);
 
@@ -57,7 +58,9 @@ pub fn run(program: &str, args: &[String], dir: Option<&str>) -> Result<u32, Str
     if let Some(dir) = dir {
         command.current_dir(dir);
     }
-    command.spawn().map(|child| child.id()).map_err(|err| format!("{program}: {err}"))
+    let child = command.spawn().map_err(|err| format!("{program}: {err}"))?;
+    startup::spare(child.id());
+    Ok(child.id())
 }
 
 /// The installed Firefox and the arguments that open `url` in the desk's own profile.

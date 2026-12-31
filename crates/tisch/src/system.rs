@@ -110,7 +110,7 @@ pub fn elevate(owner: HWND, exe: &Path, params: &str) -> Result<u32, Error> {
     Ok(code)
 }
 
-fn task_root() -> Result<ITaskFolder, Error> {
+pub fn task_root() -> Result<ITaskFolder, Error> {
     let service: ITaskService = unsafe { CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER) }?;
     let none = VARIANT::default();
     unsafe { service.Connect(&none, &none, &none, &none) }?;

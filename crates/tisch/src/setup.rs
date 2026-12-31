@@ -2,6 +2,7 @@
 //! Firefox needs there, and where the host window goes.
 
 use crate::wire::Sid;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// The logon task that starts the helper in every session of the user.
@@ -92,7 +93,7 @@ pub fn firefox_prefs() -> String {
     .collect()
 }
 
-/// The program a Run entry starts, lower-cased so it compares with a process's image path.
+/// The program a startup command starts, lower-cased so it compares with a process's image path.
 pub fn run_program(command: &str) -> Option<String> {
     let command = command.trim();
     let program = match command.strip_prefix('"') {
@@ -106,7 +107,79 @@ pub fn run_program(command: &str) -> Option<String> {
             }
         }
     };
-    (!program.is_empty()).then(|| program.to_lowercase())
+    (!program.is_empty()).then(|| program.to_lowercase().replace('/', r"\"))
+}
+
+/// A process of the child session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Process {
+    pub pid: u32,
+    pub parent: u32,
+    /// When it started, in any unit that grows. Tells apart two processes that got the same id.
+    pub started: u64,
+    /// The path of its program, lower-cased.
+    pub image: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    SignIn,
+    Agent,
+    Other,
+}
+
+/// Tells what the sign-in started in the child session from what the agent did. It remembers
+/// every process it was shown, since a launcher is often gone before its program turns up.
+pub struct SignIn {
+    programs: HashSet<String>,
+    helper: u32,
+    windows: String,
+    met: HashMap<u32, (u64, Origin)>,
+}
+
+impl SignIn {
+    /// `programs` are lower-cased paths, `helper` is the process that starts what the agent
+    /// asks for, and `windows` is the folder of Windows.
+    pub fn new(programs: HashSet<String>, helper: u32, windows: &str) -> Self {
+        SignIn { programs, helper, windows: format!("{}\\", windows.to_lowercase()), met: HashMap::new() }
+    }
+
+    /// Lets a process the agent started run on. Its program does too from here on, because some
+    /// programs start themselves anew through the shell, which leaves no trace of the agent.
+    pub fn wanted(&mut self, process: &Process) {
+        self.programs.remove(&process.image);
+        self.met.insert(process.pid, (process.started, Origin::Agent));
+    }
+
+    /// The processes to end, each one after the process that started it.
+    pub fn unwanted(&mut self, running: &[Process]) -> Vec<u32> {
+        let mut running: Vec<&Process> = running.iter().collect();
+        running.sort_by_key(|process| process.started);
+        running.into_iter().filter(|process| self.origin(process) == Origin::SignIn).map(|process| process.pid).collect()
+    }
+
+    fn origin(&mut self, process: &Process) -> Origin {
+        if let Some(&(started, origin)) = self.met.get(&process.pid)
+            && started == process.started
+        {
+            return origin;
+        }
+        let parent = self.met.get(&process.parent).filter(|(started, _)| *started <= process.started).map(|&(_, origin)| origin);
+        if process.parent == self.helper || parent == Some(Origin::Agent) {
+            self.wanted(process);
+            return Origin::Agent;
+        }
+        let from_sign_in = parent == Some(Origin::SignIn) || self.programs.contains(&process.image);
+        let origin = if from_sign_in && !self.is_spared(&process.image) { Origin::SignIn } else { Origin::Other };
+        self.met.insert(process.pid, (process.started, origin));
+        origin
+    }
+
+    // Hardware vendors keep their tray programs in the driver store inside the Windows folder.
+    fn is_spared(&self, image: &str) -> bool {
+        let of_windows = image.strip_prefix(&self.windows).is_some_and(|rest| !rest.starts_with(r"system32\driverstore\"));
+        of_windows || image.rsplit('\\').next().is_some_and(|name| name.starts_with("knightsight"))
+    }
 }
 
 /// Whether a page starts with a scheme such as `https:` or `about:`. Firefox reads an argument

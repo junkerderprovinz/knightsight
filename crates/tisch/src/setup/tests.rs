@@ -117,5 +117,117 @@ fn a_run_entry_names_its_program_quoted_or_not() {
     assert_eq!(run_program(r"C:\Program Files\Sir Booh\SirBooh.EXE -minimized").as_deref(), Some(r"c:\program files\sir booh\sirbooh.exe"));
     assert_eq!(run_program(r"C:\Program Files\Tools\tray.exe").as_deref(), Some(r"c:\program files\tools\tray.exe"));
     assert_eq!(run_program(r#"rundll32.exe "C:\Windows\shell.dll",Start"#).as_deref(), Some("rundll32.exe"));
+    assert_eq!(run_program("C:/Program Files/Corsair/cuepkg.exe").as_deref(), Some(r"c:\program files\corsair\cuepkg.exe"));
     assert_eq!(run_program("   "), None);
+}
+
+const HELPER: u32 = 100;
+const EXPLORER: u32 = 200;
+const SCHEDULER: u32 = 300;
+
+const TRAY: &str = r"C:\Program Files\Tools\tray.exe";
+const POWERTOYS: &str = r"C:\Users\me\AppData\Local\PowerToys\PowerToys.exe";
+
+fn process(pid: u32, parent: u32, started: u64, image: &str) -> Process {
+    Process { pid, parent, started, image: image.to_lowercase() }
+}
+
+fn sign_in(programs: &[&str]) -> SignIn {
+    let programs = programs.iter().map(|p| p.to_lowercase()).collect();
+    SignIn::new(programs, HELPER, r"C:\Windows")
+}
+
+#[test]
+fn a_program_from_the_sign_in_is_ended_and_others_run_on() {
+    let mut sign_in = sign_in(&[r"C:\Program Files (x86)\hide.me VPN\Hide.me.exe"]);
+    let running = [
+        process(EXPLORER, 1, 5, r"C:\Windows\explorer.exe"),
+        process(10, EXPLORER, 20, r"C:\Program Files (x86)\hide.me VPN\Hide.me.exe"),
+        process(11, EXPLORER, 21, r"C:\Program Files\Mozilla Firefox\firefox.exe"),
+    ];
+    assert_eq!(sign_in.unwanted(&running), [10]);
+}
+
+#[test]
+fn what_a_sign_in_program_starts_is_ended_after_it() {
+    let mut sign_in = sign_in(&[POWERTOYS]);
+    let running = [
+        process(12, 11, 22, r"C:\Users\me\AppData\Local\PowerToys\PowerToys.Settings.exe"),
+        process(11, 10, 21, r"C:\Users\me\AppData\Local\PowerToys\PowerToys.FancyZones.exe"),
+        process(10, SCHEDULER, 20, POWERTOYS),
+    ];
+    assert_eq!(sign_in.unwanted(&running), [10, 11, 12]);
+}
+
+#[test]
+fn a_child_that_turns_up_after_its_parent_has_gone_is_ended_too() {
+    let mut sign_in = sign_in(&[r"C:\Program Files\Discord\Update.exe"]);
+    assert_eq!(sign_in.unwanted(&[process(10, EXPLORER, 20, r"C:\Program Files\Discord\Update.exe")]), [10]);
+    assert_eq!(sign_in.unwanted(&[process(11, 10, 21, r"C:\Program Files\Discord\app\Discord.exe")]), [11]);
+}
+
+#[test]
+fn a_process_older_than_its_parent_is_not_that_parents_child() {
+    let mut sign_in = sign_in(&[TRAY]);
+    let running = [process(10, EXPLORER, 20, TRAY), process(11, 10, 15, r"C:\Program Files\Tools\other.exe")];
+    assert_eq!(sign_in.unwanted(&running), [10]);
+}
+
+#[test]
+fn a_process_id_handed_on_does_not_carry_its_fate_along() {
+    let mut sign_in = sign_in(&[TRAY]);
+    assert_eq!(sign_in.unwanted(&[process(10, EXPLORER, 20, TRAY)]), [10]);
+    let running = [process(10, EXPLORER, 30, r"C:\Program Files\Tools\editor.exe"), process(11, 10, 31, r"C:\Program Files\Tools\preview.exe")];
+    assert_eq!(sign_in.unwanted(&running), [] as [u32; 0]);
+}
+
+#[test]
+fn what_the_agent_starts_runs_on_with_all_it_starts() {
+    let mut sign_in = sign_in(&[r"C:\Program Files\Steam\steam.exe"]);
+    let running = [
+        process(10, HELPER, 20, r"C:\Program Files\Steam\launcher.exe"),
+        process(11, 10, 21, r"C:\Program Files\Steam\steam.exe"),
+        process(12, 11, 22, r"C:\Program Files\Steam\steamwebhelper.exe"),
+    ];
+    assert_eq!(sign_in.unwanted(&running), [] as [u32; 0]);
+}
+
+#[test]
+fn a_program_the_agent_started_may_come_back_through_the_shell() {
+    let mut sign_in = sign_in(&[POWERTOYS]);
+    sign_in.wanted(&process(10, HELPER, 20, POWERTOYS));
+    assert_eq!(sign_in.unwanted(&[process(11, EXPLORER, 21, POWERTOYS)]), [] as [u32; 0]);
+}
+
+#[test]
+fn windows_itself_and_knightsight_are_never_ended() {
+    let mut sign_in = sign_in(&[
+        r"C:\Windows\System32\SecurityHealthSystray.exe",
+        r"C:\Program Files\KnightSight\KnightSight.exe",
+        r"C:\Users\me\AppData\Local\KnightSight\desk\knightsight-desk-helper.exe",
+        TRAY,
+    ]);
+    let running = [
+        process(10, EXPLORER, 20, r"C:\Windows\System32\SecurityHealthSystray.exe"),
+        process(11, EXPLORER, 21, r"C:\Program Files\KnightSight\KnightSight.exe"),
+        process(12, SCHEDULER, 22, r"C:\Users\me\AppData\Local\KnightSight\desk\knightsight-desk-helper.exe"),
+        process(13, EXPLORER, 23, TRAY),
+        process(14, 13, 24, r"C:\Windows\System32\conhost.exe"),
+        process(15, 13, 25, r"C:\Program Files\KnightSight\KnightSight.exe"),
+    ];
+    assert_eq!(sign_in.unwanted(&running), [13]);
+}
+
+#[test]
+fn a_vendors_tray_in_the_driver_store_does_not_count_as_windows() {
+    let tray = r"C:\Windows\System32\DriverStore\FileRepository\realtekservice.inf_amd64_1\RtkAudUService64.exe";
+    let mut sign_in = sign_in(&[tray]);
+    assert_eq!(sign_in.unwanted(&[process(10, EXPLORER, 20, tray)]), [10]);
+}
+
+#[test]
+fn a_folder_that_only_begins_like_windows_is_not_windows() {
+    let tray = r"C:\WindowsTools\tray.exe";
+    let mut sign_in = sign_in(&[tray]);
+    assert_eq!(sign_in.unwanted(&[process(10, EXPLORER, 20, tray)]), [10]);
 }
