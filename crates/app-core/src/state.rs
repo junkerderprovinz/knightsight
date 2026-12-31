@@ -43,6 +43,15 @@ pub enum DeskTrouble {
     Other,
 }
 
+/// What the own desk reports once it was asked to open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeskEvent {
+    Connected,
+    SignInFailed,
+    /// Closed by the person, cancelled at the password prompt or gone on its own.
+    Ended,
+}
+
 /// What the share looks like when the notes go out.
 pub struct Picture {
     pub shot: Shot,
@@ -565,7 +574,7 @@ impl App {
 
     /// Whether the own desk may be set up now, which asks Windows for admin rights.
     pub fn set_up_desk(&mut self) -> bool {
-        if !matches!(self.desk, Desk::Absent | Desk::Failed { .. }) {
+        if !matches!(self.desk, Desk::Absent | Desk::Failed { reason: DeskFailure::Declined | DeskFailure::Unknown }) {
             return false;
         }
         self.desk = Desk::SettingUp;
@@ -581,18 +590,20 @@ impl App {
     }
 
     pub fn open_desk(&mut self) -> bool {
-        if self.desk != Desk::Closed {
+        if !self.desk.is_at_rest() {
             return false;
         }
         self.desk = Desk::Opening;
         true
     }
 
-    /// The desk connected, or it ended: closed by the person, cancelled at the password
-    /// prompt or gone on its own.
-    pub fn desk_connected(&mut self, connected: bool) {
+    pub fn on_desk(&mut self, event: DeskEvent) {
         if matches!(self.desk, Desk::Opening | Desk::Open) {
-            self.desk = if connected { Desk::Open } else { Desk::Closed };
+            self.desk = match event {
+                DeskEvent::Connected => Desk::Open,
+                DeskEvent::SignInFailed => Desk::Failed { reason: DeskFailure::SignIn },
+                DeskEvent::Ended => Desk::Closed,
+            };
         }
     }
 
@@ -605,12 +616,12 @@ impl App {
     }
 
     pub fn remove_desk(&self) -> bool {
-        self.desk == Desk::Closed
+        self.desk.is_at_rest()
     }
 
     /// A removal turned down at the Windows prompt leaves the desk as it was.
     pub fn desk_removed(&mut self, outcome: Result<(), DeskTrouble>) {
-        if outcome.is_ok() && self.desk == Desk::Closed {
+        if outcome.is_ok() && self.desk.is_at_rest() {
             self.desk = Desk::Absent;
         }
     }

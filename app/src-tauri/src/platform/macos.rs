@@ -20,7 +20,7 @@ use knightsight_app_core::legacy::Legacy;
 use knightsight_app_core::notes::Shot;
 use knightsight_app_core::rounds::Rounds;
 use knightsight_app_core::snapshot::{Desk, Missing};
-use knightsight_app_core::{DeskTrouble, Picture, picture};
+use knightsight_app_core::{DeskEvent, DeskTrouble, Picture, picture};
 use knightsight_desk::geometry::Rect;
 use knightsight_desk::macos::{self, MacDesk};
 use knightsight_desk::{Share as Shared, answer};
@@ -180,7 +180,7 @@ impl Platform {
         Err(DeskTrouble::Other)
     }
 
-    pub fn open_desk(&self, _owner: &WebviewWindow) -> Option<Receiver<bool>> {
+    pub fn open_desk(&self, _owner: &WebviewWindow) -> Option<Receiver<DeskEvent>> {
         None
     }
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Button, ConfirmButton } from '@glimstone/svelte'
-  import type { Desk } from '../lib/backend/types'
+  import { deskAtRest, type Desk } from '../lib/backend/types'
   import { t, words } from '../lib/locale.svelte'
   import type { Act } from './types'
 
@@ -14,11 +14,11 @@
     <Button label={t('desk.setUp')} labelKey="desk.setUp" tone="accent" title={t('desk.setUpTip')} onClick={() => act((b) => b.setUpDesk())} />
   {:else if desk.state === 'settingUp'}
     <Button label={t('desk.setUp')} labelKey="desk.setUp" busy disabled title={t('desk.setUpTip')} />
-  {:else if desk.state === 'failed'}
-    <Button label={t('desk.retry')} labelKey="desk.retry" tone="accent" title={t('desk.setUpTip')} onClick={() => act((b) => b.setUpDesk())} />
-  {:else if desk.state === 'closed'}
+  {:else if deskAtRest(desk)}
     <ConfirmButton label={t('desk.remove')} labelKey="desk.remove" verb="remove" compact text={words().confirmButton} onConfirm={() => act((b) => b.removeDesk())} />
     <Button label={t('desk.openButton')} labelKey="desk.openButton" tone="accent" onClick={() => act((b) => b.openDesk())} />
+  {:else if desk.state === 'failed'}
+    <Button label={t('desk.retry')} labelKey="desk.retry" tone="accent" title={t('desk.setUpTip')} onClick={() => act((b) => b.setUpDesk())} />
   {:else if desk.state === 'opening'}
     <Button label={t('desk.openButton')} labelKey="desk.openButton" tone="accent" busy disabled />
   {:else if desk.state === 'open'}

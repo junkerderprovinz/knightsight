@@ -3,7 +3,7 @@
 
 use std::env;
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 
@@ -16,14 +16,13 @@ use knightsight_app_core::rounds::Rounds;
 use knightsight_app_core::snapshot::{Desk, Missing};
 #[cfg(desk_helper)]
 use knightsight_app_core::unpack::unpack;
-use knightsight_app_core::{DeskTrouble, Picture, picture};
+use knightsight_app_core::{DeskEvent, DeskTrouble, Picture, picture};
 use knightsight_desk::geometry::Rect;
 use knightsight_desk::win32::{self, WindowsDesk};
 use knightsight_desk::{Share as Shared, answer, for_own_desk};
 use knightsight_overlay::{Overlay, Share};
 use knightsight_protocol::Reply;
 use knightsight_tisch::Options;
-use knightsight_tisch::session::Event;
 use tauri::WebviewWindow;
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, WPARAM};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
@@ -220,24 +219,13 @@ impl Platform {
         knightsight_tisch::Desk::new(&self.helper).disable(hwnd(owner)).map_err(|e| DeskTrouble::from(&e))
     }
 
-    /// Asks for the Windows password and connects the child session. The channel says how it
-    /// goes: true once connected, false once it has ended.
-    pub fn open_desk(&self, owner: &WebviewWindow) -> Option<Receiver<bool>> {
-        let events = self.lock_desk().open(hwnd(owner), Options::default()).ok()?;
-        let (tell, told) = std::sync::mpsc::channel();
-        thread::spawn(move || {
-            for event in events {
-                let connected = match event {
-                    Event::Connecting => continue,
-                    Event::Connected => true,
-                    Event::Disconnected { .. } => false,
-                };
-                if tell.send(connected).is_err() {
-                    break;
-                }
-            }
-        });
-        Some(told)
+    /// Asks for the Windows password and connects the child session. The iterator waits for
+    /// what becomes of it.
+    pub fn open_desk(&self, owner: &WebviewWindow) -> Option<impl Iterator<Item = DeskEvent> + Send + use<>> {
+        let lang = Self::lang();
+        let options = Options { caption: lang.desk_title().into(), message: lang.desk_password().into(), ..Options::default() };
+        let events = self.lock_desk().open(hwnd(owner), options).ok()?;
+        Some(events.into_iter().filter_map(|event| DeskEvent::of(&event)))
     }
 
     /// Signs the child session out, which ends whatever runs in it.

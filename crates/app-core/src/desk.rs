@@ -1,8 +1,9 @@
 //! The own desk's state as the page names it, from what the tisch crate reports.
 
+use knightsight_tisch::session::{DisconnectReason, Event};
 use knightsight_tisch::{Error, Status};
 
-use crate::DeskTrouble;
+use crate::{DeskEvent, DeskTrouble};
 use crate::snapshot::Desk;
 
 impl From<Status> for Desk {
@@ -24,6 +25,18 @@ impl From<&Error> for DeskTrouble {
     }
 }
 
+impl DeskEvent {
+    /// What the panel makes of an event of the host window. `None` while it still connects.
+    pub fn of(event: &Event) -> Option<DeskEvent> {
+        match event {
+            Event::Connecting => None,
+            Event::Connected => Some(DeskEvent::Connected),
+            Event::Disconnected { reason: DisconnectReason::LoginFailed, .. } => Some(DeskEvent::SignInFailed),
+            Event::Disconnected { .. } => Some(DeskEvent::Ended),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -34,6 +47,16 @@ mod tests {
         assert_eq!(Desk::from(Status { enabled: true, session: None, hosted: false }), Desk::Closed);
         assert_eq!(Desk::from(Status { enabled: true, session: Some(3), hosted: false }), Desk::Closed);
         assert_eq!(Desk::from(Status { enabled: true, session: Some(3), hosted: true }), Desk::Open);
+    }
+
+    #[test]
+    fn a_wrong_password_is_told_apart_from_a_desk_that_ended() {
+        let gone = |reason| Event::Disconnected { reason, detail: None };
+        assert_eq!(DeskEvent::of(&gone(DisconnectReason::LoginFailed)), Some(DeskEvent::SignInFailed));
+        assert_eq!(DeskEvent::of(&gone(DisconnectReason::Cancelled)), Some(DeskEvent::Ended));
+        assert_eq!(DeskEvent::of(&gone(DisconnectReason::SignedOut)), Some(DeskEvent::Ended));
+        assert_eq!(DeskEvent::of(&Event::Connected), Some(DeskEvent::Connected));
+        assert_eq!(DeskEvent::of(&Event::Connecting), None);
     }
 
     #[test]

@@ -594,7 +594,7 @@ fn the_desk_opens_closes_and_is_removed_from_closed_only() {
     assert!(app.open_desk());
     assert_eq!(app.snapshot().desk, Desk::Opening);
     assert!(!app.remove_desk());
-    app.desk_connected(true);
+    app.on_desk(DeskEvent::Connected);
     assert_eq!(app.snapshot().desk, Desk::Open);
     assert!(app.close_desk());
     assert_eq!(app.snapshot().desk, Desk::Closed);
@@ -609,15 +609,45 @@ fn the_desk_opens_closes_and_is_removed_from_closed_only() {
 fn a_cancelled_password_prompt_leaves_the_desk_closed() {
     let mut app = App::new("1.2.0", Desk::Closed);
     app.open_desk();
-    app.desk_connected(false);
+    app.on_desk(DeskEvent::Ended);
     assert_eq!(app.snapshot().desk, Desk::Closed);
+}
+
+#[test]
+fn a_wrong_password_is_named_and_the_desk_can_be_opened_again() {
+    let mut app = App::new("1.2.0", Desk::Closed);
+    app.open_desk();
+    app.on_desk(DeskEvent::SignInFailed);
+    assert_eq!(app.snapshot().desk, Desk::Failed { reason: DeskFailure::SignIn });
+    assert!(!app.set_up_desk());
+    assert!(app.open_desk());
+    assert_eq!(app.snapshot().desk, Desk::Opening);
+}
+
+#[test]
+fn a_desk_can_be_removed_after_a_wrong_password() {
+    let mut app = App::new("1.2.0", Desk::Closed);
+    app.open_desk();
+    app.on_desk(DeskEvent::SignInFailed);
+    assert!(app.remove_desk());
+    app.desk_removed(Ok(()));
+    assert_eq!(app.snapshot().desk, Desk::Absent);
+}
+
+#[test]
+fn a_setup_that_failed_leaves_nothing_to_open_or_remove() {
+    let mut app = App::new("1.2.0", Desk::Absent);
+    app.set_up_desk();
+    app.desk_set_up(Err(DeskTrouble::Declined));
+    assert!(!app.open_desk());
+    assert!(!app.remove_desk());
 }
 
 #[test]
 fn a_desk_that_is_not_set_up_neither_opens_nor_reports_a_connection() {
     let mut app = App::new("1.2.0", Desk::Absent);
     assert!(!app.open_desk());
-    app.desk_connected(true);
+    app.on_desk(DeskEvent::Connected);
     assert_eq!(app.snapshot().desk, Desk::Absent);
     let mut unsupported = App::new("1.2.0", Desk::Unsupported);
     assert!(!unsupported.set_up_desk());

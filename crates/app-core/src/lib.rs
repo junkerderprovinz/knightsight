@@ -22,7 +22,7 @@ pub mod state;
 pub mod unpack;
 pub mod update;
 
-pub use state::{App, DeskTrouble, Draft, Picture};
+pub use state::{App, DeskEvent, DeskTrouble, Draft, Picture};
 
 #[cfg(test)]
 mod testing;

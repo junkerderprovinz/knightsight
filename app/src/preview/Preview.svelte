@@ -18,7 +18,7 @@
   const GROUPS: { title: Key; scenarios: Scenario[] }[] = [
     { title: 'share.title', scenarios: ['empty', 'waiting', 'picking', 'picked', 'shared', 'working', 'error', 'unreachable'] },
     { title: 'pinboard.title', scenarios: ['pinboard', 'editing', 'list', 'sent', 'fetched', 'approved'] },
-    { title: 'desk.title', scenarios: ['deskAbsent', 'deskSettingUp', 'deskClosed', 'deskOpen', 'deskFailed', 'deskUnsupported'] },
+    { title: 'desk.title', scenarios: ['deskAbsent', 'deskSettingUp', 'deskClosed', 'deskOpen', 'deskFailed', 'deskSignInFailed', 'deskUnsupported'] },
   ]
 </script>
 

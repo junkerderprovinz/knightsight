@@ -169,6 +169,21 @@ describe('fake backend', () => {
     expect(fake.current().desk.state).toBe('absent')
   })
 
+  it('opens or removes the own desk after a wrong password', async () => {
+    const { delay, advance } = clock()
+    const fake = createFakeBackend({ delay })
+    fake.scenario('deskSignInFailed')
+    expect(fake.current().desk).toEqual({ state: 'failed', reason: 'signIn' })
+    await fake.setUpDesk()
+    expect(fake.current().desk.state).toBe('failed')
+    await fake.openDesk()
+    advance(1500)
+    expect(fake.current().desk.state).toBe('open')
+    fake.scenario('deskSignInFailed')
+    await fake.removeDesk()
+    expect(fake.current().desk.state).toBe('absent')
+  })
+
   it('has no own desk away from Windows', () => {
     expect(createFakeBackend({ desk: 'other' }).current().desk.state).toBe('unsupported')
   })

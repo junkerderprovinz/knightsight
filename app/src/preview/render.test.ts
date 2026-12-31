@@ -36,6 +36,14 @@ it('draws the logo inline', () => {
   expect(panel.body).not.toContain('src="<svg')
 })
 
+it('keeps the desk in the picture after a wrong password', () => {
+  const fake = createFakeBackend({ delay: () => () => {} })
+  fake.scenario('deskSignInFailed')
+  const body = render(Shell, { props: { snap: fake.current(), error: null, backend: fake, act: () => {}, frame: true } }).body
+  expect(body).toContain(t('desk.failedSignIn'))
+  expect(body).not.toContain(t('desk.ask'))
+})
+
 it('offers a restart only where the shell can do one', () => {
   const fake = createFakeBackend({ delay: () => () => {} })
   fake.scenario('unreachable')

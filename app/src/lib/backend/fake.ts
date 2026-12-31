@@ -1,4 +1,4 @@
-import { idleSnapshot, PEN_MAX, PEN_MIN, type Action, type Backend, type Click, type Note, type Snapshot, type Target, type TargetKind, type Tool } from './types'
+import { deskAtRest, idleSnapshot, PEN_MAX, PEN_MIN, type Action, type Backend, type Click, type Note, type Snapshot, type Target, type TargetKind, type Tool } from './types'
 
 // Plays the Rust core in a browser: realistic answers with realistic pauses,
 // so every state of the panel can be reached and reviewed without the core.
@@ -24,6 +24,7 @@ export const SCENARIOS = [
   'deskClosed',
   'deskOpen',
   'deskFailed',
+  'deskSignInFailed',
   'deskUnsupported',
 ] as const
 export type Scenario = (typeof SCENARIOS)[number]
@@ -241,12 +242,12 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
     },
 
     async setUpDesk() {
-      if (s.desk.state !== 'absent' && s.desk.state !== 'failed') return
+      if (s.desk.state !== 'absent' && (s.desk.state !== 'failed' || deskAtRest(s.desk))) return
       set({ desk: { state: 'settingUp' } })
       later(2500, () => set({ desk: { state: 'closed' } }))
     },
     async openDesk() {
-      if (s.desk.state !== 'closed') return
+      if (!deskAtRest(s.desk)) return
       set({ desk: { state: 'opening' } })
       later(1500, () => set({ desk: { state: 'open' } }))
     },
@@ -254,7 +255,7 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
       if (s.desk.state === 'open') set({ desk: { state: 'closed' } })
     },
     async removeDesk() {
-      if (s.desk.state === 'closed') set({ desk: { state: 'absent' } })
+      if (deskAtRest(s.desk)) set({ desk: { state: 'absent' } })
     },
 
     checkForUpdate() {
@@ -324,6 +325,8 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
           return set({ desk: { state: 'open' } })
         case 'deskFailed':
           return set({ desk: { state: 'failed', reason: 'declined' } })
+        case 'deskSignInFailed':
+          return set({ desk: { state: 'failed', reason: 'signIn' } })
         case 'deskUnsupported':
           return set({ desk: { state: 'unsupported' } })
       }

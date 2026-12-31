@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Badge, BusyRing, Button, Card, Selector, type SelectorItem } from '@glimstone/svelte'
   import deskSketch from '../assets/desk-sketch.svg?url'
-  import type { Target, TargetKind } from '../lib/backend/types'
+  import { deskAtRest, type Target, type TargetKind } from '../lib/backend/types'
   import * as G from '../lib/glyphs'
   import { glyph, glyphForKey } from '../lib/icons'
   import { lang, t } from '../lib/locale.svelte'
@@ -27,7 +27,7 @@
   // The core sends no picture of the desk, so a sketch stands in for it at the
   // share's proportions.
   const DESK_SCREEN: Target = { kind: 'screen', title: '', width: 16, height: 10 }
-  const deskShown = $derived(snap.desk.state === 'closed' || snap.desk.state === 'opening' || snap.desk.state === 'open')
+  const deskShown = $derived(deskAtRest(snap.desk) || snap.desk.state === 'opening' || snap.desk.state === 'open')
   const deskLive = $derived(snap.desk.state === 'open')
 
   const deskStatus: Status = $derived({

@@ -1,6 +1,7 @@
 //! The words the core says itself, outside the page: the label over the frame, the pinboard's
-//! hints, the tray menu, the names of a region or a screen and the saved notes page. They
-//! follow the language of the person's Windows and match the page's own strings.
+//! hints, the tray menu, the own desk's password prompt, the names of a region or a screen and
+//! the saved notes page. They follow the language of the person's Windows and match the page's
+//! own strings.
 
 use knightsight_overlay::Words;
 
@@ -131,6 +132,19 @@ impl Lang {
         self.say("Quit", "Beenden")
     }
 
+    /// Heads the password prompt of the own desk.
+    pub fn desk_title(self) -> &'static str {
+        self.say("KnightSight: Own desk", "KnightSight: Eigener Desktop")
+    }
+
+    /// Asked in the Windows prompt that opens the own desk.
+    pub fn desk_password(self) -> &'static str {
+        self.say(
+            "Please enter the password of your Windows account. Your PIN won't work here, and the password isn't stored.",
+            "Gib bitte das Passwort deines Windows-Kontos ein. Die PIN geht hier nicht, und das Passwort wird nicht gespeichert.",
+        )
+    }
+
     /// Asked when Windows lacks the runtime the panel's window is drawn with.
     pub fn no_webview(self) -> &'static str {
         self.say(
@@ -167,6 +181,14 @@ mod tests {
     #[test]
     fn the_pinboards_own_window_is_titled_in_the_persons_words() {
         assert_eq!(Lang::De.words().window, "Pinnwand");
+    }
+
+    #[test]
+    fn the_password_prompt_rules_out_the_pin_in_both_languages() {
+        for lang in [Lang::En, Lang::De] {
+            assert!(lang.desk_password().contains("PIN"));
+            assert!(lang.desk_password().contains("Windows"));
+        }
     }
 
     #[test]

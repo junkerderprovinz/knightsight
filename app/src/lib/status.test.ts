@@ -152,6 +152,14 @@ describe('deskView', () => {
     expect(view.tone).toBe('fail')
     expect(view.line).toMatch(/^Die Abfrage von Windows wurde abgelehnt/)
   })
+
+  it('says that a PIN does not sign in after a wrong password', () => {
+    for (const lang of ['en', 'de'] as const) {
+      const view = deskView(lang, { state: 'failed', reason: 'signIn' })
+      expect(view.tone).toBe('fail')
+      expect(view.line).toContain('PIN')
+    }
+  })
 })
 
 describe('the words for a note', () => {

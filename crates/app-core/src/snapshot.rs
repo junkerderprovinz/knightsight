@@ -136,11 +136,20 @@ pub enum Desk {
     Failed { reason: DeskFailure },
 }
 
+impl Desk {
+    /// Whether it is set up but not open, so it can be opened or removed.
+    pub fn is_at_rest(self) -> bool {
+        matches!(self, Desk::Closed | Desk::Failed { reason: DeskFailure::SignIn })
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DeskFailure {
     /// The Windows prompt was turned down.
     Declined,
+    /// Windows did not take the password when the desk was opened.
+    SignIn,
     Unknown,
 }
 
@@ -288,6 +297,7 @@ mod tests {
     fn desk_states_and_errors_use_the_pages_words() {
         assert_eq!(serde_json::to_value(Desk::SettingUp).unwrap(), json!({"state": "settingUp"}));
         assert_eq!(serde_json::to_value(Desk::Failed { reason: DeskFailure::Declined }).unwrap(), json!({"state": "failed", "reason": "declined"}));
+        assert_eq!(serde_json::to_value(Desk::Failed { reason: DeskFailure::SignIn }).unwrap(), json!({"state": "failed", "reason": "signIn"}));
         assert_eq!(serde_json::to_value(ErrorCode::WindowClosed).unwrap(), json!("windowClosed"));
         assert_eq!(serde_json::to_value(ErrorCode::Unreachable).unwrap(), json!("unreachable"));
     }

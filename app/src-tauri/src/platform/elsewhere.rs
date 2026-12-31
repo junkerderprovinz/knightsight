@@ -12,7 +12,7 @@ use knightsight_app_core::legacy::Legacy;
 use knightsight_app_core::notes::Shot;
 use knightsight_app_core::rounds::Rounds;
 use knightsight_app_core::snapshot::{Desk, Missing};
-use knightsight_app_core::{DeskTrouble, Picture};
+use knightsight_app_core::{DeskEvent, DeskTrouble, Picture};
 use knightsight_desk::geometry::Rect;
 use knightsight_desk::{Look, Refusal, answer};
 use knightsight_overlay::{Overlay, Share};
@@ -121,7 +121,7 @@ impl Platform {
         Err(DeskTrouble::Other)
     }
 
-    pub fn open_desk(&self, _owner: &WebviewWindow) -> Option<Receiver<bool>> {
+    pub fn open_desk(&self, _owner: &WebviewWindow) -> Option<Receiver<DeskEvent>> {
         None
     }
 

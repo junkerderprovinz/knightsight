@@ -111,6 +111,8 @@ export interface DeskView {
   busy: boolean
 }
 
+const DESK_FAILED = { declined: 'desk.failedDeclined', signIn: 'desk.failedSignIn', unknown: 'desk.failedUnknown' } as const
+
 export function deskView(lang: Lang, desk: Desk): DeskView {
   switch (desk.state) {
     case 'unsupported':
@@ -129,7 +131,7 @@ export function deskView(lang: Lang, desk: Desk): DeskView {
       return {
         label: translate(lang, 'desk.failed'),
         tone: 'fail',
-        line: translate(lang, desk.reason === 'declined' ? 'desk.failedDeclined' : 'desk.failedUnknown'),
+        line: translate(lang, DESK_FAILED[desk.reason]),
         busy: false,
       }
   }

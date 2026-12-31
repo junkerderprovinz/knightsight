@@ -16,7 +16,7 @@ use knightsight_app_core::keys::Hotkey;
 use knightsight_app_core::lang::Lang;
 use knightsight_app_core::rounds::Rounds;
 use knightsight_app_core::snapshot::{Action, Desk, ErrorCode, Snapshot, TargetKind};
-use knightsight_app_core::{App, Picture, overlay as mapping};
+use knightsight_app_core::{App, DeskEvent, Picture, overlay as mapping};
 use knightsight_desk::geometry::Rect;
 use knightsight_overlay::{Event, Frame, Overlay, Pick, Pinboard, Share};
 use knightsight_protocol::Reply;
@@ -560,14 +560,14 @@ impl Shell {
         if !self.update(App::open_desk) {
             return;
         }
-        let Some(connections) = self.platform.open_desk(&owner) else {
-            self.update(|app| app.desk_connected(false));
+        let Some(events) = self.platform.open_desk(&owner) else {
+            self.update(|app| app.on_desk(DeskEvent::Ended));
             return;
         };
         let shell = self.clone();
         thread::spawn(move || {
-            for connected in connections {
-                shell.update(|app| app.desk_connected(connected));
+            for event in events {
+                shell.update(|app| app.on_desk(event));
             }
         });
     }
