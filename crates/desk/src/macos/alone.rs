@@ -7,6 +7,7 @@ use std::time::Duration;
 use super::desk::{NO_INPUT, NO_SCREEN, allowed_input, allowed_screen};
 use super::input::{Input, Route};
 use super::layout::SystemLayout;
+use super::press::Answer;
 use super::rules::{self, WindowInfo};
 use super::{ax, capture, keys, post, roles, windows};
 use crate::geometry::{self, Rect};
@@ -90,8 +91,10 @@ impl<P: Programs> Desk for Alone<P> {
         match action {
             Action::Click { x, y, right, double, .. } => {
                 let (target, at) = self.target(*x, *y)?;
-                focus(&target);
-                input.click(at, *right, *double, Route::Window(&target));
+                if target.layer == 0 || ax::choose(&target, at) == Answer::Untouched {
+                    focus(&target);
+                    input.click(at, *right, *double, Route::Window(&target));
+                }
                 // What the click changes shows in the next look.
                 thread::sleep(Duration::from_millis(150));
                 Ok("Clicked.".to_owned())

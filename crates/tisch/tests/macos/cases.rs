@@ -415,12 +415,19 @@ fn the_person_sees_the_desk_and_can_work_there() {
     assert_eq!((view.size().width, view.size().height), (1280, 800));
     let log = open.window("Red", "cc3333");
     eventually("red in the view", || shown.try_iter().any(|colour| near(colour, RED)).then_some(()));
+    let click = |at: (i32, i32)| {
+        for kind in [CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
+            view.pass(&CGEvent::new_mouse_event(None, kind, CGPoint::new(0.0, 0.0), CGMouseButton::Left).unwrap(), Some(at));
+        }
+    };
     let (x, y) = open.find("Go").unwrap();
-    let at = (x as i32 - 250, y as i32 + 25);
-    for kind in [CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
-        view.pass(&CGEvent::new_mouse_event(None, kind, CGPoint::new(0.0, 0.0), CGMouseButton::Left).unwrap(), Some(at));
-    }
+    click((x as i32 - 250, y as i32 + 25));
     clicked(&log, "click", (100, 50));
+    for name in ["More", "Green"] {
+        let (x, y) = eventually(name, || open.find(name));
+        click((x as i32, y as i32));
+    }
+    heard(&log, "chose Green");
     for down in [true, false] {
         view.pass(&CGEvent::new_keyboard_event(None, 0, down).unwrap(), None);
     }

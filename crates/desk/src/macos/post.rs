@@ -12,8 +12,9 @@ use std::time::Duration;
 use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{CGEvent, CGEventType, CGMouseButton};
 
+use super::press::Answer;
 use super::rules::{self, WindowInfo};
-use super::windows;
+use super::{ax, windows};
 use crate::geometry::Rect;
 
 const LIBRARY: &CStr = c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight";
@@ -205,10 +206,13 @@ impl Hands {
                 // A menu is no window that takes the keyboard, and would close.
                 if target.layer == 0 {
                     self.give(&target);
+                } else if ax::choose(&target, (x, y)) != Answer::Untouched {
+                    return;
                 }
                 self.held = Some(target.clone());
             }
-            CGEventType::LeftMouseUp | CGEventType::RightMouseUp | CGEventType::OtherMouseUp => self.held = None,
+            // Without a button held, the choice in a menu took the press.
+            CGEventType::LeftMouseUp | CGEventType::RightMouseUp | CGEventType::OtherMouseUp if self.held.take().is_none() => return,
             _ => {}
         }
         CGEvent::set_location(Some(event), CGPoint::new(x.into(), y.into()));

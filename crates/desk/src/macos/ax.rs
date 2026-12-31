@@ -94,7 +94,17 @@ pub fn raise(window: &AXUIElement) {
 
 /// Presses the control of this window under the point, which works while other apps cover it.
 pub fn press(target: &WindowInfo, at: (i32, i32)) -> Answer {
-    let Some(control) = control_at(target, at) else { return Answer::Untouched };
+    control_at(target, at).map_or(Answer::Untouched, |control| perform_press(&control))
+}
+
+/// Chooses the item of an open menu under the point. A menu in the background closes over a click
+/// without choosing anything.
+pub fn choose(target: &WindowInfo, at: (i32, i32)) -> Answer {
+    let Some(item) = element_at(&app(target.pid), at).filter(|item| string(item, "AXRole").as_deref() == Some("AXMenuItem") && takes_a_press(item)) else { return Answer::Untouched };
+    perform_press(&item)
+}
+
+fn perform_press(control: &AXUIElement) -> Answer {
     unsafe { control.set_messaging_timeout(press::PATIENCE.as_secs_f32()) };
     let asked = Instant::now();
     let error = unsafe { control.perform_action(&CFString::from_static_str("AXPress")) };
