@@ -274,6 +274,10 @@ fn main() -> ExitCode {
     if !Platform::first_instance() || !Platform::webview_ready() {
         return ExitCode::SUCCESS;
     }
+    let context = tauri::generate_context!();
+    // Wayland names a window after the program, and the desktop finds its icon by that name.
+    #[cfg(target_os = "linux")]
+    gtk::glib::set_prgname(Some(&context.config().identifier));
     tauri::Builder::default()
         .setup(|app| {
             panel(app.handle())?;
@@ -353,7 +357,7 @@ fn main() -> ExitCode {
             open_url,
             check_for_update,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("the KnightSight window could not start")
         .run(|handle, event| {
             if let RunEvent::Exit = event

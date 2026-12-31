@@ -31,6 +31,7 @@ afterEach(() => {
   if (tab) unmount(tab)
   tab = undefined
   document.body.replaceChildren()
+  history.replaceState(null, '', '/')
 })
 
 describe('window settings', () => {
@@ -43,6 +44,13 @@ describe('window settings', () => {
     minimise.click()
     expect(backend.setCloseToTray).toHaveBeenCalledWith(false)
     expect(backend.setMinimiseToTray).toHaveBeenCalledWith(true)
+  })
+
+  it('leave minimizing to a desktop that draws the title bar', () => {
+    history.replaceState(null, '', '/?frame=system')
+    show({ tray: true, closeToTray: true, minimiseToTray: false })
+    expect(toggle('Close to the notification area')).not.toBeNull()
+    expect(toggle('Minimize to the notification area')).toBeNull()
   })
 
   it('refuse a change on a desktop without a tray', () => {

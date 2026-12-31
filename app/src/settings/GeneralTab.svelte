@@ -7,6 +7,7 @@
   import { ON_MAC, PINBOARD_KEYS, STOP_KEYS } from '../lib/keys'
   import { lang, t, words } from '../lib/locale.svelte'
   import { savedName, setName } from '../lib/name.svelte'
+  import { drawsTitleBar } from '../lib/view'
   import type { Act } from '../panel/types'
 
   let { panel, act }: { panel: PanelWindow; act: Act } = $props()
@@ -15,6 +16,7 @@
   onMount(() => subscribeNotices(() => (closed = dismissedNoticeCount())))
 
   const tray = $derived(t(ON_MAC ? 'general.trayMac' : 'general.tray'))
+  const ownTitleBar = drawsTitleBar(location.search, navigator.userAgent)
   const refused = $derived(panel.tray ? {} : { refused: t('general.noTray') })
 
   const pinboardKeys = $derived(keyChord(lang(), PINBOARD_KEYS))
@@ -43,8 +45,8 @@
     <FieldRow label={t('general.closeToTray', { tray })} hint={t('general.closeToTrayHint')}>
       <Toggle checked={panel.tray && panel.closeToTray} {...refused} onChange={(on) => act((b) => b.setCloseToTray(on))} />
     </FieldRow>
-    <!-- macOS minimises to the Dock without telling the app. -->
-    {#if !ON_MAC}
+    <!-- A title bar the system draws minimises without telling the app. -->
+    {#if ownTitleBar}
       <FieldRow label={t('general.minimiseToTray', { tray })} hint={t('general.minimiseToTrayHint')}>
         <Toggle checked={panel.tray && panel.minimiseToTray} {...refused} onChange={(on) => act((b) => b.setMinimiseToTray(on))} />
       </FieldRow>
