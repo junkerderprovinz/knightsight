@@ -20,8 +20,8 @@ use crate::{Action, Desk, Look, Overlay, Refusal, Shot};
 const MENU_LAYER: i32 = 101;
 
 const MENU_OPEN: &str = " A menu is open, so the window stays in front until it closes.";
-const NO_SCREEN: &str = "KnightSight is not allowed to record the screen yet. The person at the Mac can turn it on in System Settings under Privacy & Security, Screen Recording.";
-const NO_INPUT: &str = "KnightSight is not allowed to send clicks and keys yet. The person at the Mac can turn it on in System Settings under Privacy & Security, Accessibility.";
+pub const NO_SCREEN: &str = "KnightSight is not allowed to record the screen yet. The person at the Mac can turn it on in System Settings under Privacy & Security, Screen Recording.";
+pub const NO_INPUT: &str = "KnightSight is not allowed to send clicks and keys yet. The person at the Mac can turn it on in System Settings under Privacy & Security, Accessibility.";
 
 /// A window the person may pick to share.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -307,7 +307,7 @@ impl MacDesk {
                 Answer::Untouched => {}
             }
         }
-        let menu = self.foreground(&target, Some(at), true, input, |input| input.click(at, right, double))?;
+        let menu = self.foreground(&target, Some(at), true, input, |input| input.click(at, right, double, Route::System))?;
         Ok(format!("Clicked, briefly in the foreground.{menu}"))
     }
 
@@ -317,7 +317,7 @@ impl MacDesk {
         let target = self.target(at.0, at.1)?;
         self.overlay.aim((at.0 - area.x, at.1 - area.y), 0);
         let notches = amount.round_ties_even() as i32;
-        let menu = self.foreground(&target, Some(at), false, input, |input| input.scroll(at, notches))?;
+        let menu = self.foreground(&target, Some(at), false, input, |input| input.scroll(at, notches, Route::System))?;
         Ok(format!("Scrolled, briefly in the foreground.{menu}"))
     }
 
@@ -330,7 +330,7 @@ impl MacDesk {
     fn type_text(&mut self, input: &mut Input, text: &str) -> Result<String, Refusal> {
         let target = self.key_target()?;
         self.aim_at_keys();
-        input.type_text(text, target.pid);
+        input.type_text(text, Route::Process(target.pid));
         // A dialog that a typed Return confirms closes halfway through, with part of the text in it.
         if windows::info(target.id).is_none() {
             return Err(Refusal { message: "The window closed while the text was being typed.".to_owned(), delivered: true });

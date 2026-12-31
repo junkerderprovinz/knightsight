@@ -1,7 +1,7 @@
 //! Quartz events. Keys go straight to the process that owns the target window, which takes
 //! them in the background and leaves the pointer and the front app alone. Clicks, wheel turns
 //! and Cmd shortcuts count only as real input, so they enter the system's input stream while
-//! the window is held in front.
+//! the window is held in front. On the own desk they go to the window through [`post`] instead.
 
 use std::thread;
 use std::time::Duration;
@@ -10,11 +10,15 @@ use objc2_core_foundation::{CFRetained, CGPoint};
 use objc2_core_graphics::{CGEvent, CGEventField, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType, CGMouseButton, CGScrollEventUnit, CGWarpMouseCursorPosition};
 
 use super::keys::{self, Chord};
+use super::post;
+use super::rules::WindowInfo;
 
 #[derive(Debug, Clone, Copy)]
-pub enum Route {
+pub enum Route<'a> {
     Process(i32),
     System,
+    /// A window that stays in the background.
+    Window(&'a WindowInfo),
 }
 
 /// The events sent, and whether any went out, since some may reach the window before a refusal.
@@ -37,11 +41,12 @@ impl Input {
         Input { source: CGEventSource::new(CGEventSourceStateID::Private), sent: false }
     }
 
-    fn post(&mut self, event: Option<CFRetained<CGEvent>>, route: Route) {
+    fn post(&mut self, event: Option<CFRetained<CGEvent>>, route: Route<'_>) {
         let Some(event) = event else { return };
         match route {
             Route::Process(pid) => CGEvent::post_to_pid(pid, Some(&event)),
             Route::System => CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event)),
+            Route::Window(target) => post::send(target, &event),
         }
         self.sent = true;
     }
@@ -52,40 +57,40 @@ impl Input {
         Some(event)
     }
 
-    pub fn click(&mut self, (x, y): (i32, i32), right: bool, twice: bool) {
+    pub fn click(&mut self, (x, y): (i32, i32), right: bool, twice: bool, route: Route<'_>) {
         let at = point(x, y);
         let (button, down, up) = if right {
             (CGMouseButton::Right, CGEventType::RightMouseDown, CGEventType::RightMouseUp)
         } else {
             (CGMouseButton::Left, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp)
         };
-        self.post(self.mouse(CGEventType::MouseMoved, at, CGMouseButton::Left, 0), Route::System);
+        self.post(self.mouse(CGEventType::MouseMoved, at, CGMouseButton::Left, 0), route);
         for n in 1..=if twice { 2 } else { 1 } {
-            self.post(self.mouse(down, at, button, n), Route::System);
+            self.post(self.mouse(down, at, button, n), route);
             pause(30);
-            self.post(self.mouse(up, at, button, n), Route::System);
+            self.post(self.mouse(up, at, button, n), route);
         }
     }
 
     /// One notch of a wheel moves three lines, as it does on Windows. The wheel turns where the
     /// pointer is.
-    pub fn scroll(&mut self, (x, y): (i32, i32), notches: i32) {
+    pub fn scroll(&mut self, (x, y): (i32, i32), notches: i32, route: Route<'_>) {
         let at = point(x, y);
-        self.post(self.mouse(CGEventType::MouseMoved, at, CGMouseButton::Left, 0), Route::System);
+        self.post(self.mouse(CGEventType::MouseMoved, at, CGMouseButton::Left, 0), route);
         pause(30);
         let wheel = CGEvent::new_scroll_wheel_event2(self.source.as_deref(), CGScrollEventUnit::Line, 1, -3 * notches, 0, 0);
         if let Some(wheel) = &wheel {
             CGEvent::set_location(Some(wheel), at);
         }
-        self.post(wheel, Route::System);
+        self.post(wheel, route);
     }
 
-    pub fn type_text(&mut self, text: &str, pid: i32) {
+    pub fn type_text(&mut self, text: &str, route: Route<'_>) {
         for c in text.chars() {
             match c {
                 '\r' => continue,
-                '\n' => self.tap(keys::RETURN, pid),
-                '\t' => self.tap(keys::TAB, pid),
+                '\n' => self.tap(keys::RETURN, route),
+                '\t' => self.tap(keys::TAB, route),
                 _ => {
                     let mut units = [0u16; 2];
                     let units = c.encode_utf16(&mut units);
@@ -94,7 +99,7 @@ impl Input {
                         if let Some(event) = &event {
                             unsafe { CGEvent::keyboard_set_unicode_string(Some(event), units.len() as _, units.as_ptr()) };
                         }
-                        self.post(event, Route::Process(pid));
+                        self.post(event, route);
                     }
                 }
             }
@@ -108,13 +113,13 @@ impl Input {
         Some(event)
     }
 
-    fn tap(&mut self, code: u16, pid: i32) {
-        self.post(self.keyboard(code, true, CGEventFlags::empty()), Route::Process(pid));
-        self.post(self.keyboard(code, false, CGEventFlags::empty()), Route::Process(pid));
+    fn tap(&mut self, code: u16, route: Route<'_>) {
+        self.post(self.keyboard(code, true, CGEventFlags::empty()), route);
+        self.post(self.keyboard(code, false, CGEventFlags::empty()), route);
     }
 
     // A modifier on its own arrives as a change of flags, not as a key press.
-    fn modifier(&mut self, code: u16, flags: CGEventFlags, route: Route) {
+    fn modifier(&mut self, code: u16, flags: CGEventFlags, route: Route<'_>) {
         let event = self.keyboard(code, true, flags);
         if let Some(event) = &event {
             CGEvent::set_type(Some(event), CGEventType::FlagsChanged);
@@ -122,7 +127,7 @@ impl Input {
         self.post(event, route);
     }
 
-    pub fn press(&mut self, chord: Chord, route: Route) {
+    pub fn press(&mut self, chord: Chord, route: Route<'_>) {
         let m = chord.modifiers;
         let held: Vec<(u16, CGEventFlags)> = [
             (m.control, keys::CONTROL, CGEventFlags::MaskControl),

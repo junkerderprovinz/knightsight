@@ -6,10 +6,10 @@ fn main() -> std::process::ExitCode {
     knightsight_tisch::helper::main(std::env::args().skip(1))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn main() -> std::process::ExitCode {
     knightsight_tisch::inside()
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn main() {}

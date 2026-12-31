@@ -13,16 +13,17 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use knightsight_protocol::{Delivered, Reply};
+use knightsight_protocol::Reply;
 use rustix::process::{Pid, Signal, kill_process_group};
 
 use crate::setup::Size;
+use crate::talk::Talk;
 
 pub use inside::inside;
 pub use view::View;
@@ -63,7 +64,7 @@ type Group = Arc<Mutex<Option<Pid>>>;
 
 /// The agent's own desk while it runs.
 pub struct Desk {
-    line: Mutex<(ChildStdin, BufReader<ChildStdout>)>,
+    talk: Talk,
     group: Group,
     display: String,
     key: Key,
@@ -117,20 +118,12 @@ impl Desk {
         let output = BufReader::new(running.stdout.take().expect("the helper's output is piped"));
 
         let group = Arc::clone(&processes.group);
-        Ok((Desk { line: Mutex::new((input, output)), group, display, key }, Ended(processes)))
+        Ok((Desk { talk: Talk::new(input, output), group, display, key }, Ended(processes)))
     }
 
-    /// Hands one line of the panel's protocol to the desk and returns its reply. Whatever goes
-    /// wrong on the way comes back as a refusal.
+    /// Hands one line of the panel's protocol to the desk and returns its reply.
     pub fn relay(&self, line: &str) -> Reply {
-        let mut held = lock(&self.line);
-        let (input, output) = &mut *held;
-        if input.write_all(format!("{}\n", line.trim_end()).as_bytes()).is_err() {
-            return refusal("The own desk is not running any more. Ask the person to open it again in KnightSight.", None);
-        }
-        let mut reply = String::new();
-        let _ = output.read_line(&mut reply);
-        serde_json::from_str(&reply).unwrap_or_else(|_| refusal("The own desk ended before it answered. Ask the person to open it again in KnightSight.", Some(Delivered::Maybe)))
+        self.talk.relay(line)
     }
 
     /// A way for the person to look at the desk and work on it.
@@ -189,10 +182,6 @@ impl Drop for Processes {
 
 fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
     held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-fn refusal(message: &str, delivered: Option<Delivered>) -> Reply {
-    Reply { ok: false, error: Some(message.to_owned()), delivered, ..Reply::default() }
 }
 
 /// What a program says as soon as it is up. It says nothing more until it is asked.

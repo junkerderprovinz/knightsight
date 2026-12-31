@@ -10,6 +10,9 @@
 //!
 //! On Linux it is an X server without a screen, which needs no password and nothing set up.
 //! There [`Desk::open`] starts the server and a helper on it, and [`inside`] is that helper.
+//!
+//! On a Mac it is a screen without a monitor beside the person's, which belongs to such a helper
+//! too. Its programs take their input in the background.
 
 pub mod session;
 pub mod setup;
@@ -27,6 +30,8 @@ pub mod helper;
 mod host;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(windows)]
 mod pipe;
 #[cfg(windows)]
@@ -35,8 +40,12 @@ mod screen;
 mod startup;
 #[cfg(windows)]
 mod system;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod talk;
 
 #[cfg(windows)]
 pub use desk::{Desk, Error, Options, Status};
 #[cfg(target_os = "linux")]
 pub use linux::{Desk, Ended, Error, View, inside};
+#[cfg(target_os = "macos")]
+pub use macos::{Desk, Ended, Error, View, inside};

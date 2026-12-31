@@ -1,13 +1,14 @@
 //! Accessibility: the windows of an app, their trees of elements, and the calls that press a
 //! control, raise a window, bring an app to the front or bring a minimized window back.
 
+use std::ffi::c_void;
 use std::iter;
 use std::ptr::{self, NonNull};
 use std::time::{Duration, Instant};
 
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
-use objc2_application_services::{AXCopyMultipleAttributeOptions, AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType};
-use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType, CGPoint, CGSize, Type};
+use objc2_application_services::{AXCopyMultipleAttributeOptions, AXError, AXIsProcessTrusted, AXObserver, AXUIElement, AXValue, AXValueType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFRunLoop, CFRunLoopSource, CFString, CFType, CGPoint, CGSize, Type, kCFRunLoopDefaultMode};
 
 use super::press::{self, Answer};
 use super::roles::{self, Node};
@@ -135,6 +136,100 @@ fn takes_a_press(element: &AXUIElement) -> bool {
     let Some(names) = NonNull::new(names.cast_mut()).filter(|_| error == AXError::Success) else { return false };
     let names = unsafe { CFRetained::from_raw(names) };
     objects(&names).iter().any(|name| text(&name).as_deref() == Some("AXPress"))
+}
+
+/// Puts the app's windows onto the area. One that can grow fills it, any other sits in the
+/// middle. Returns whether the app has a window yet.
+pub fn place(pid: i32, area: Rect) -> bool {
+    let mut placed = false;
+    for window in windows_of(pid) {
+        let subrole = string(&window, "AXSubrole");
+        if !matches!(subrole.as_deref(), Some("AXStandardWindow" | "AXDialog" | "AXFloatingWindow" | "AXSystemDialog")) {
+            continue;
+        }
+        placed = true;
+        let Some(now) = element_frame(&window).map(to_rect) else { continue };
+        if subrole.as_deref() == Some("AXStandardWindow") && can_grow(&window) {
+            fill(&window, now, area);
+        } else if !rules::covers(area, now) {
+            move_to(&window, area.x + (area.width - now.width) / 2, area.y + (area.height - now.height) / 2);
+        }
+    }
+    placed
+}
+
+fn fill(window: &AXUIElement, now: Rect, area: Rect) {
+    if now.x == area.x && now.width == area.width && now.bottom() == area.bottom() {
+        return;
+    }
+    move_to(window, area.x, area.y);
+    resize(window, area.width, area.height);
+    // The menu bar keeps the window below it, which leaves less room than the screen has.
+    let top = element_frame(window).map_or(area.y, |frame| to_rect(frame).y);
+    if top > area.y {
+        resize(window, area.width, area.bottom() - top);
+    }
+}
+
+fn can_grow(window: &AXUIElement) -> bool {
+    let mut settable = 0;
+    let error = unsafe { window.is_attribute_settable(&CFString::from_static_str("AXSize"), NonNull::from(&mut settable)) };
+    error == AXError::Success && settable != 0
+}
+
+fn move_to(window: &AXUIElement, x: i32, y: i32) {
+    let mut at = CGPoint::new(x.into(), y.into());
+    let value = unsafe { AXValue::new(AXValueType::CGPoint, NonNull::from(&mut at).cast()) };
+    put(window, "AXPosition", value);
+}
+
+fn resize(window: &AXUIElement, width: i32, height: i32) {
+    let mut size = CGSize::new(width.into(), height.into());
+    let value = unsafe { AXValue::new(AXValueType::CGSize, NonNull::from(&mut size).cast()) };
+    put(window, "AXSize", value);
+}
+
+fn put(element: &AXUIElement, name: &str, value: Option<CFRetained<AXValue>>) {
+    if let Some(value) = value {
+        unsafe { element.set_attribute_value(&CFString::from_str(name), &value) };
+    }
+}
+
+/// Keeps placing an app's windows as they open, for as long as this lives. The main run loop
+/// hears of them.
+pub struct Placing {
+    source: CFRetained<CFRunLoopSource>,
+    _observer: CFRetained<AXObserver>,
+    _area: Box<Rect>,
+}
+
+// The observer and its source are only held here. The main run loop uses them.
+unsafe impl Send for Placing {}
+
+impl Placing {
+    pub fn watch(pid: i32, area: Rect) -> Option<Placing> {
+        let area = Box::new(area);
+        let mut observer: *mut AXObserver = ptr::null_mut();
+        let made = unsafe { AXObserver::create(pid, Some(opened), NonNull::from(&mut observer)) };
+        let observer = NonNull::new(observer).filter(|_| made == AXError::Success)?;
+        let observer = unsafe { CFRetained::from_raw(observer) };
+        unsafe { observer.add_notification(&app(pid), &CFString::from_static_str("AXWindowCreated"), ptr::from_ref(&*area).cast_mut().cast()) };
+        let source = unsafe { observer.run_loop_source() };
+        CFRunLoop::main()?.add_source(Some(&source), unsafe { kCFRunLoopDefaultMode });
+        Some(Placing { source, _observer: observer, _area: area })
+    }
+}
+
+impl Drop for Placing {
+    fn drop(&mut self) {
+        self.source.invalidate();
+    }
+}
+
+unsafe extern "C-unwind" fn opened(_: NonNull<AXObserver>, element: NonNull<AXUIElement>, _: NonNull<CFString>, area: *mut c_void) {
+    let mut pid = 0;
+    unsafe { element.as_ref().pid(NonNull::from(&mut pid)) };
+    place(pid, unsafe { *area.cast::<Rect>() });
 }
 
 /// The app in front, which accessibility answers at once and from any thread.

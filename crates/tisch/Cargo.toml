@@ -12,6 +12,10 @@ path = "src/bin/helper.rs"
 name = "linux"
 harness = false
 
+[[test]]
+name = "macos"
+harness = false
+
 [dependencies]
 knightsight-protocol = { path = "../protocol" }
 quick-xml = "0.42"
@@ -26,6 +30,24 @@ x11rb-protocol = "0.13"
 zbus = "5"
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+dispatch2 = "0.3"
+knightsight-desk = { path = "../desk" }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "libc", "NSApplication", "NSResponder", "NSRunningApplication", "NSWorkspace"] }
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-core-media = "0.3"
+objc2-core-video = { version = "0.3", features = ["objc2-io-surface"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSEnumerator", "NSError", "NSNotification", "NSOperation", "NSString", "NSURL"] }
+objc2-io-surface = "0.3"
+objc2-screen-capture-kit = "0.3"
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
