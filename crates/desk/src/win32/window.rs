@@ -5,13 +5,13 @@ use std::ffi::c_void;
 use std::thread;
 use std::time::Duration;
 
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, NULLREGION, RGN_DIFF, ScreenToClient};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::HiDpi::{GetWindowDpiAwarenessContext, PhysicalToLogicalPointForPerMonitorDPI, SetThreadDpiAwarenessContext};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, IsWindowEnabled, LASTINPUTINFO};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, IsWindowEnabled, LASTINPUTINFO, SetActiveWindow};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::BOOL;
 
@@ -279,6 +279,18 @@ pub(crate) fn needs_foreground(h: HWND) -> bool {
     matches!(class(h).as_str(), "ApplicationFrameWindow" | "Windows.UI.Core.CoreWindow")
 }
 
+/// Whether the window is a button in a dialog. While the dialog is not active, a press on such a
+/// button only activates the dialog and is lost.
+pub(crate) fn is_dialog_button(h: HWND) -> bool {
+    class(h) == "Button" && class(root(h)) == "#32770"
+}
+
+/// Whether the window is a Windows Forms button that another window lies over. Such a button
+/// checks what shows under the pointer and takes no click there.
+pub(crate) fn is_covered_forms_button(h: HWND, x: i32, y: i32) -> bool {
+    class(h).starts_with("WindowsForms10.BUTTON") && unsafe { IsWindowEnabled(h).as_bool() } && root_at(x, y) != root(h)
+}
+
 /// A modal dialog, such as a page's file picker, disables its owner until it closes, so keys
 /// meant for the owner have to go to the dialog.
 pub(crate) fn modal_dialog(root: HWND) -> Option<HWND> {
@@ -354,6 +366,28 @@ pub(crate) fn activate(h: HWND) -> bool {
         let _ = AttachThreadInput(me, them, false);
         thread::sleep(Duration::from_millis(150));
         GetForegroundWindow() == h
+    }
+}
+
+/// Makes a window the active one of its own thread, which is as far as a program in the
+/// background gets, so the front stays with whoever has it.
+pub(crate) fn activate_within_thread(h: HWND) {
+    let mut info = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    let _ = unsafe { GetGUIThreadInfo(thread_of(h), &mut info) };
+    if info.hwndActive == h {
+        return;
+    }
+    // Activating waits for the window's answer, which one that hangs would never give.
+    let answers = unsafe { SendMessageTimeoutW(h, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 500, None) };
+    if answers.0 == 0 {
+        return;
+    }
+    unsafe {
+        let (me, them) = (GetCurrentThreadId(), thread_of(h));
+        if AttachThreadInput(me, them, true).as_bool() {
+            let _ = SetActiveWindow(h);
+            let _ = AttachThreadInput(me, them, false);
+        }
     }
 }
 

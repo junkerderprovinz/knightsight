@@ -333,7 +333,14 @@ impl WindowsDesk {
             return Err(Refusal::new("Chromium programs take no right-click in the background. Their menus would stop responding."));
         }
         self.overlay.aim(spot, clicks);
-        input.post_click(target, px, py, right, double)?;
+        if window::is_dialog_button(target) {
+            window::activate_within_thread(window::root(target));
+        }
+        if !right && window::is_covered_forms_button(target, px, py) {
+            input.post_button_click(target, clicks)?;
+        } else {
+            input.post_click(target, px, py, right, double)?;
+        }
         Ok("Clicked.".to_owned())
     }
 
@@ -529,7 +536,7 @@ mod tests {
     use std::io::{BufRead, BufReader, Write};
 
     use ::windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
-    use ::windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WS_POPUP, WS_VISIBLE};
+    use ::windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, HWND_TOPMOST, SWP_NOACTIVATE, SetWindowPos, WINDOW_EX_STYLE, WINDOW_STYLE, WS_POPUP, WS_VISIBLE};
     use ::windows::core::w;
     use knightsight_protocol::{Reply, decode};
 
@@ -633,6 +640,101 @@ mod tests {
         assert_eq!(look.title, "KnightSight test");
         assert_eq!(&look.png[1..4], b"PNG");
         unsafe { DestroyWindow(h).unwrap() };
+    }
+
+    fn button_of(root: HWND) -> HWND {
+        let mut found = None;
+        window::each(Some(root), |h| {
+            if window::is_visible(h) && window::class(h).to_lowercase().contains("button") {
+                found = Some(h);
+            }
+            found.is_none()
+        });
+        found.unwrap()
+    }
+
+    fn click_on(root: HWND, control: HWND) -> Result<String, Refusal> {
+        let mut desk = desk_of(root);
+        let (area, spot) = (desk.area(), window::bounds(control));
+        let scale = geometry::scale(area.width, area.height);
+        let x = f64::from(spot.x + spot.width / 2 - area.x) * scale;
+        let y = f64::from(spot.y + spot.height / 2 - area.y) * scale;
+        desk.act(&Action::Click { x, y, right: false, double: false, foreground: false })
+    }
+
+    fn wait_for<T>(mut look: impl FnMut() -> Option<T>) -> T {
+        let give_up = Instant::now() + Duration::from_secs(15);
+        loop {
+            if let Some(found) = look() {
+                return found;
+            }
+            assert!(Instant::now() < give_up, "nothing turned up");
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn titled(title: &str) -> HWND {
+        wait_for(|| {
+            let mut found = None;
+            window::each(None, |h| {
+                if window::is_visible(h) && window::title(h) == title {
+                    found = Some(h);
+                }
+                found.is_none()
+            });
+            found
+        })
+    }
+
+    #[test]
+    #[ignore = "opens windows on the desktop"]
+    fn a_click_presses_the_button_of_a_dialog_that_lost_the_activation() {
+        use ::windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+        use ::windows::Win32::UI::Input::KeyboardAndMouse::SetActiveWindow;
+        use ::windows::Win32::UI::WindowsAndMessaging::{GetWindowThreadProcessId, IDOK, MB_OK, MessageBoxW};
+        become_dpi_aware();
+        let (done, answered) = std::sync::mpsc::channel();
+        thread::spawn(move || done.send(unsafe { MessageBoxW(None, w!("Another copy is running."), w!("KnightSight dialog"), MB_OK) }));
+        let dialog = titled("KnightSight dialog");
+        let other = plain_window(WS_POPUP, None);
+        unsafe {
+            let (me, them) = (GetCurrentThreadId(), GetWindowThreadProcessId(dialog, None));
+            assert!(AttachThreadInput(me, them, true).as_bool());
+            SetActiveWindow(other).unwrap();
+            let _ = AttachThreadInput(me, them, false);
+        }
+        let front = unsafe { GetForegroundWindow() };
+        assert_eq!(click_on(dialog, button_of(dialog)).unwrap(), "Clicked.");
+        assert_eq!(answered.recv_timeout(Duration::from_secs(2)), Ok(IDOK));
+        assert_eq!(unsafe { GetForegroundWindow() }, front);
+        unsafe { DestroyWindow(other).unwrap() };
+    }
+
+    #[test]
+    #[ignore = "opens windows on the desktop"]
+    fn a_click_presses_a_windows_forms_button_under_another_window() {
+        use std::os::windows::process::CommandExt;
+
+        use ::windows::Win32::System::SystemServices::SS_NOTIFY;
+        use ::windows::Win32::System::Threading::CREATE_NO_WINDOW;
+        const FORM: &str = "Add-Type -AssemblyName System.Windows.Forms; \
+            $f = New-Object Windows.Forms.Form; $f.Text = 'KnightSight form'; $f.StartPosition = 'Manual'; $f.Left = 60; $f.Top = 60; \
+            $b = New-Object Windows.Forms.Button; $b.Add_Click({ $f.Text = 'KnightSight clicked' }); $f.Controls.Add($b); \
+            [void]$f.ShowDialog()";
+        become_dpi_aware();
+        let mut program = std::process::Command::new("powershell").args(["-NoProfile", "-Command", FORM]).creation_flags(CREATE_NO_WINDOW.0).spawn().unwrap();
+        let form = titled("KnightSight form");
+        // Without SS_NOTIFY a static control lets the point through to what lies under it.
+        let cover = plain_window(WS_POPUP | WS_VISIBLE | WINDOW_STYLE(SS_NOTIFY.0), None);
+        let raised = unsafe { SetWindowPos(cover, Some(HWND_TOPMOST), 40, 40, 600, 600, SWP_NOACTIVATE) };
+        let clicked = click_on(form, button_of(form));
+        thread::sleep(Duration::from_secs(1));
+        let title = window::title(form);
+        program.kill().and_then(|()| program.wait()).unwrap();
+        raised.unwrap();
+        assert_eq!(clicked.unwrap(), "Clicked.");
+        assert_eq!(title, "KnightSight clicked");
+        unsafe { DestroyWindow(cover).unwrap() };
     }
 
     #[test]

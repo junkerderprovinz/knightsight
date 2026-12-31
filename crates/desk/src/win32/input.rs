@@ -158,6 +158,14 @@ impl Input {
         Ok(())
     }
 
+    /// Clicks a button wherever the pointer is and whatever lies over it.
+    pub(crate) fn post_button_click(&mut self, button: HWND, clicks: u32) -> Result<(), Refusal> {
+        for _ in 0..clicks {
+            self.post(button, BM_CLICK, 0, 0)?;
+        }
+        Ok(())
+    }
+
     /// A wheel message counts in screen coordinates, unlike the clicks.
     pub(crate) fn post_wheel(&mut self, target: HWND, x: i32, y: i32, notches: i32) -> Result<(), Refusal> {
         for distance in wheel_steps(notches) {
