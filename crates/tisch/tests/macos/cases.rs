@@ -242,11 +242,22 @@ fn eventually<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
 }
 
 fn lines(log: &Path) -> Vec<String> {
-    fs::read_to_string(log).unwrap_or_default().lines().filter_map(|line| line.split_once(' ')).map(|(_, line)| line.to_owned()).collect()
+    // A typed Return is a carriage return, which `lines` would swallow.
+    fs::read_to_string(log).unwrap_or_default().split('\n').filter_map(|line| line.split_once(' ')).map(|(_, line)| line.to_owned()).collect()
 }
 
 fn heard(log: &Path, wanted: &str) {
     eventually(&format!("{wanted:?} in {log:?}"), || lines(log).iter().any(|line| line == wanted).then_some(()));
+}
+
+/// Where a click lands may be off by one, as the title bar's height depends on the system.
+fn clicked(log: &Path, kind: &str, (x, y): (i32, i32)) {
+    let lands = |line: &String| {
+        let at = line.strip_prefix(kind)?.trim().split_once(' ')?;
+        let near = |text: &str, wanted: i32| text.parse::<i32>().is_ok_and(|is| is.abs_diff(wanted) <= 1);
+        (near(at.0, x) && near(at.1, y)).then_some(())
+    };
+    eventually(&format!("a {kind} at {x}, {y} in {log:?}"), || lines(log).iter().find_map(lands));
 }
 
 fn typed(log: &Path, wanted: &str) {
@@ -305,9 +316,9 @@ fn a_click_and_keys_reach_the_program_in_the_background() {
     let (x, y) = open.find("Go").unwrap();
     // The band lies left of the buttons, and Go in its middle at 350, 25 of the content.
     open.done(json!({ "cmd": "click", "x": x - 250.0, "y": y + 25.0 }));
-    heard(&log, "click 100 50");
+    clicked(&log, "click", (100, 50));
     open.done(json!({ "cmd": "click", "x": x - 250.0, "y": y + 25.0, "right": true }));
-    heard(&log, "right click 100 50");
+    clicked(&log, "right click", (100, 50));
     open.done(json!({ "cmd": "key", "keys": "esc" }));
     open.done(json!({ "cmd": "type", "text": "ab\ncd" }));
     typed(&log, "ab\rcd");
@@ -409,7 +420,7 @@ fn the_person_sees_the_desk_and_can_work_there() {
     for kind in [CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
         view.pass(&CGEvent::new_mouse_event(None, kind, CGPoint::new(0.0, 0.0), CGMouseButton::Left).unwrap(), Some(at));
     }
-    heard(&log, "click 100 50");
+    clicked(&log, "click", (100, 50));
     for down in [true, false] {
         view.pass(&CGEvent::new_keyboard_event(None, 0, down).unwrap(), None);
     }

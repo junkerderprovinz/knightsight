@@ -23,7 +23,7 @@ pub type Picture = IOSurfaceRef;
 const WAIT: Duration = Duration::from_secs(3);
 
 pub struct View {
-    stream: Option<Retained<SCStream>>,
+    stream: Option<Stream>,
     hands: Mutex<Hands>,
 }
 
@@ -43,9 +43,15 @@ impl View {
     }
 }
 
+struct Stream {
+    stream: Retained<SCStream>,
+    /// The stream drops its pictures once nobody else holds what takes them.
+    _pictures: Retained<Pictures>,
+}
+
 impl Drop for View {
     fn drop(&mut self) {
-        if let Some(stream) = &self.stream {
+        if let Some(Stream { stream, .. }) = &self.stream {
             unsafe { stream.stopCaptureWithCompletionHandler(None) };
         }
     }
@@ -73,7 +79,7 @@ define_class!(
     }
 );
 
-fn follow(display: u32, show: Show) -> Option<Retained<SCStream>> {
+fn follow(display: u32, show: Show) -> Option<Stream> {
     let (found, wait) = mpsc::channel();
     let handler = RcBlock::new(move |content: *mut SCShareableContent, _: *mut NSError| {
         let _ = found.send(unsafe { Retained::retain(content) });
@@ -94,6 +100,6 @@ fn follow(display: u32, show: Show) -> Option<Retained<SCStream>> {
         let queue = DispatchQueue::new("io.github.junkerderprovinz.knightsight.desk", None);
         stream.addStreamOutput_type_sampleHandlerQueue_error(ProtocolObject::from_ref(&*pictures), SCStreamOutputType::Screen, Some(&queue)).ok()?;
         stream.startCaptureWithCompletionHandler(None);
-        Some(stream)
+        Some(Stream { stream, _pictures: pictures })
     }
 }
