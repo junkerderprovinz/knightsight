@@ -15,6 +15,8 @@ use knightsight_app_core::bar::Solid;
 use knightsight_app_core::snapshot::{Snapshot, TargetKind, Tool};
 use knightsight_app_core::{instance, update};
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, Window, WindowEvent};
+#[cfg(target_os = "linux")]
+use tauri::{WebviewUrl, utils::config::WindowConfig};
 
 use crate::platform::Platform;
 use crate::shell::Shell;
@@ -251,6 +253,9 @@ async fn check_for_update() -> Result<Option<String>, String> {
 /// where WebView2 hands a popup its opener, PayPal's wallet can log the donor in.
 fn panel(handle: &AppHandle) -> tauri::Result<()> {
     let Some(config) = handle.config().app.windows.iter().find(|window| window.label == "main").cloned() else { return Ok(()) };
+    // KWin draws a title bar of its own, and the page then leaves its bar out.
+    #[cfg(target_os = "linux")]
+    let config = if Platform::draws_title_bar() { WindowConfig { decorations: true, url: WebviewUrl::App("index.html?frame=system".into()), ..config } } else { config };
     let builder = WebviewWindowBuilder::from_config(handle, &config)?.title(instance::panel_title(env!("CARGO_PKG_VERSION")));
     #[cfg(windows)]
     let builder = builder.on_new_window(|url, _| {

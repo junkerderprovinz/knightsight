@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { takeView } from './view'
+import { drawsTitleBar, takeView } from './view'
 
 beforeAll(() => {
   // jsdom resolves no custom properties, so the ground gets a plain colour.
@@ -39,5 +39,22 @@ describe('the page view', () => {
   it('gives the panel its ground', () => {
     takeView('')
     expect(ground()).toBe('rgb(1, 2, 3)')
+  })
+})
+
+describe("the panel's title bar", () => {
+  const linux = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15'
+  const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'
+
+  it("is the page's own where the shell says nothing", () => {
+    expect(drawsTitleBar('', linux)).toBe(true)
+  })
+
+  it('is left to the desktop where the shell says it draws one', () => {
+    expect(drawsTitleBar('?frame=system', linux)).toBe(false)
+  })
+
+  it("is the system's on macOS", () => {
+    expect(drawsTitleBar('', mac)).toBe(false)
   })
 })

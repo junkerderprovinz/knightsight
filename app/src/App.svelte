@@ -8,14 +8,14 @@
   import PinboardView from './pinboard/PinboardView.svelte'
   import { BAR, CARD, watchShape } from './pinboard/shape'
   import Shell from './Shell.svelte'
-  import type { View } from './lib/view'
+  import { drawsTitleBar, type View } from './lib/view'
 
   let { view }: { view: View } = $props()
 
   const web = import.meta.env.MODE === 'web'
-  // macOS keeps its own title bar, and the browser preview draws the bar to
-  // show the window the way Windows and Linux get it.
-  const frame = web || !navigator.userAgent.includes('Mac')
+  // The browser preview draws the bar to show the window the way Windows and
+  // most of Linux get it.
+  const frame = web || drawsTitleBar(location.search, navigator.userAgent)
 
   let backend = $state<Backend | null>(null)
   let snap = $state<Snapshot | null>(null)

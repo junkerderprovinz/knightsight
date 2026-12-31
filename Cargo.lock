@@ -2099,6 +2099,7 @@ name = "knightsight-app"
 version = "1.2.4"
 dependencies = [
  "dispatch2",
+ "gdkwayland-sys",
  "gdkx11",
  "global-hotkey",
  "gtk",

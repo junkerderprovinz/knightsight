@@ -8,3 +8,9 @@ export function takeView(search: string): View {
   document.documentElement.dataset.view = view
   return view
 }
+
+// macOS keeps its own title bar. On Linux the shell adds frame=system to the
+// address where the desktop draws one.
+export function drawsTitleBar(search: string, userAgent: string): boolean {
+  return !userAgent.includes('Mac') && new URLSearchParams(search).get('frame') !== 'system'
+}

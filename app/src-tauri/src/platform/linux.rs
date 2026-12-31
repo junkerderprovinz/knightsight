@@ -17,7 +17,9 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::Duration;
 
+use gdkwayland_sys::gdk_wayland_display_prefers_ssd;
 use gdkx11::X11Window;
+use gtk::gdk;
 use gtk::prelude::*;
 use knightsight_app_core::instance;
 use knightsight_app_core::keys::{Hotkey, MOD_ALT, MOD_CONTROL, MOD_SHIFT};
@@ -126,6 +128,14 @@ impl Platform {
 
     pub fn webview_ready() -> bool {
         true
+    }
+
+    /// Whether the desktop puts a title bar on windows itself, as KWin does on Wayland. GNOME
+    /// leaves the bar to the window.
+    pub fn draws_title_bar() -> bool {
+        let Some(display) = gdk::Display::default().filter(|display| display.backend().is_wayland()) else { return false };
+        // SAFETY: a display on the Wayland backend is a GdkWaylandDisplay.
+        unsafe { gdk_wayland_display_prefers_ssd(display.as_ptr().cast()) != 0 }
     }
 
     pub fn lang() -> Lang {
