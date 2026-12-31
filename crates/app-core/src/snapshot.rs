@@ -192,6 +192,25 @@ pub struct Click {
     pub n: u32,
 }
 
+/// The system the own desk runs on. Only on Windows it is set up before it opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeskOn {
+    Windows,
+    Linux,
+    Mac,
+}
+
+impl DeskOn {
+    pub const HERE: DeskOn = if cfg!(windows) {
+        DeskOn::Windows
+    } else if cfg!(target_os = "macos") {
+        DeskOn::Mac
+    } else {
+        DeskOn::Linux
+    };
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
@@ -203,8 +222,7 @@ pub struct Snapshot {
     pub clicked: Option<Click>,
     pub pinboard: Pinboard,
     pub desk: Desk,
-    /// Whether the desk is set up once before it opens, and can be removed again.
-    pub desk_needs_setup: bool,
+    pub desk_on: DeskOn,
     pub window: Window,
     pub error: Option<ErrorCode>,
     /// A small picture of the share as a data URL.
@@ -241,7 +259,7 @@ mod tests {
                 waiting: 0,
             },
             desk: Desk::Absent,
-            desk_needs_setup: true,
+            desk_on: DeskOn::Windows,
             window: Window { tray: false, close_to_tray: true, minimise_to_tray: false },
             error: None,
             preview: None,
@@ -263,7 +281,7 @@ mod tests {
                 "marksHidden": false, "editing": null, "sent": null, "fetched": false, "waiting": 0
             },
             "desk": { "state": "absent" },
-            "deskNeedsSetup": true,
+            "deskOn": "windows",
             "window": { "tray": false, "closeToTray": true, "minimiseToTray": false },
             "error": null,
             "preview": null

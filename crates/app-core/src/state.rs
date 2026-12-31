@@ -191,7 +191,7 @@ impl App {
                 waiting: if self.notes.restored() { self.notes.len() as u32 } else { 0 },
             },
             desk: self.desk,
-            desk_needs_setup: cfg!(windows),
+            desk_on: snapshot::DeskOn::HERE,
             window: snapshot::Window {
                 tray: self.tray,
                 close_to_tray: self.settings.close_to_tray.unwrap_or(true),

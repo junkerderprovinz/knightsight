@@ -31,9 +31,13 @@
   const deskLive = $derived(snap.desk.state === 'open')
 
   const deskWords = $derived(
-    snap.deskNeedsSetup
-      ? ({ intro: 'desk.intro', hint: 'desk.hint', closed: 'desk.closedLine' } as const)
-      : ({ intro: 'desk.introLinux', hint: 'desk.hintLinux', closed: 'desk.closedLineLinux' } as const),
+    (
+      {
+        windows: { intro: 'desk.intro', hint: 'desk.hint', closed: 'desk.closedLine' },
+        linux: { intro: 'desk.introLinux', hint: 'desk.hintScreen', closed: 'desk.closedLineReady' },
+        mac: { intro: 'desk.introMac', hint: 'desk.hintScreen', closed: 'desk.closedLineReady' },
+      } as const
+    )[snap.deskOn],
   )
 
   const deskStatus: Status = $derived({
@@ -124,7 +128,7 @@
           </Finder>
           <StatusLine status={deskStatus} />
           <div class="vf-controls">
-            {#if snap.desk.state !== 'unsupported'}<DeskAction desk={snap.desk} needsSetup={snap.deskNeedsSetup} {act} />{/if}
+            {#if snap.desk.state !== 'unsupported'}<DeskAction desk={snap.desk} needsSetup={snap.deskOn === 'windows'} {act} />{/if}
           </div>
         </div>
       </Card>

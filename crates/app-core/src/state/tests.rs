@@ -704,11 +704,6 @@ fn a_desk_that_lacks_a_program_names_it_until_it_is_there() {
 }
 
 #[test]
-fn only_a_desk_on_windows_is_set_up_first() {
-    assert_eq!(App::new("1.2.0", Desk::Closed).snapshot().desk_needs_setup, cfg!(windows));
-}
-
-#[test]
 fn a_desk_can_be_removed_after_a_wrong_password() {
     let mut app = App::new("1.2.0", Desk::Closed);
     app.open_desk();

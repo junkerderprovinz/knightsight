@@ -114,6 +114,9 @@ export interface PanelWindow {
 
 export type ErrorCode = 'windowClosed' | 'capture' | 'unreachable'
 
+/** The system the own desk runs on. Only on Windows it is set up before it opens. */
+export type DeskOn = 'windows' | 'linux' | 'mac'
+
 export interface Snapshot {
   version: string
   picking: boolean
@@ -123,8 +126,7 @@ export interface Snapshot {
   clicked: Click | null
   pinboard: Pinboard
   desk: Desk
-  /** Whether the desk is set up once before it opens, and can be removed again. */
-  deskNeedsSetup: boolean
+  deskOn: DeskOn
   window: PanelWindow
   error: ErrorCode | null
   /** A small picture of the share, as a URL the page can show. */
@@ -225,7 +227,7 @@ export function idleSnapshot(version: string): Snapshot {
       waiting: 0,
     },
     desk: { state: 'absent' },
-    deskNeedsSetup: true,
+    deskOn: 'windows',
     window: { tray: false, closeToTray: true, minimiseToTray: false },
     error: null,
     preview: null,

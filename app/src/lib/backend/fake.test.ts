@@ -201,20 +201,15 @@ describe('fake backend', () => {
     expect(fake.current().desk.state).toBe('absent')
   })
 
-  it('has an own desk on Linux that opens without a setup', async () => {
+  it.each(['linux', 'mac'] as const)('has an own desk on %s that opens without a setup', async (deskOn) => {
     const { delay, advance } = clock()
-    const fake = createFakeBackend({ delay, desk: 'linux' })
-    expect(fake.current()).toMatchObject({ desk: { state: 'closed' }, deskNeedsSetup: false })
+    const fake = createFakeBackend({ delay, desk: deskOn })
+    expect(fake.current()).toMatchObject({ desk: { state: 'closed' }, deskOn })
     fake.scenario('shared')
-    expect(fake.current().deskNeedsSetup).toBe(false)
-    fake.scenario('deskMissing')
+    expect(fake.current().deskOn).toBe(deskOn)
     await fake.openDesk()
     advance(1500)
     expect(fake.current().desk.state).toBe('open')
-  })
-
-  it('has no own desk on a Mac', () => {
-    expect(createFakeBackend({ desk: 'mac' }).current().desk.state).toBe('unsupported')
   })
 
   it('reaches every scenario', () => {

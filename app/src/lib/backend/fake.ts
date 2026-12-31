@@ -1,4 +1,4 @@
-import { deskAtRest, idleSnapshot, PEN_MAX, PEN_MIN, type Action, type Backend, type Click, type Note, type Snapshot, type Target, type TargetKind, type Tool } from './types'
+import { deskAtRest, idleSnapshot, PEN_MAX, PEN_MIN, type Action, type Backend, type Click, type DeskOn, type Note, type Snapshot, type Target, type TargetKind, type Tool } from './types'
 
 // Plays the Rust core in a browser: realistic answers with realistic pauses,
 // so every state of the panel can be reached and reviewed without the core.
@@ -28,6 +28,7 @@ export const SCENARIOS = [
   'deskSignInFailed',
   'deskOpeningFailed',
   'deskLinux',
+  'deskMac',
   'deskMissing',
   'deskUnsupported',
 ] as const
@@ -81,11 +82,10 @@ const WORK: Action[] = [{ kind: 'look' }, { kind: 'click' }, { kind: 'type' }, {
 // The sketch's yellow button, where the fake assistant clicks.
 const BUTTON = { x: 0.775, y: 0.92 }
 
-export function createFakeBackend(options: { version?: string; delay?: Delay; desk?: 'windows' | 'linux' | 'mac' } = {}): FakeBackend {
+export function createFakeBackend(options: { version?: string; delay?: Delay; desk?: DeskOn } = {}): FakeBackend {
   const delay = options.delay ?? realDelay
-  const { desk = 'windows' } = options
-  const deskState = ({ windows: { state: 'absent' }, linux: { state: 'closed' }, mac: { state: 'unsupported' } } as const)[desk]
-  let s: Snapshot = { ...idleSnapshot(options.version ?? '1.2.0'), desk: deskState, deskNeedsSetup: desk === 'windows', window: { tray: true, closeToTray: true, minimiseToTray: false } }
+  const { desk: deskOn = 'windows' } = options
+  let s: Snapshot = { ...idleSnapshot(options.version ?? '1.2.0'), desk: { state: deskOn === 'windows' ? 'absent' : 'closed' }, deskOn, window: { tray: true, closeToTray: true, minimiseToTray: false } }
   const listeners = new Set<(snapshot: Snapshot) => void>()
   const pending = new Set<() => void>()
   let nextId = 4
@@ -296,7 +296,7 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
 
     scenario(name: Scenario) {
       cancelAll()
-      const base = { ...idleSnapshot(s.version), desk: s.desk, deskNeedsSetup: s.deskNeedsSetup }
+      const base = { ...idleSnapshot(s.version), desk: s.desk, deskOn: s.deskOn }
       const shared = { ...base, target: WINDOW, preview: PREVIEW, shared: true }
       const open = { ...shared.pinboard, open: true, notes: SAMPLE_NOTES }
       switch (name) {
@@ -329,9 +329,9 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
         case 'unreachable':
           return set({ ...base, error: 'unreachable' })
         case 'deskAbsent':
-          return set({ desk: { state: 'absent' }, deskNeedsSetup: true })
+          return set({ desk: { state: 'absent' }, deskOn: 'windows' })
         case 'deskSettingUp':
-          return set({ desk: { state: 'settingUp' }, deskNeedsSetup: true })
+          return set({ desk: { state: 'settingUp' }, deskOn: 'windows' })
         case 'deskClosed':
           return set({ desk: { state: 'closed' } })
         case 'deskOpen':
@@ -339,17 +339,19 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
         case 'deskShown':
           return set({ desk: { state: 'open', shown: true } })
         case 'deskFailed':
-          return set({ desk: { state: 'failed', reason: 'declined' }, deskNeedsSetup: true })
+          return set({ desk: { state: 'failed', reason: 'declined' }, deskOn: 'windows' })
         case 'deskSignInFailed':
-          return set({ desk: { state: 'failed', reason: 'signIn' }, deskNeedsSetup: true })
+          return set({ desk: { state: 'failed', reason: 'signIn' }, deskOn: 'windows' })
         case 'deskOpeningFailed':
           return set({ desk: { state: 'failed', reason: 'opening' } })
         case 'deskUnsupported':
-          return set({ desk: { state: 'unsupported' }, deskNeedsSetup: false })
+          return set({ desk: { state: 'unsupported' }, deskOn: 'linux' })
         case 'deskLinux':
-          return set({ desk: { state: 'closed' }, deskNeedsSetup: false })
+          return set({ desk: { state: 'closed' }, deskOn: 'linux' })
+        case 'deskMac':
+          return set({ desk: { state: 'closed' }, deskOn: 'mac' })
         case 'deskMissing':
-          return set({ desk: { state: 'missing', program: 'Xvfb' }, deskNeedsSetup: false })
+          return set({ desk: { state: 'missing', program: 'Xvfb' }, deskOn: 'linux' })
       }
     },
   }
