@@ -59,6 +59,13 @@ pub fn is_front_of_its_app(target: &WindowInfo, windows: &[WindowInfo], (x, y): 
     windows.iter().find(|w| w.pid == target.pid && w.alpha > 0.0 && w.bounds.contains(x, y)).is_some_and(|w| w.id == target.id)
 }
 
+/// Whether the app that had the front before a menu opened may get it back from the holder. The
+/// system may have handed it the keyboard already and left the holder's window on top. In any
+/// other app the person has moved on.
+pub fn may_return_front(now: i32, front: i32, holder: i32) -> bool {
+    now == holder || now == front
+}
+
 /// Picture pixels per point: the screen's own density, scaled down until the longest edge fits.
 pub fn picture_scale(area: Rect, density: f64) -> f64 {
     density.min(LONGEST_EDGE / f64::from(area.width.max(area.height).max(1)))
@@ -144,6 +151,14 @@ mod tests {
         assert!(is_front_of_its_app(&shared, &[unseen, shared.clone()], at));
         assert!(is_front_of_its_app(&shared, &[window(4, 10, 0, Rect::new(600, 400, 300, 300)), shared.clone()], at));
         assert!(!is_front_of_its_app(&shared, &[twin], at));
+    }
+
+    #[test]
+    fn the_front_goes_back_only_while_the_person_has_not_moved_on() {
+        let (editor, shared, mail) = (10, 20, 30);
+        assert!(may_return_front(shared, editor, shared), "the app with the menu still has it");
+        assert!(may_return_front(editor, editor, shared), "the keyboard is back, the window may still lie behind");
+        assert!(!may_return_front(mail, editor, shared), "a third app");
     }
 
     #[test]

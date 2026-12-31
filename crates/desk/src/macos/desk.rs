@@ -1,5 +1,6 @@
 //! The Mac desk itself: what the picker may offer, and a share that looks and acts.
 
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -90,13 +91,20 @@ enum Shared {
     Region { area: Rect, title: String, focus: Option<u32> },
 }
 
+/// The app that was in front when a click left a menu open in the holder, which keeps the front
+/// until the menu closes.
+#[derive(Clone, Copy)]
+struct Lent {
+    front: i32,
+    holder: i32,
+}
+
 pub struct MacDesk {
     shared: Shared,
     /// The last click from the share's top left corner, where the arrow waits while it types.
     clicked: Option<(i32, i32)>,
-    /// The app that was in front when a click left a menu open in the holder, which keeps the
-    /// front until the menu closes.
-    lent: Option<(i32, i32)>,
+    /// Locked while input goes to a window, so that nothing changes the front in the middle.
+    lent: Arc<Mutex<Option<Lent>>>,
     overlay: Box<dyn Overlay>,
 }
 
@@ -113,7 +121,7 @@ impl MacDesk {
     }
 
     fn sharing(shared: Shared, overlay: impl Overlay + 'static) -> Self {
-        MacDesk { shared, clicked: None, lent: None, overlay: Box::new(overlay) }
+        MacDesk { shared, clicked: None, lent: Arc::default(), overlay: Box::new(overlay) }
     }
 
     /// The shared window as it is now, `None` once it has closed.
@@ -240,19 +248,15 @@ impl MacDesk {
         }
     }
 
-    /// The app the person works in, also while a menu keeps the front from it.
-    fn front(&self) -> i32 {
-        self.lent.map_or_else(ax::front_pid, |(front, _)| front)
-    }
-
     /// Runs `act` with the target in front, after a pause in the person's own input, and gives
     /// the front and the pointer back afterwards. With a point, the target has to be the window
     /// a click there reaches. A menu that just opened would close as the front moves on, so the
     /// target keeps it until the menu has closed.
-    fn foreground(&mut self, target: &WindowInfo, at: Option<(i32, i32)>, may_open_menu: bool, input: &mut Input, act: impl FnOnce(&mut Input)) -> Result<String, Refusal> {
+    fn foreground(&self, target: &WindowInfo, at: Option<(i32, i32)>, may_open_menu: bool, input: &mut Input, act: impl FnOnce(&mut Input)) -> Result<String, Refusal> {
         wait_for_quiet()?;
         let pointer = input::pointer();
-        let front = self.front();
+        let mut lent = locked(&self.lent);
+        let front = person_front(*lent);
         // A menu lies above every window already, and raising the one below it would close it.
         let in_menu = at.is_some_and(|at| shows_menu(target.pid, at));
         if !in_menu {
@@ -271,26 +275,14 @@ impl MacDesk {
         }
         input::warp(pointer);
         if menu {
-            self.lent = Some((front, target.pid));
+            lend(&self.lent, &mut lent, Lent { front, holder: target.pid });
             return Ok(MENU_OPEN.to_owned());
         }
-        self.lent = None;
+        *lent = None;
         if front != target.pid {
             ax::activate(front);
         }
         Ok(String::new())
-    }
-
-    /// Gives the front back once the menu that kept it is closed, unless the person has moved on.
-    pub fn give_back(&mut self) {
-        let Some((front, holder)) = self.lent else { return };
-        if menu_open(holder) {
-            return;
-        }
-        self.lent = None;
-        if ax::front_pid() == holder {
-            ax::activate(front);
-        }
     }
 
     fn click(&mut self, input: &mut Input, x: f64, y: f64, right: bool, double: bool, foreground: bool) -> Result<String, Refusal> {
@@ -301,13 +293,14 @@ impl MacDesk {
         self.clicked = Some(spot);
         self.overlay.aim(spot, if double { 2 } else { 1 });
         if !(right || double || foreground) {
-            let front = self.front();
+            let mut lent = locked(&self.lent);
+            let front = person_front(*lent);
             match press_control(&target, at) {
                 Answer::Pressed => {
                     if !menu_open(target.pid) {
                         return Ok("Clicked.".to_owned());
                     }
-                    self.lent = Some((front, target.pid));
+                    lend(&self.lent, &mut lent, Lent { front, holder: target.pid });
                     return Ok(format!("Clicked.{MENU_OPEN}"));
                 }
                 Answer::Unclear => return Err(Refusal { message: "The program stopped answering during the click.".to_owned(), delivered: true }),
@@ -370,6 +363,40 @@ fn gone() -> Refusal {
 /// The menus, popovers and sheets the window has open.
 fn popups(shared: &WindowInfo) -> Vec<u32> {
     windows::visible().into_iter().filter(|w| w.is_popup_of(shared)).map(|w| w.id).collect()
+}
+
+fn locked(lent: &Mutex<Option<Lent>>) -> MutexGuard<'_, Option<Lent>> {
+    lent.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The app the person works in, also while a menu keeps the front from it.
+fn person_front(lent: Option<Lent>) -> i32 {
+    lent.map_or_else(ax::front_pid, |lent| lent.front)
+}
+
+/// Notes who gets the front back, and watches the menu, since the person may close it too.
+fn lend(slot: &Arc<Mutex<Option<Lent>>>, lent: &mut Option<Lent>, to: Lent) {
+    if lent.replace(to).is_none() {
+        let slot = Arc::downgrade(slot);
+        thread::spawn(move || while still_lent(&slot) {});
+    }
+}
+
+/// Gives the front back once the menu that kept it is closed. False once that is done, or once
+/// the share has ended.
+fn still_lent(slot: &Weak<Mutex<Option<Lent>>>) -> bool {
+    thread::sleep(Duration::from_millis(100));
+    let Some(slot) = slot.upgrade() else { return false };
+    let mut slot = locked(&slot);
+    let Some(Lent { front, holder }) = *slot else { return false };
+    if menu_open(holder) {
+        return true;
+    }
+    *slot = None;
+    if rules::may_return_front(ax::front_pid(), front, holder) {
+        ax::activate(front);
+    }
+    false
 }
 
 fn menu_open(pid: i32) -> bool {

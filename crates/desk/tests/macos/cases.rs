@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use knightsight_desk::geometry::Rect;
 use knightsight_desk::macos::{self, MacDesk};
 use knightsight_desk::{Action, Desk};
+use objc2_core_graphics::{CGEvent, CGEventTapLocation};
 
 #[link(name = "AppKit", kind = "framework")]
 unsafe extern "C" {
@@ -44,6 +45,9 @@ const CASES: &[(&str, fn())] = &[
     ("a_click_into_text_is_a_real_one", a_click_into_text_is_a_real_one),
     ("a_button_that_opens_a_dialog_is_pressed_once_and_the_dialog_guards_the_window", a_button_that_opens_a_dialog_is_pressed_once_and_the_dialog_guards_the_window),
     ("a_choice_in_a_menu_gives_the_front_back", a_choice_in_a_menu_gives_the_front_back),
+    ("a_menu_the_person_closes_gives_the_front_back", a_menu_the_person_closes_gives_the_front_back),
+    ("the_front_stays_with_an_app_the_person_moved_on_to", the_front_stays_with_an_app_the_person_moved_on_to),
+    ("a_share_that_ended_leaves_the_front_alone", a_share_that_ended_leaves_the_front_alone),
     ("typed_text_reaches_the_window_in_the_background", typed_text_reaches_the_window_in_the_background),
     ("a_shortcut_with_cmd_reaches_the_window", a_shortcut_with_cmd_reaches_the_window),
     ("a_region_pictures_what_shows_there", a_region_pictures_what_shows_there),
@@ -132,6 +136,13 @@ fn click(desk: &mut MacDesk, name: &str, foreground: bool) -> String {
     desk.act(&Action::Click { x, y, right: false, double: false, foreground }).unwrap()
 }
 
+/// Escape as the person at the Mac presses it.
+fn press_escape() {
+    for down in [true, false] {
+        CGEvent::post(CGEventTapLocation::HIDEventTap, CGEvent::new_keyboard_event(None, 53, down).as_deref());
+    }
+}
+
 fn the_tests_may_record_the_screen_and_send_input() {
     assert!(macos::allowed_screen(), "Screen Recording is allowed");
     assert!(macos::allowed_input(), "Accessibility is allowed");
@@ -203,6 +214,44 @@ fn a_choice_in_a_menu_gives_the_front_back() {
         target.hears(choice, |heard| heard.last() == Some(&format!("chose {choice}")));
         wait_for("the cover to come back", || (macos::window_at(300, 300) == Some(cover.handle)).then_some(()));
     }
+}
+
+fn a_menu_the_person_closes_gives_the_front_back() {
+    let target = Target::open("KnightSightClosed", (240, 160));
+    let cover = Target::open("KnightSightClosedCover", (240, 160));
+    let mut desk = target.desk();
+    for opener in ["More", "Pop"] {
+        click(&mut desk, opener, false);
+        assert_eq!(macos::window_at(300, 300), Some(target.handle), "the window with the open menu is in front");
+        press_escape();
+        wait_for("the cover to come back", || (macos::window_at(300, 300) == Some(cover.handle)).then_some(()));
+    }
+    assert!(!target.heard().iter().any(|line| line.starts_with("chose")), "nothing was chosen");
+}
+
+fn the_front_stays_with_an_app_the_person_moved_on_to() {
+    let target = Target::open("KnightSightLeft", (240, 160));
+    let _cover = Target::open("KnightSightLeftCover", (240, 160));
+    let mut desk = target.desk();
+    click(&mut desk, "More", false);
+    assert_eq!(macos::window_at(500, 290), None, "the menu lies there");
+    let other = Target::open("KnightSightLeftOther", (240, 160));
+    press_escape();
+    wait_for("the menu to close", || (macos::window_at(500, 290) == Some(other.handle)).then_some(()));
+    thread::sleep(Duration::from_secs(1));
+    assert_eq!(macos::window_at(300, 300), Some(other.handle));
+}
+
+fn a_share_that_ended_leaves_the_front_alone() {
+    let target = Target::open("KnightSightEnded", (240, 160));
+    let _cover = Target::open("KnightSightEndedCover", (240, 160));
+    let mut desk = target.desk();
+    click(&mut desk, "More", false);
+    drop(desk);
+    press_escape();
+    wait_for("the menu to close", || (macos::window_at(500, 290) == Some(target.handle)).then_some(()));
+    thread::sleep(Duration::from_secs(1));
+    assert_eq!(macos::window_at(300, 300), Some(target.handle));
 }
 
 fn typed_text_reaches_the_window_in_the_background() {
