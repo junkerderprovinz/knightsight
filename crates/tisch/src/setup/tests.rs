@@ -121,6 +121,14 @@ fn a_run_entry_names_its_program_quoted_or_not() {
     assert_eq!(run_program("   "), None);
 }
 
+#[test]
+fn a_sign_in_over_remote_desktop_is_told_from_the_own_desk() {
+    assert!(is_remote_desktop("RDP-Tcp#12"));
+    assert!(is_remote_desktop("rdp-tcp#0"));
+    assert!(!is_remote_desktop("7a78855482a04fa781dc#0"));
+    assert!(!is_remote_desktop(""));
+}
+
 const HELPER: u32 = 100;
 const EXPLORER: u32 = 200;
 const SCHEDULER: u32 = 300;

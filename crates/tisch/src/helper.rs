@@ -1,7 +1,7 @@
 //! The helper binary's work: serve the pipe inside the child session, or switch the desk on or
 //! off when started elevated.
 
-use crate::setup::Mode;
+use crate::setup::{Mode, is_remote_desktop};
 use crate::{Error, pipe, startup, system};
 use std::process::ExitCode;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
@@ -33,7 +33,9 @@ fn serve() -> Result<(), Error> {
     if session == system::console_session() {
         return Ok(());
     }
-    startup::keep_out(session);
+    if !system::session_name(session).is_ok_and(|name| is_remote_desktop(&name)) {
+        startup::keep_out(session);
+    }
     knightsight_desk::win32::become_dpi_aware();
     pipe::serve()
 }

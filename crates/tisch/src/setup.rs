@@ -110,6 +110,12 @@ pub fn run_program(command: &str) -> Option<String> {
     (!program.is_empty()).then(|| program.to_lowercase().replace('/', r"\"))
 }
 
+/// Whether a session with this name is a person signed in over Remote Desktop. A child session
+/// connects through a listener of its own, which has a random name.
+pub fn is_remote_desktop(station: &str) -> bool {
+    station.to_ascii_lowercase().starts_with("rdp-tcp")
+}
+
 /// A process of the child session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {

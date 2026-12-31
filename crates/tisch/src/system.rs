@@ -10,8 +10,8 @@ use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::RemoteDesktop::{
-    ProcessIdToSessionId, WTSEnableChildSessions, WTSGetActiveConsoleSessionId, WTSGetChildSessionId,
-    WTSIsChildSessionsEnabled, WTSLogoffSession,
+    ProcessIdToSessionId, WTSEnableChildSessions, WTSFreeMemory, WTSGetActiveConsoleSessionId, WTSGetChildSessionId,
+    WTSIsChildSessionsEnabled, WTSLogoffSession, WTSQuerySessionInformationW, WTSWinStationName,
 };
 use windows::Win32::System::TaskScheduler::{
     ITaskFolder, ITaskService, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN, TaskScheduler,
@@ -53,6 +53,15 @@ pub fn own_session() -> Result<u32, Error> {
     let mut id = 0;
     unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut id) }?;
     Ok(id)
+}
+
+/// The name Windows gives the connection of `session`.
+pub fn session_name(session: u32) -> Result<String, Error> {
+    let (mut name, mut len) = (PWSTR::null(), 0);
+    unsafe { WTSQuerySessionInformationW(None, session, WTSWinStationName, &mut name, &mut len) }?;
+    let text = String::from_utf16_lossy(unsafe { name.as_wide() });
+    unsafe { WTSFreeMemory(name.0.cast()) };
+    Ok(text)
 }
 
 pub fn console_session() -> u32 {
@@ -138,5 +147,15 @@ pub fn delete_logon_task() -> Result<(), Error> {
     match unsafe { task_root()?.DeleteTask(&BSTR::from(TASK_NAME), 0) } {
         Err(err) if err.code() == ERROR_FILE_NOT_FOUND.to_hresult() => Ok(()),
         result => Ok(result?),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_session_of_the_services_goes_by_that_name() {
+        assert_eq!(session_name(0).unwrap(), "Services");
     }
 }
