@@ -1,8 +1,9 @@
 import AppKit
 
-// A window with a coloured band over a text view and a Go button in the band. Every click and
-// key it gets goes into the log under its title, clicks in points from the top left of the
-// content, so the driver can tell where input landed. Arguments: title, colour as rrggbb, top
+// A window with a coloured band over a text view, and in the band a Go button, an Ask button that
+// opens a modal dialog, a Pop button that opens a menu and a pull-down menu named More. Every
+// click and key it gets goes into the log under its title, clicks in points from the top left of
+// the content, so the driver can tell where input landed. Arguments: title, colour as rrggbb, top
 // left corner in screen points, log.
 let args = CommandLine.arguments
 let title = args[1]
@@ -56,6 +57,21 @@ final class Presser: NSObject {
     @objc func press(_ sender: NSButton) {
         note("pressed \(sender.title)")
     }
+
+    @objc func ask(_ sender: NSButton) {
+        note("pressed \(sender.title)")
+        NSAlert().runModal()
+    }
+
+    @objc func pop(_ sender: NSButton) {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Violet", action: #selector(choose(_:)), keyEquivalent: "").target = self
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc func choose(_ sender: NSMenuItem) {
+        note("chose \(sender.title)")
+    }
 }
 
 // At 310, 10 to 390, 40 from the top left of the content. It never takes the keyboard, so
@@ -65,6 +81,19 @@ let go = NSButton(title: "Go", target: presser, action: #selector(Presser.press(
 go.frame = CGRect(x: 310, y: 260, width: 80, height: 30)
 go.refusesFirstResponder = true
 window.contentView!.addSubview(go)
+let ask = NSButton(title: "Ask", target: presser, action: #selector(Presser.ask(_:)))
+ask.frame = CGRect(x: 310, y: 210, width: 80, height: 30)
+ask.refusesFirstResponder = true
+window.contentView!.addSubview(ask)
+let pop = NSButton(title: "Pop", target: presser, action: #selector(Presser.pop(_:)))
+pop.frame = CGRect(x: 220, y: 260, width: 80, height: 30)
+pop.refusesFirstResponder = true
+window.contentView!.addSubview(pop)
+let more = NSPopUpButton(frame: CGRect(x: 220, y: 210, width: 80, height: 30), pullsDown: true)
+more.addItem(withTitle: "More")
+more.menu!.addItem(withTitle: "Green", action: #selector(Presser.choose(_:)), keyEquivalent: "").target = presser
+more.refusesFirstResponder = true
+window.contentView!.addSubview(more)
 
 window.setFrameTopLeftPoint(CGPoint(x: corner.x, y: NSScreen.screens[0].frame.height - corner.y))
 window.makeFirstResponder(text)

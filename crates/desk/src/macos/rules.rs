@@ -53,6 +53,12 @@ pub fn same_frame(frame: (f64, f64, f64, f64), bounds: Rect) -> bool {
     covers(outer, bounds)
 }
 
+/// Whether the target is the frontmost window of its app at the point, which is the one
+/// accessibility answers for there. The windows come front to back.
+pub fn is_front_of_its_app(target: &WindowInfo, windows: &[WindowInfo], (x, y): (i32, i32)) -> bool {
+    windows.iter().find(|w| w.pid == target.pid && w.alpha > 0.0 && w.bounds.contains(x, y)).is_some_and(|w| w.id == target.id)
+}
+
 /// Picture pixels per point: the screen's own density, scaled down until the longest edge fits.
 pub fn picture_scale(area: Rect, density: f64) -> f64 {
     density.min(LONGEST_EDGE / f64::from(area.width.max(area.height).max(1)))
@@ -124,6 +130,20 @@ mod tests {
         assert!(!window(6, 11, 101, Rect::new(150, 120, 200, 300)).is_popup_of(&shared), "a menu of another app");
         assert!(!window(7, 10, 101, Rect::new(900, 600, 50, 50)).is_popup_of(&shared), "a menu elsewhere");
         assert!(!shared.is_popup_of(&shared));
+    }
+
+    #[test]
+    fn only_windows_of_the_same_app_hide_a_control_from_accessibility() {
+        let shared = window(1, 10, 0, Rect::new(100, 100, 600, 400));
+        let other_app = window(2, 11, 0, Rect::new(0, 0, 1440, 900));
+        let twin = window(3, 10, 0, shared.bounds);
+        let unseen = WindowInfo { alpha: 0.0, ..twin.clone() };
+        let at = (150, 150);
+        assert!(is_front_of_its_app(&shared, &[other_app, shared.clone(), twin.clone()], at));
+        assert!(!is_front_of_its_app(&shared, &[twin.clone(), shared.clone()], at));
+        assert!(is_front_of_its_app(&shared, &[unseen, shared.clone()], at));
+        assert!(is_front_of_its_app(&shared, &[window(4, 10, 0, Rect::new(600, 400, 300, 300)), shared.clone()], at));
+        assert!(!is_front_of_its_app(&shared, &[twin], at));
     }
 
     #[test]

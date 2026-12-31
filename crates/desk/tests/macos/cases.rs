@@ -39,7 +39,11 @@ const CASES: &[(&str, fn())] = &[
     ("the_tests_may_record_the_screen_and_send_input", the_tests_may_record_the_screen_and_send_input),
     ("an_open_window_is_offered_with_its_title_and_place", an_open_window_is_offered_with_its_title_and_place),
     ("a_look_pictures_the_window_and_names_its_button", a_look_pictures_the_window_and_names_its_button),
-    ("a_click_on_the_button_presses_it", a_click_on_the_button_presses_it),
+    ("a_click_on_a_covered_button_presses_it_in_the_background", a_click_on_a_covered_button_presses_it_in_the_background),
+    ("a_foreground_click_on_a_button_is_a_real_one", a_foreground_click_on_a_button_is_a_real_one),
+    ("a_click_into_text_is_a_real_one", a_click_into_text_is_a_real_one),
+    ("a_button_that_opens_a_dialog_is_pressed_once_and_the_dialog_guards_the_window", a_button_that_opens_a_dialog_is_pressed_once_and_the_dialog_guards_the_window),
+    ("a_choice_in_a_menu_gives_the_front_back", a_choice_in_a_menu_gives_the_front_back),
     ("typed_text_reaches_the_window_in_the_background", typed_text_reaches_the_window_in_the_background),
     ("a_shortcut_with_cmd_reaches_the_window", a_shortcut_with_cmd_reaches_the_window),
     ("a_region_pictures_what_shows_there", a_region_pictures_what_shows_there),
@@ -77,8 +81,8 @@ struct Target {
 }
 
 impl Target {
-    /// A window with its top left corner at this spot, its red band over a text view and a Go
-    /// button in the band.
+    /// A window with its top left corner at this spot, its red band over a text view and the
+    /// controls in the band.
     fn open(title: &str, corner: (i32, i32)) -> Target {
         let log = env::temp_dir().join(format!("{title}.log"));
         let _ = fs::remove_file(&log);
@@ -120,6 +124,14 @@ fn red(png: &[u8], x: u32, y: u32) -> bool {
     r > 150 && g < 110 && b < 110
 }
 
+/// Clicks the middle of the control a fresh look names, and gives back the desk's answer.
+fn click(desk: &mut MacDesk, name: &str, foreground: bool) -> String {
+    let look = desk.look().unwrap();
+    let e = look.elements.iter().find(|e| e.name == name).unwrap_or_else(|| panic!("{name} is found among {:?}", look.elements));
+    let (x, y) = (f64::from(e.x) + f64::from(e.width) / 2.0, f64::from(e.y) + f64::from(e.height) / 2.0);
+    desk.act(&Action::Click { x, y, right: false, double: false, foreground }).unwrap()
+}
+
 fn the_tests_may_record_the_screen_and_send_input() {
     assert!(macos::allowed_screen(), "Screen Recording is allowed");
     assert!(macos::allowed_input(), "Accessibility is allowed");
@@ -143,15 +155,54 @@ fn a_look_pictures_the_window_and_names_its_button() {
     assert!(look.elements.iter().any(|e| e.role == "button" && e.name == "Go"), "the Go button is named among {:?}", look.elements);
 }
 
-fn a_click_on_the_button_presses_it() {
+fn a_click_on_a_covered_button_presses_it_in_the_background() {
+    let target = Target::open("KnightSightCovered", (240, 160));
+    let cover = Target::open("KnightSightCover", (240, 160));
+    let mut desk = target.desk();
+    assert!(desk.look().unwrap().note.is_some(), "the window is covered");
+    assert_eq!(click(&mut desk, "Go", false), "Clicked.");
+    target.hears("the press", |heard| heard == ["pressed Go"]);
+    assert_eq!(macos::window_at(300, 300), Some(cover.handle), "the cover stays in front");
+    assert!(cover.heard().is_empty(), "the cover heard {:?}", cover.heard());
+}
+
+fn a_foreground_click_on_a_button_is_a_real_one() {
     let target = Target::open("KnightSightClick", (240, 160));
+    assert_eq!(click(&mut target.desk(), "Go", true), "Clicked, briefly in the foreground.");
+    target.hears("the click", |heard| heard.iter().any(|line| line.starts_with("click ")));
+    target.hears("the press", |heard| heard.iter().any(|line| line == "pressed Go"));
+}
+
+fn a_click_into_text_is_a_real_one() {
+    let target = Target::open("KnightSightText", (240, 160));
     let mut desk = target.desk();
     let look = desk.look().unwrap();
-    let go = look.elements.iter().find(|e| e.name == "Go").expect("the Go button is found");
-    let (x, y) = (f64::from(go.x) + f64::from(go.width) / 2.0, f64::from(go.y) + f64::from(go.height) / 2.0);
-    let said = desk.act(&Action::Click { x, y, right: false, double: false, foreground: false }).unwrap();
+    let said = desk.act(&Action::Click { x: f64::from(look.width) / 2.0, y: f64::from(look.height) * 0.8, right: false, double: false, foreground: false }).unwrap();
     assert_eq!(said, "Clicked, briefly in the foreground.");
-    target.hears("the press", |heard| heard.iter().any(|line| line == "pressed Go"));
+    target.hears("the click", |heard| heard.iter().any(|line| line.starts_with("click ")));
+}
+
+fn a_button_that_opens_a_dialog_is_pressed_once_and_the_dialog_guards_the_window() {
+    let target = Target::open("KnightSightAsk", (40, 60));
+    let mut desk = target.desk();
+    assert_eq!(click(&mut desk, "Ask", false), "Clicked.");
+    target.hears("the press", |heard| heard == ["pressed Ask"]);
+    assert_eq!(click(&mut desk, "Go", false), "Clicked, briefly in the foreground.");
+    thread::sleep(Duration::from_millis(500));
+    let pressed: Vec<_> = target.heard().into_iter().filter(|line| line.starts_with("pressed")).collect();
+    assert_eq!(pressed, ["pressed Ask"]);
+}
+
+fn a_choice_in_a_menu_gives_the_front_back() {
+    let target = Target::open("KnightSightMenu", (240, 160));
+    let cover = Target::open("KnightSightMenuCover", (240, 160));
+    let mut desk = target.desk();
+    for (opener, said, choice) in [("More", "Clicked, briefly in the foreground.", "Green"), ("Pop", "Clicked.", "Violet")] {
+        assert_eq!(click(&mut desk, opener, false), format!("{said} A menu is open, so the window stays in front until it closes."));
+        assert_eq!(click(&mut desk, choice, false), "Clicked, briefly in the foreground.");
+        target.hears(choice, |heard| heard.last() == Some(&format!("chose {choice}")));
+        wait_for("the cover to come back", || (macos::window_at(300, 300) == Some(cover.handle)).then_some(()));
+    }
 }
 
 fn typed_text_reaches_the_window_in_the_background() {

@@ -1,6 +1,7 @@
-//! Accessibility: the windows of an app, their trees of elements, and the calls that raise a
-//! window, bring an app to the front or bring a minimized window back.
+//! Accessibility: the windows of an app, their trees of elements, and the calls that press a
+//! control, raise a window, bring an app to the front or bring a minimized window back.
 
+use std::iter;
 use std::ptr::{self, NonNull};
 use std::time::{Duration, Instant};
 
@@ -8,6 +9,7 @@ use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
 use objc2_application_services::{AXCopyMultipleAttributeOptions, AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType, CGPoint, CGSize, Type};
 
+use super::press::{self, Answer};
 use super::roles::{self, Node};
 use super::rules::{self, WindowInfo};
 use crate::geometry::Rect;
@@ -86,6 +88,53 @@ pub fn window(target: &WindowInfo) -> Option<CFRetained<AXUIElement>> {
 
 pub fn raise(window: &AXUIElement) {
     unsafe { window.perform_action(&CFString::from_static_str("AXRaise")) };
+}
+
+/// Presses the control of this window under the point, which works while other apps cover it.
+pub fn press(target: &WindowInfo, at: (i32, i32)) -> Answer {
+    let Some(control) = control_at(target, at) else { return Answer::Untouched };
+    unsafe { control.set_messaging_timeout(press::PATIENCE.as_secs_f32()) };
+    let asked = Instant::now();
+    let error = unsafe { control.perform_action(&CFString::from_static_str("AXPress")) };
+    press::answer(error.0, asked.elapsed())
+}
+
+fn control_at(target: &WindowInfo, at: (i32, i32)) -> Option<CFRetained<AXUIElement>> {
+    let app = app(target.pid);
+    let window = window(target)?;
+    let is_window = |value: CFRetained<CFType>| value.downcast_ref::<AXUIElement>() == Some(&*window);
+    // A press gets past an open sheet or dialog that would stop a click, and what is typed next
+    // goes to the focused window, so only a real click will do while that is another one.
+    if !attribute(&app, "AXFocusedWindow").is_some_and(is_window) {
+        return None;
+    }
+    let hit = element_at(&app, at)?;
+    if !attribute(&hit, "AXWindow").is_some_and(is_window) {
+        return None;
+    }
+    let names = names();
+    let upward = iter::successors(Some(hit), |element| attribute(element, "AXParent")?.downcast().ok()).map_while(|element| {
+        let shape = shape(&element, &names)?;
+        let node = Node { role: shape.role, frame: shape.frame.unwrap_or_default(), enabled: shape.enabled, ..Node::default() };
+        Some((element, node))
+    });
+    press::control(upward, at).filter(|control| takes_a_press(control))
+}
+
+/// What the app shows at the point, whatever other apps have on top of it.
+fn element_at(app: &AXUIElement, (x, y): (i32, i32)) -> Option<CFRetained<AXUIElement>> {
+    let mut hit: *const AXUIElement = ptr::null();
+    let error = unsafe { app.copy_element_at_position(x as f32, y as f32, NonNull::from(&mut hit)) };
+    let hit = NonNull::new(hit.cast_mut()).filter(|_| error == AXError::Success)?;
+    Some(unsafe { CFRetained::from_raw(hit) })
+}
+
+fn takes_a_press(element: &AXUIElement) -> bool {
+    let mut names: *const CFArray = ptr::null();
+    let error = unsafe { element.copy_action_names(NonNull::from(&mut names)) };
+    let Some(names) = NonNull::new(names.cast_mut()).filter(|_| error == AXError::Success) else { return false };
+    let names = unsafe { CFRetained::from_raw(names) };
+    objects(&names).iter().any(|name| text(&name).as_deref() == Some("AXPress"))
 }
 
 /// The app in front, which accessibility answers at once and from any thread.

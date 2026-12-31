@@ -8,6 +8,7 @@ use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType, CGPr
 use super::input::{self, Input, Route};
 use super::keys;
 use super::layout::SystemLayout;
+use super::press::Answer;
 use super::rules::{self, WindowInfo};
 use super::{ax, capture, roles, windows};
 use crate::geometry::{self, Rect};
@@ -17,6 +18,7 @@ use crate::{Action, Desk, Look, Overlay, Refusal, Shot};
 /// The layer the window server puts open menus on.
 const MENU_LAYER: i32 = 101;
 
+const MENU_OPEN: &str = " A menu is open, so the window stays in front until it closes.";
 const NO_SCREEN: &str = "KnightSight is not allowed to record the screen yet. The person at the Mac can turn it on in System Settings under Privacy & Security, Screen Recording.";
 const NO_INPUT: &str = "KnightSight is not allowed to send clicks and keys yet. The person at the Mac can turn it on in System Settings under Privacy & Security, Accessibility.";
 
@@ -238,6 +240,11 @@ impl MacDesk {
         }
     }
 
+    /// The app the person works in, also while a menu keeps the front from it.
+    fn front(&self) -> i32 {
+        self.lent.map_or_else(ax::front_pid, |(front, _)| front)
+    }
+
     /// Runs `act` with the target in front, after a pause in the person's own input, and gives
     /// the front and the pointer back afterwards. With a point, the target has to be the window
     /// a click there reaches. A menu that just opened would close as the front moves on, so the
@@ -245,13 +252,18 @@ impl MacDesk {
     fn foreground(&mut self, target: &WindowInfo, at: Option<(i32, i32)>, may_open_menu: bool, input: &mut Input, act: impl FnOnce(&mut Input)) -> Result<String, Refusal> {
         wait_for_quiet()?;
         let pointer = input::pointer();
-        let front = self.lent.map_or_else(ax::front_pid, |(front, _)| front);
-        bring_forward(target, at)?;
+        let front = self.front();
+        // A menu lies above every window already, and raising the one below it would close it.
+        let in_menu = at.is_some_and(|at| shows_menu(target.pid, at));
+        if !in_menu {
+            bring_forward(target, at)?;
+        }
         act(input);
         thread::sleep(Duration::from_millis(150));
         let mut menu = menu_open(target.pid);
+        // A menu takes a moment to open, and one that was clicked in a moment to fade out.
         for _ in 0..if may_open_menu { 10 } else { 0 } {
-            if menu {
+            if menu != in_menu {
                 break;
             }
             thread::sleep(Duration::from_millis(50));
@@ -260,7 +272,7 @@ impl MacDesk {
         input::warp(pointer);
         if menu {
             self.lent = Some((front, target.pid));
-            return Ok(" A menu is open, so the window stays in front until it closes.".to_owned());
+            return Ok(MENU_OPEN.to_owned());
         }
         self.lent = None;
         if front != target.pid {
@@ -281,13 +293,27 @@ impl MacDesk {
         }
     }
 
-    fn click(&mut self, input: &mut Input, x: f64, y: f64, right: bool, double: bool) -> Result<String, Refusal> {
+    fn click(&mut self, input: &mut Input, x: f64, y: f64, right: bool, double: bool, foreground: bool) -> Result<String, Refusal> {
         let area = self.area();
         let at = rules::to_points(area, self.scale(area), x, y)?;
         let target = self.target(at.0, at.1)?;
         let spot = (at.0 - area.x, at.1 - area.y);
         self.clicked = Some(spot);
         self.overlay.aim(spot, if double { 2 } else { 1 });
+        if !(right || double || foreground) {
+            let front = self.front();
+            match press_control(&target, at) {
+                Answer::Pressed => {
+                    if !menu_open(target.pid) {
+                        return Ok("Clicked.".to_owned());
+                    }
+                    self.lent = Some((front, target.pid));
+                    return Ok(format!("Clicked.{MENU_OPEN}"));
+                }
+                Answer::Unclear => return Err(Refusal { message: "The program stopped answering during the click.".to_owned(), delivered: true }),
+                Answer::Untouched => {}
+            }
+        }
         let menu = self.foreground(&target, Some(at), true, input, |input| input.click(at, right, double))?;
         Ok(format!("Clicked, briefly in the foreground.{menu}"))
     }
@@ -348,6 +374,19 @@ fn popups(shared: &WindowInfo) -> Vec<u32> {
 
 fn menu_open(pid: i32) -> bool {
     windows::visible().iter().any(|w| w.pid == pid && w.layer == MENU_LAYER)
+}
+
+fn shows_menu(pid: i32, (x, y): (i32, i32)) -> bool {
+    windows::front_at(x, y).is_some_and(|w| w.pid == pid && w.layer == MENU_LAYER)
+}
+
+/// Presses the control under the point in the background. While a menu is open the app waits for
+/// a real click, in the menu or next to it.
+fn press_control(target: &WindowInfo, at: (i32, i32)) -> Answer {
+    if menu_open(target.pid) || !rules::is_front_of_its_app(target, &windows::visible(), at) {
+        return Answer::Untouched;
+    }
+    ax::press(target, at)
 }
 
 fn idle() -> Duration {
@@ -434,7 +473,7 @@ impl Desk for MacDesk {
         self.ready()?;
         let mut input = Input::new();
         let done = match action {
-            Action::Click { x, y, right, double, .. } => self.click(&mut input, *x, *y, *right, *double),
+            Action::Click { x, y, right, double, foreground } => self.click(&mut input, *x, *y, *right, *double, *foreground),
             Action::Scroll { x, y, amount } => self.scroll(&mut input, *x, *y, *amount),
             Action::Type(text) => self.type_text(&mut input, text),
             Action::Key(keys) => self.press(&mut input, keys),

@@ -1,11 +1,13 @@
 //! The desk on a Mac: a window or a region of the screen, pictured through ScreenCaptureKit,
-//! read through accessibility and driven by Quartz events. Clicks, wheel turns and Cmd
+//! read through accessibility and driven by Quartz events. A click on a button or another plain
+//! control goes through accessibility in the background. Other clicks, wheel turns and Cmd
 //! shortcuts count only as real input, so for those the window comes to the front for a moment.
 
 // The rules need no Mac, so they build and run their tests on any machine.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 pub mod keys;
+pub mod press;
 pub mod roles;
 pub mod rules;
 
