@@ -47,6 +47,8 @@ pub enum DeskTrouble {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeskEvent {
     Connected,
+    /// Its window came onto the screen or was put away.
+    Shown(bool),
     SignInFailed,
     /// Closed by the person, cancelled at the password prompt or gone on its own.
     Ended,
@@ -598,17 +600,17 @@ impl App {
     }
 
     pub fn on_desk(&mut self, event: DeskEvent) {
-        if matches!(self.desk, Desk::Opening | Desk::Open) {
-            self.desk = match event {
-                DeskEvent::Connected => Desk::Open,
-                DeskEvent::SignInFailed => Desk::Failed { reason: DeskFailure::SignIn },
-                DeskEvent::Ended => Desk::Closed,
-            };
-        }
+        self.desk = match (self.desk, event) {
+            (Desk::Opening, DeskEvent::Connected) => Desk::Open { shown: false },
+            (Desk::Open { .. }, DeskEvent::Shown(shown)) => Desk::Open { shown },
+            (Desk::Opening | Desk::Open { .. }, DeskEvent::SignInFailed) => Desk::Failed { reason: DeskFailure::SignIn },
+            (Desk::Opening | Desk::Open { .. }, DeskEvent::Ended) => Desk::Closed,
+            (desk, _) => desk,
+        };
     }
 
     pub fn close_desk(&mut self) -> bool {
-        if self.desk != Desk::Open {
+        if !matches!(self.desk, Desk::Open { .. }) {
             return false;
         }
         self.desk = Desk::Closed;

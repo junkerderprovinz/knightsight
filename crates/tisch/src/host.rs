@@ -5,25 +5,29 @@
 use crate::auto;
 use crate::creds::{self, Credentials, Secret};
 use crate::session::{Event, Machine, Phase, Signal};
-use crate::setup::{Rect, Size, centre, park};
+use crate::setup::{Rect, Size, fit, park};
 use crate::{Error, Options};
 use std::cell::RefCell;
 use std::sync::Once;
 use std::sync::mpsc::{Sender, SyncSender, sync_channel};
 use std::thread::{self, JoinHandle};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromWindow};
 use windows::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize, DISPATCH_FLAGS, DISPPARAMS, EXCEPINFO, IConnectionPoint,
     IConnectionPointContainer, IDispatch, IDispatch_Impl, IDispatch_Vtbl, ITypeInfo,
 };
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
 use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, GetSystemMetrics, HWND_TOP, IsWindow,
-    KillTimer, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SM_CXSCREEN, SM_CXVIRTUALSCREEN, SM_CYSCREEN,
-    SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW, SetTimer,
-    SetWindowPos, TranslateMessage, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_DESTROY, WM_TIMER, WNDCLASSW, WS_CHILD,
-    WS_CLIPCHILDREN, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GWL_EXSTYLE, GWL_STYLE, GetMessageW, GetSystemMetrics,
+    IDI_APPLICATION, IsIconic, IsWindow, KillTimer, LoadIconW, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SIZE_MINIMIZED,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_HIDE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOZORDER, SWP_SHOWWINDOW, SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_SETFOCUS, WM_SIZE, WM_TIMER,
+    WNDCLASSW, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_SYSMENU, WS_VISIBLE,
 };
 use windows::core::{
     BOOL, BSTR, GUID, HRESULT, HSTRING, IUnknown, IUnknown_Vtbl, Interface, PCWSTR, implement, interface, s, w,
@@ -33,6 +37,7 @@ const RDP_CLSID: &str = "{8B918B82-7985-4C24-89DF-C33AD2BBFBCD}";
 const CLASS: PCWSTR = w!("KnightSightDesk");
 const WM_SHOW_HOST: u32 = WM_APP + 1;
 const WM_FINISH: u32 = WM_APP + 2;
+const WM_CLOSE_HOST: u32 = WM_APP + 3;
 const CLOSE_TIMER: usize = 1;
 const CLOSE_GRACE_MS: u32 = 5000;
 
@@ -72,7 +77,7 @@ impl Host {
     }
 
     pub fn close(&self) {
-        self.post(WM_CLOSE, 0);
+        self.post(WM_CLOSE_HOST, 0);
     }
 
     pub fn show(&self, visible: bool) {
@@ -87,6 +92,11 @@ impl Host {
 
 struct State {
     window: HWND,
+    /// The panel's window, whose screen the desk is shown on.
+    owner: HWND,
+    /// The child that hosts the control and fills the window.
+    view: HWND,
+    shown: bool,
     size: Size,
     machine: Machine,
     events: Sender<Event>,
@@ -120,6 +130,10 @@ fn phase() -> Phase {
     with_state(|state| state.machine.phase()).unwrap_or(Phase::Idle)
 }
 
+fn view() -> Option<HWND> {
+    with_state(|state| state.view).filter(|view| !view.is_invalid())
+}
+
 fn control() -> Option<IDispatch> {
     with_state(|state| state.control.clone()).flatten()
 }
@@ -129,7 +143,7 @@ fn run(owner: HWND, options: Options, events: Sender<Event>, ready: SyncSender<R
         let _ = ready.send(Err(err.into()));
         return;
     }
-    let window = match create_frame(options.size) {
+    let window = match create_frame(options.size, &options.caption) {
         Ok(window) => window,
         Err(err) => {
             let _ = ready.send(Err(err.into()));
@@ -138,7 +152,17 @@ fn run(owner: HWND, options: Options, events: Sender<Event>, ready: SyncSender<R
         }
     };
     let _ = ready.send(Ok(window.0 as isize));
-    STATE.set(Some(State { window, size: options.size, machine: Machine::default(), events, control: None, advice: None }));
+    STATE.set(Some(State {
+        window,
+        owner,
+        view: HWND::default(),
+        shown: false,
+        size: options.size,
+        machine: Machine::default(),
+        events,
+        control: None,
+        advice: None,
+    }));
     signal(Signal::Open);
     if let Err(err) = connect(owner, window, &options) {
         let code = match err {
@@ -170,34 +194,38 @@ fn connect(owner: HWND, window: HWND, options: &Options) -> Result<(), Error> {
     if phase() != Phase::Prompting {
         return Ok(());
     }
-    let control = embed(window, options.size)?;
+    let (view, control) = embed(window, options.size)?;
     let rdp = configure(&control, &credentials, options.size)?;
     drop(credentials);
     let advice = advise(&control)?;
     with_state(|state| {
+        state.view = view;
         state.control = Some(rdp.clone());
         state.advice = Some(advice);
     });
-    place(window, options.size, false);
+    place(window, parked(options.size), false);
     signal(Signal::Credentials);
     auto::call(&rdp, "Connect", &[])?;
     Ok(())
 }
 
-fn create_frame(size: Size) -> windows::core::Result<HWND> {
+fn create_frame(size: Size, caption: &str) -> windows::core::Result<HWND> {
     let instance = unsafe { GetModuleHandleW(None) }?;
     static REGISTER: Once = Once::new();
     REGISTER.call_once(|| {
-        let class = WNDCLASSW { lpfnWndProc: Some(window_proc), hInstance: instance.into(), lpszClassName: CLASS, ..Default::default() };
+        // An app's own icon goes by the same number as the system's stock one.
+        let icon = unsafe { LoadIconW(Some(instance.into()), IDI_APPLICATION) }.unwrap_or_default();
+        let class = WNDCLASSW { lpfnWndProc: Some(window_proc), hInstance: instance.into(), hIcon: icon, lpszClassName: CLASS, ..Default::default() };
         unsafe { RegisterClassW(&class) };
     });
     let rect = parked(size);
+    let (style, ex_style) = dress(false);
     unsafe {
         CreateWindowExW(
-            WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            ex_style,
             CLASS,
-            w!("KnightSight desk"),
-            WS_POPUP | WS_CLIPCHILDREN,
+            &HSTRING::from(caption),
+            style,
             rect.left,
             rect.top,
             rect.width as i32,
@@ -212,7 +240,7 @@ fn create_frame(size: Size) -> windows::core::Result<HWND> {
 
 /// Hosts the control through ATL's AtlAxWin window class, which brings the OLE container the
 /// control expects.
-fn embed(window: HWND, size: Size) -> windows::core::Result<IUnknown> {
+fn embed(window: HWND, size: Size) -> windows::core::Result<(HWND, IUnknown)> {
     type AtlAxWinInit = unsafe extern "system" fn() -> BOOL;
     type AtlAxGetControl = unsafe extern "system" fn(HWND, *mut *mut core::ffi::c_void) -> HRESULT;
     unsafe {
@@ -238,7 +266,7 @@ fn embed(window: HWND, size: Size) -> windows::core::Result<IUnknown> {
         )?;
         let mut raw = core::ptr::null_mut();
         get_control(child, &mut raw).ok()?;
-        Ok(IUnknown::from_raw(raw))
+        Ok((child, IUnknown::from_raw(raw)))
     }
 }
 
@@ -257,6 +285,8 @@ fn configure(control: &IUnknown, credentials: &Credentials, size: Size) -> Resul
     // The child session is this machine, so there is no server identity to check.
     auto::put(&advanced, "AuthenticationLevel", &0u32.into())?;
     auto::put(&advanced, "GrabFocusOnConnect", &false.into())?;
+    // The window is smaller than the session on a small screen.
+    auto::put(&advanced, "SmartSizing", &true.into())?;
     put_secret(&advanced, "ClearTextPassword", &credentials.password)?;
 
     let extended: IMsRdpExtendedSettings = control.cast()?;
@@ -293,16 +323,81 @@ fn parked(size: Size) -> Rect {
     park(screens, size)
 }
 
-fn place(window: HWND, size: Size, visible: bool) {
-    let (rect, order) = if visible {
-        let screen = unsafe { Size { width: GetSystemMetrics(SM_CXSCREEN) as u32, height: GetSystemMetrics(SM_CYSCREEN) as u32 } };
-        (centre(screen, size), SWP_NOACTIVATE | SWP_SHOWWINDOW)
+/// The window's styles. Shown it is a window like any other, except that it has no minimize
+/// button. Parked it has no frame and never takes the focus.
+fn dress(shown: bool) -> (WINDOW_STYLE, WINDOW_EX_STYLE) {
+    if shown {
+        (WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN, WINDOW_EX_STYLE(0))
     } else {
-        (parked(size), SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW)
+        (WS_POPUP | WS_CLIPCHILDREN, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
+    }
+}
+
+fn show(window: HWND, visible: bool) {
+    let Some((owner, size)) = with_state(|state| {
+        let changed = state.shown != visible;
+        state.shown = visible;
+        changed.then_some((state.owner, state.size))
+    })
+    .flatten() else {
+        return;
     };
-    let _ = unsafe {
-        SetWindowPos(window, Some(HWND_TOP), rect.left, rect.top, rect.width as i32, rect.height as i32, order)
-    };
+    if visible {
+        let monitor = unsafe { MonitorFromWindow(owner, MONITOR_DEFAULTTOPRIMARY) };
+        place(window, fitted(monitor, size), true);
+        let _ = unsafe { SetForegroundWindow(window) };
+    } else {
+        // A minimized window stays minimized through a move.
+        if unsafe { IsIconic(window) }.as_bool() {
+            let _ = unsafe { ShowWindow(window, SW_SHOWNOACTIVATE) };
+        }
+        place(window, parked(size), false);
+    }
+    with_state(|state| {
+        let _ = state.events.send(Event::Shown(visible));
+    });
+}
+
+/// Hides the window for the change, because the taskbar notices new styles only then and the
+/// keyboard goes on to the next window.
+fn place(window: HWND, rect: Rect, shown: bool) {
+    let (style, ex_style) = dress(shown);
+    let flags = SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW;
+    unsafe {
+        let _ = ShowWindow(window, SW_HIDE);
+        SetWindowLongPtrW(window, GWL_STYLE, style.0 as isize);
+        SetWindowLongPtrW(window, GWL_EXSTYLE, ex_style.0 as isize);
+        let _ = SetWindowPos(window, None, rect.left, rect.top, rect.width as i32, rect.height as i32, flags);
+    }
+}
+
+/// Keeps the session at its size when the title bar grows or shrinks with the scale of the
+/// screen the window was moved to.
+fn refit(window: HWND) {
+    let Some(size) = with_state(|state| state.shown.then_some(state.size)).flatten() else { return };
+    let rect = fitted(unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY) }, size);
+    let flags = SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOZORDER;
+    let _ = unsafe { SetWindowPos(window, None, 0, 0, rect.width as i32, rect.height as i32, flags) };
+}
+
+fn fitted(monitor: HMONITOR, size: Size) -> Rect {
+    let (style, ex_style) = dress(true);
+    let (mut dpi, mut same) = (96, 96);
+    let mut frame = RECT::default();
+    unsafe {
+        let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut same);
+        let _ = AdjustWindowRectExForDpi(&mut frame, style, false, ex_style, dpi);
+    }
+    let frame = Size { width: (frame.right - frame.left) as u32, height: (frame.bottom - frame.top) as u32 };
+    fit(work_area(monitor), frame, size)
+}
+
+/// The part of a screen the taskbar leaves free.
+fn work_area(monitor: HMONITOR) -> Rect {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let _ = unsafe { GetMonitorInfoW(monitor, &mut info) };
+    let work = info.rcWork;
+    Rect { left: work.left, top: work.top, width: (work.right - work.left) as u32, height: (work.bottom - work.top) as u32 }
 }
 
 fn begin_close(window: HWND) {
@@ -335,12 +430,25 @@ fn tear_down() {
 
 extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match message {
-        WM_CLOSE => begin_close(window),
-        WM_SHOW_HOST => {
-            if let Some(size) = with_state(|state| state.size) {
-                place(window, size, wparam.0 != 0);
+        WM_CLOSE_HOST => begin_close(window),
+        WM_CLOSE => show(window, false),
+        WM_SHOW_HOST => show(window, wparam.0 != 0),
+        // Input inside the session stops while the window is minimized.
+        WM_SIZE if wparam.0 == SIZE_MINIMIZED as usize => {
+            let _ = unsafe { PostMessageW(Some(window), WM_SHOW_HOST, WPARAM(0), LPARAM(0)) };
+        }
+        WM_SIZE => {
+            if let Some(view) = view() {
+                let (width, height) = (lparam.0 as i32 & 0xffff, lparam.0 as i32 >> 16);
+                let _ = unsafe { SetWindowPos(view, None, 0, 0, width, height, SWP_NOACTIVATE | SWP_NOZORDER) };
             }
         }
+        WM_SETFOCUS => {
+            if let Some(view) = view() {
+                let _ = unsafe { SetFocus(Some(view)) };
+            }
+        }
+        WM_DPICHANGED => refit(window),
         WM_FINISH => {
             let _ = unsafe { DestroyWindow(window) };
         }
@@ -414,3 +522,6 @@ fn disconnect_details(code: i32) -> (i32, Option<String>) {
         .filter(|text| !text.is_empty());
     (extended, detail)
 }
+
+#[cfg(test)]
+mod tests;

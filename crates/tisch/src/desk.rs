@@ -69,10 +69,11 @@ pub struct Status {
     pub hosted: bool,
 }
 
-/// How `Desk::open` looks. The prompt texts are the caller's, so they follow its language.
+/// How `Desk::open` looks. The texts are the caller's, so they follow its language.
 #[derive(Debug, Clone)]
 pub struct Options {
     pub size: Size,
+    /// Heads the password prompt and the window while it is shown.
     pub caption: String,
     pub message: String,
 }
@@ -139,7 +140,8 @@ impl Desk {
         Ok(receiver)
     }
 
-    /// Brings the host window onto the screen so the person can watch, or parks it again.
+    /// Brings the host window onto the screen so the person can watch and use it, or parks it
+    /// again. `Event::Shown` follows, also when the person closes the window.
     pub fn show(&self, visible: bool) {
         if let Some(host) = &self.host {
             host.show(visible);

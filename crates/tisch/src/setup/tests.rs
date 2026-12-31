@@ -77,16 +77,27 @@ fn a_parked_host_sits_just_past_the_right_edge_of_the_screens() {
     assert!(parked.left >= screens.left + screens.width as i32, "overlaps the screens");
 }
 
+const SESSION: Size = Size { width: 1280, height: 800 };
+const TITLE_BAR: Size = Size { width: 6, height: 29 };
+
 #[test]
-fn a_shown_host_is_centred_on_the_primary_screen() {
-    let shown = centre(Size { width: 1920, height: 1080 }, Size { width: 1280, height: 800 });
-    assert_eq!(shown, Rect { left: 320, top: 140, width: 1280, height: 800 });
+fn a_shown_host_is_centred_with_its_title_bar_around_the_whole_session() {
+    let area = Rect { left: 0, top: 0, width: 1920, height: 1032 };
+    assert_eq!(fit(area, TITLE_BAR, SESSION), Rect { left: 317, top: 101, width: 1286, height: 829 });
 }
 
 #[test]
-fn a_host_larger_than_the_screen_starts_at_its_corner() {
-    let shown = centre(Size { width: 1024, height: 768 }, Size { width: 1280, height: 800 });
-    assert_eq!(shown, Rect { left: 0, top: 0, width: 1280, height: 800 });
+fn a_shown_host_stays_on_the_screen_it_was_asked_from() {
+    let area = Rect { left: -1920, top: -200, width: 1920, height: 1032 };
+    assert_eq!(fit(area, TITLE_BAR, SESSION), Rect { left: -1603, top: -99, width: 1286, height: 829 });
+}
+
+#[test]
+fn a_shown_host_shrinks_in_proportion_to_stay_on_a_small_screen() {
+    let low = Rect { left: 0, top: 0, width: 1366, height: 720 };
+    assert_eq!(fit(low, TITLE_BAR, SESSION), Rect { left: 127, top: 0, width: 1111, height: 720 });
+    let narrow = Rect { left: 0, top: 0, width: 1024, height: 768 };
+    assert_eq!(fit(narrow, TITLE_BAR, SESSION), Rect { left: 0, top: 51, width: 1024, height: 665 });
 }
 
 #[test]

@@ -228,9 +228,20 @@ pub fn park(screens: Rect, size: Size) -> Rect {
     Rect { left: right, top: bottom - size.height as i32, width: size.width, height: size.height }
 }
 
-pub fn centre(screen: Size, size: Size) -> Rect {
-    let offset = |outer: u32, inner: u32| (outer.saturating_sub(inner) / 2) as i32;
-    Rect { left: offset(screen.width, size.width), top: offset(screen.height, size.height), width: size.width, height: size.height }
+/// Where the window goes to be looked at: in the middle of `area`, with `frame` for its title bar
+/// and borders around the session. The session shrinks in proportion where it does not fit.
+pub fn fit(area: Rect, frame: Size, session: Size) -> Rect {
+    let room = Size { width: area.width.saturating_sub(frame.width), height: area.height.saturating_sub(frame.height) };
+    let full = Size { width: session.width.min(room.width), height: session.height.min(room.height) };
+    let width = full.width.min(full.height * session.width / session.height);
+    let height = full.height.min(full.width * session.height / session.width);
+    let outer = Size { width: width + frame.width, height: height + frame.height };
+    Rect {
+        left: area.left + (area.width.saturating_sub(outer.width) / 2) as i32,
+        top: area.top + (area.height.saturating_sub(outer.height) / 2) as i32,
+        width: outer.width,
+        height: outer.height,
+    }
 }
 
 #[cfg(test)]

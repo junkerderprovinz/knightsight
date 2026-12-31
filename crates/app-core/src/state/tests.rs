@@ -595,7 +595,7 @@ fn the_desk_opens_closes_and_is_removed_from_closed_only() {
     assert_eq!(app.snapshot().desk, Desk::Opening);
     assert!(!app.remove_desk());
     app.on_desk(DeskEvent::Connected);
-    assert_eq!(app.snapshot().desk, Desk::Open);
+    assert_eq!(app.snapshot().desk, Desk::Open { shown: false });
     assert!(app.close_desk());
     assert_eq!(app.snapshot().desk, Desk::Closed);
     assert!(app.remove_desk());
@@ -603,6 +603,33 @@ fn the_desk_opens_closes_and_is_removed_from_closed_only() {
     assert_eq!(app.snapshot().desk, Desk::Closed);
     app.desk_removed(Ok(()));
     assert_eq!(app.snapshot().desk, Desk::Absent);
+}
+
+#[test]
+fn the_desk_is_shown_and_put_away_only_while_it_is_open() {
+    let mut app = App::new("1.2.0", Desk::Closed);
+    app.on_desk(DeskEvent::Shown(true));
+    assert_eq!(app.snapshot().desk, Desk::Closed);
+    app.open_desk();
+    app.on_desk(DeskEvent::Connected);
+    app.on_desk(DeskEvent::Shown(true));
+    assert_eq!(app.snapshot().desk, Desk::Open { shown: true });
+    app.on_desk(DeskEvent::Shown(false));
+    assert_eq!(app.snapshot().desk, Desk::Open { shown: false });
+}
+
+#[test]
+fn a_shown_desk_closes_like_a_hidden_one_and_opens_hidden_again() {
+    let mut app = App::new("1.2.0", Desk::Closed);
+    app.open_desk();
+    app.on_desk(DeskEvent::Connected);
+    app.on_desk(DeskEvent::Shown(true));
+    assert!(app.close_desk());
+    app.on_desk(DeskEvent::Shown(false));
+    assert_eq!(app.snapshot().desk, Desk::Closed);
+    app.open_desk();
+    app.on_desk(DeskEvent::Connected);
+    assert_eq!(app.snapshot().desk, Desk::Open { shown: false });
 }
 
 #[test]

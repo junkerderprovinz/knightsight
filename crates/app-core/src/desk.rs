@@ -10,7 +10,7 @@ impl From<Status> for Desk {
     fn from(status: Status) -> Self {
         match status {
             Status { enabled: false, .. } => Desk::Absent,
-            Status { hosted: true, .. } => Desk::Open,
+            Status { hosted: true, .. } => Desk::Open { shown: false },
             Status { .. } => Desk::Closed,
         }
     }
@@ -31,6 +31,7 @@ impl DeskEvent {
         match event {
             Event::Connecting => None,
             Event::Connected => Some(DeskEvent::Connected),
+            Event::Shown(shown) => Some(DeskEvent::Shown(*shown)),
             Event::Disconnected { reason: DisconnectReason::LoginFailed, .. } => Some(DeskEvent::SignInFailed),
             Event::Disconnected { .. } => Some(DeskEvent::Ended),
         }
@@ -46,7 +47,7 @@ mod tests {
         assert_eq!(Desk::from(Status { enabled: false, session: Some(3), hosted: false }), Desk::Absent);
         assert_eq!(Desk::from(Status { enabled: true, session: None, hosted: false }), Desk::Closed);
         assert_eq!(Desk::from(Status { enabled: true, session: Some(3), hosted: false }), Desk::Closed);
-        assert_eq!(Desk::from(Status { enabled: true, session: Some(3), hosted: true }), Desk::Open);
+        assert_eq!(Desk::from(Status { enabled: true, session: Some(3), hosted: true }), Desk::Open { shown: false });
     }
 
     #[test]
@@ -57,6 +58,7 @@ mod tests {
         assert_eq!(DeskEvent::of(&gone(DisconnectReason::SignedOut)), Some(DeskEvent::Ended));
         assert_eq!(DeskEvent::of(&Event::Connected), Some(DeskEvent::Connected));
         assert_eq!(DeskEvent::of(&Event::Connecting), None);
+        assert_eq!(DeskEvent::of(&Event::Shown(true)), Some(DeskEvent::Shown(true)));
     }
 
     #[test]

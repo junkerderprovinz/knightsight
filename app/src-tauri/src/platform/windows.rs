@@ -228,6 +228,10 @@ impl Platform {
         Some(events.into_iter().filter_map(|event| DeskEvent::of(&event)))
     }
 
+    pub fn show_desk(&self, visible: bool) {
+        self.lock_desk().show(visible);
+    }
+
     /// Signs the child session out, which ends whatever runs in it.
     pub fn close_desk(&self) {
         let _ = self.lock_desk().end();

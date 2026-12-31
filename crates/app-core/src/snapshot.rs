@@ -132,7 +132,8 @@ pub enum Desk {
     SettingUp,
     Closed,
     Opening,
-    Open,
+    /// `shown` while the person has its window on the screen.
+    Open { shown: bool },
     Failed { reason: DeskFailure },
 }
 
@@ -296,6 +297,7 @@ mod tests {
     #[test]
     fn desk_states_and_errors_use_the_pages_words() {
         assert_eq!(serde_json::to_value(Desk::SettingUp).unwrap(), json!({"state": "settingUp"}));
+        assert_eq!(serde_json::to_value(Desk::Open { shown: true }).unwrap(), json!({"state": "open", "shown": true}));
         assert_eq!(serde_json::to_value(Desk::Failed { reason: DeskFailure::Declined }).unwrap(), json!({"state": "failed", "reason": "declined"}));
         assert_eq!(serde_json::to_value(Desk::Failed { reason: DeskFailure::SignIn }).unwrap(), json!({"state": "failed", "reason": "signIn"}));
         assert_eq!(serde_json::to_value(ErrorCode::WindowClosed).unwrap(), json!("windowClosed"));

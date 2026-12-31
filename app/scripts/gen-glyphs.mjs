@@ -20,6 +20,7 @@ const USED = [
   'IconDesktop',
   'IconDiscord',
   'IconEye',
+  'IconEyeOff',
   'IconGear',
   'IconGithub',
   'IconGlyphsFilled',

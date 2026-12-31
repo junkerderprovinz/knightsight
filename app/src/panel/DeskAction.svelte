@@ -7,6 +7,10 @@
   // What the own desk offers in its state. Removing a closed desk stays a quiet
   // glyph beside Open, so the row keeps one main action.
   let { desk, act }: { desk: Desk; act: Act } = $props()
+
+  const shown = $derived(desk.state === 'open' && desk.shown)
+  // In a narrow window the question only fits once Show gives up its words.
+  let asking = $state(false)
 </script>
 
 <span class="desk-action">
@@ -28,7 +32,15 @@
       question={t('desk.closeAsk')}
       title={t('desk.closeTip')}
       text={words().confirmButton}
+      onArm={(armed) => (asking = armed)}
       onConfirm={() => act((b) => b.closeDesk())}
+    />
+    <Button
+      label={t(shown ? 'desk.hide' : 'desk.show')}
+      labelKey={shown ? 'desk.hide' : 'desk.show'}
+      compactBelow={asking ? 760 : undefined}
+      title={t(shown ? 'desk.hideTip' : 'desk.showTip')}
+      onClick={() => act((b) => b.showDesk(!shown))}
     />
   {/if}
 </span>

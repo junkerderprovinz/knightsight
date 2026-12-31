@@ -132,7 +132,7 @@ impl Lang {
         self.say("Quit", "Beenden")
     }
 
-    /// Heads the password prompt of the own desk.
+    /// Heads the password prompt of the own desk and its window.
     pub fn desk_title(self) -> &'static str {
         self.say("KnightSight: Own desk", "KnightSight: Eigener Desktop")
     }

@@ -87,7 +87,8 @@ export type Desk =
   | { state: 'settingUp' }
   | { state: 'closed' }
   | { state: 'opening' }
-  | { state: 'open' }
+  /** shown: the person has its window on the screen. */
+  | { state: 'open'; shown: boolean }
   | { state: 'failed'; reason: DeskFailure }
 
 /** declined: the Windows prompt was turned down. signIn: the password was
@@ -160,6 +161,7 @@ export interface Backend {
 
   setUpDesk(): Promise<void>
   openDesk(): Promise<void>
+  showDesk(visible: boolean): Promise<void>
   closeDesk(): Promise<void>
   removeDesk(): Promise<void>
 

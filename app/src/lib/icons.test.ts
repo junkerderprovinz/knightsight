@@ -20,4 +20,10 @@ describe('icons', () => {
     expect(keys).toContain('settings')
     for (const key of keys) expect(glyphForKey(key), key).toBeDefined()
   })
+
+  it('tells showing the own desk from hiding it without words', () => {
+    expect(glyphForKey('desk.show')).toBeDefined()
+    expect(glyphForKey('desk.hide')).toBeDefined()
+    expect(glyphForKey('desk.show')).not.toBe(glyphForKey('desk.hide'))
+  })
 })

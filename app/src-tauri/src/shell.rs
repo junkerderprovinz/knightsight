@@ -572,6 +572,11 @@ impl Shell {
         });
     }
 
+    /// Brings the own desk onto the screen or puts it away. The desk reports back once it did.
+    pub fn show_desk(&self, visible: bool) {
+        self.platform.show_desk(visible);
+    }
+
     pub fn close_desk(self: &Arc<Self>) {
         if !self.update(App::close_desk) {
             return;
@@ -604,7 +609,7 @@ impl Shell {
                 self.overlay.doing(label);
             }
         }
-        let desk_open = lock(&self.app).desk() == Desk::Open;
+        let desk_open = matches!(lock(&self.app).desk(), Desk::Open { .. });
         let reply = self.platform.answer(line, &self.rounds, desk_open);
         let click = self.platform.take_click();
         self.update(|app| {

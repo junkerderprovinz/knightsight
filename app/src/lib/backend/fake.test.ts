@@ -169,6 +169,23 @@ describe('fake backend', () => {
     expect(fake.current().desk.state).toBe('absent')
   })
 
+  it('shows the own desk only while it is open and opens it hidden', async () => {
+    const { delay, advance } = clock()
+    const fake = createFakeBackend({ delay })
+    fake.scenario('deskClosed')
+    await fake.showDesk(true)
+    expect(fake.current().desk).toEqual({ state: 'closed' })
+    await fake.openDesk()
+    advance(1500)
+    expect(fake.current().desk).toEqual({ state: 'open', shown: false })
+    await fake.showDesk(true)
+    expect(fake.current().desk).toEqual({ state: 'open', shown: true })
+    await fake.showDesk(false)
+    expect(fake.current().desk).toEqual({ state: 'open', shown: false })
+    fake.scenario('deskShown')
+    expect(fake.current().desk).toEqual({ state: 'open', shown: true })
+  })
+
   it('opens or removes the own desk after a wrong password', async () => {
     const { delay, advance } = clock()
     const fake = createFakeBackend({ delay })

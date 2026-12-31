@@ -184,6 +184,8 @@ impl Platform {
         None
     }
 
+    pub fn show_desk(&self, _visible: bool) {}
+
     pub fn close_desk(&self) {}
 
     /// Listens on the socket for as long as the process runs. When another panel answers on

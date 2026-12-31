@@ -254,6 +254,8 @@ impl Platform {
         None
     }
 
+    pub fn show_desk(&self, _visible: bool) {}
+
     pub fn close_desk(&self) {}
 
     /// Holds the abstract socket for as long as the process runs. When another panel holds

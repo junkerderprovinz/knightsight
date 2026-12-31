@@ -125,6 +125,8 @@ impl Platform {
         None
     }
 
+    pub fn show_desk(&self, _visible: bool) {}
+
     pub fn close_desk(&self) {}
 
     pub fn first_instance() -> bool {

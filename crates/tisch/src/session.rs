@@ -28,6 +28,8 @@ pub enum Signal {
 pub enum Event {
     Connecting,
     Connected,
+    /// The window came onto the screen, or went back out of sight.
+    Shown(bool),
     Disconnected { reason: DisconnectReason, detail: Option<String> },
 }
 

@@ -138,12 +138,12 @@ describe('deskView', () => {
   it('marks the waiting states as busy', () => {
     expect(deskView('en', { state: 'settingUp' }).busy).toBe(true)
     expect(deskView('en', { state: 'opening' }).busy).toBe(true)
-    expect(deskView('en', { state: 'open' })).toEqual({ label: 'Open', tone: 'ok', busy: false })
+    expect(deskView('en', { state: 'open', shown: false })).toEqual({ label: 'Open', tone: 'ok', busy: false })
   })
 
   it('gives open, failed and setting up tones of their own', () => {
-    const tones = (['open', 'settingUp', 'opening'] as const).map((state) => deskView('en', { state }).tone)
-    tones.push(deskView('en', { state: 'failed', reason: 'unknown' }).tone)
+    const tones = (['settingUp', 'opening'] as const).map((state) => deskView('en', { state }).tone)
+    tones.push(deskView('en', { state: 'open', shown: false }).tone, deskView('en', { state: 'failed', reason: 'unknown' }).tone)
     expect(new Set(tones).size).toBe(4)
   })
 

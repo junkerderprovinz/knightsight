@@ -61,6 +61,7 @@ export function createTauriBackend(invoke: Invoke, listen: Listen, win: WindowCo
 
     setUpDesk: () => call('set_up_desk'),
     openDesk: () => call('open_desk'),
+    showDesk: (visible: boolean) => call('show_desk', { visible }),
     closeDesk: () => call('close_desk'),
     removeDesk: () => call('remove_desk'),
 

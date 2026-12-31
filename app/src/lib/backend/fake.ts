@@ -23,6 +23,7 @@ export const SCENARIOS = [
   'deskSettingUp',
   'deskClosed',
   'deskOpen',
+  'deskShown',
   'deskFailed',
   'deskSignInFailed',
   'deskUnsupported',
@@ -249,7 +250,10 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
     async openDesk() {
       if (!deskAtRest(s.desk)) return
       set({ desk: { state: 'opening' } })
-      later(1500, () => set({ desk: { state: 'open' } }))
+      later(1500, () => set({ desk: { state: 'open', shown: false } }))
+    },
+    async showDesk(visible: boolean) {
+      if (s.desk.state === 'open') set({ desk: { state: 'open', shown: visible } })
     },
     async closeDesk() {
       if (s.desk.state === 'open') set({ desk: { state: 'closed' } })
@@ -322,7 +326,9 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
         case 'deskClosed':
           return set({ desk: { state: 'closed' } })
         case 'deskOpen':
-          return set({ desk: { state: 'open' } })
+          return set({ desk: { state: 'open', shown: false } })
+        case 'deskShown':
+          return set({ desk: { state: 'open', shown: true } })
         case 'deskFailed':
           return set({ desk: { state: 'failed', reason: 'declined' } })
         case 'deskSignInFailed':

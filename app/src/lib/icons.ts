@@ -32,6 +32,8 @@ const BY_KEY: Record<string, Glyph> = {
   'pinboard.title': G.IconNote,
   'desk.setUp': G.IconInstall,
   'desk.openButton': G.IconSignIn,
+  'desk.show': G.IconEye,
+  'desk.hide': G.IconEyeOff,
   'desk.closeButton': G.IconClose,
   'desk.remove': G.IconTrash,
   'desk.retry': G.IconRetry,

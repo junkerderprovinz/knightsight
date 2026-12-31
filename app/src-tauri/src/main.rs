@@ -187,6 +187,12 @@ async fn open_desk(shell: Shared<'_>) -> Done {
 }
 
 #[tauri::command]
+async fn show_desk(shell: Shared<'_>, visible: bool) -> Done {
+    shell.show_desk(visible);
+    Ok(())
+}
+
+#[tauri::command]
 async fn close_desk(shell: Shared<'_>) -> Done {
     shell.close_desk();
     Ok(())
@@ -301,6 +307,7 @@ fn main() {
             save_notes_file,
             set_up_desk,
             open_desk,
+            show_desk,
             close_desk,
             remove_desk,
             open_url,
