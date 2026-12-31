@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::Duration;
 
-use gdkwayland_sys::gdk_wayland_display_prefers_ssd;
+use gdk_wayland_sys::gdk_wayland_display_prefers_ssd;
 use gdkx11::X11Window;
 use gtk::gdk;
 use gtk::prelude::*;
