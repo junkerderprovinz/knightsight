@@ -4,6 +4,22 @@ Every release is written by hand. The full notes for each release are in
 [`.github/release-notes/`](.github/release-notes/) and on the
 [releases page](https://github.com/junkerderprovinz/knightsight/releases).
 
+## v1.2.3 (2026-12-31)
+
+This release closes a security hole, so please update KnightSight wherever you run it. While you were sharing something or your assistant's own desk was open, a web page in your browser could send commands to KnightSight. The Look page also has all its color settings.
+
+## ✨ Added
+
+- **All the color settings.** On the Look page you can turn the dark theme true black for OLED screens, give the gray surfaces a tone of their own, take over the accent color of your system and mix your own rainbow colors.
+
+## ⚡ Improved
+
+- **Clearer tools for your assistant.** KnightSight tells it to look before it clicks, and every tool explains all its fields. If you use `knightsight-mcp.mjs`, download the new file to get this too.
+
+## 🐛 Fixed
+
+- **Web pages can't send commands to KnightSight.** KnightSight takes your assistant's commands on a port of your own computer, and a web page could reach that port as well. In my tests, Edge, Firefox and Chrome's engine held such a page back by default, but Safari's engine let it through. KnightSight now hangs up on a browser before it reads any command.
+
 ## v1.2.2 (2026-12-30)
 
 The Node.js MCP server can open programs on the own desk too, and removing KnightSight quietly on Windows, with winget for example, takes everything away. If you use `knightsight-mcp.mjs`, download the new file as well.

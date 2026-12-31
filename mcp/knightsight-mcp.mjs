@@ -510,7 +510,7 @@ input.on('line', async (line) => {
         return answer({
           protocolVersion: msg.params?.protocolVersion ?? '2025-06-18',
           capabilities: { tools: {} },
-          serverInfo: { name: 'knightsight', version: '1.2.2' },
+          serverInfo: { name: 'knightsight', version: '1.2.3' },
           instructions: INSTRUCTIONS,
         });
       case 'ping':
