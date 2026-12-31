@@ -8,7 +8,6 @@ export type Invoke = <T>(command: string, args?: Record<string, unknown>) => Pro
 export type Listen = <T>(event: string, handler: (event: { payload: T }) => void) => Promise<() => void>
 
 export interface WindowControls {
-  minimize(): Promise<void>
   toggleMaximize(): Promise<void>
   isMaximized(): Promise<boolean>
   close(): Promise<void>
@@ -67,7 +66,9 @@ export function createTauriBackend(invoke: Invoke, listen: Listen, win: WindowCo
 
     checkForUpdate: () => invoke<string | null>('check_for_update'),
 
-    minimise: () => win.minimize(),
+    setCloseToTray: (on: boolean) => call('set_close_to_tray', { on }),
+    setMinimiseToTray: (on: boolean) => call('set_minimise_to_tray', { on }),
+    minimise: () => call('minimise'),
     async toggleMaximise() {
       await win.toggleMaximize()
       return win.isMaximized()

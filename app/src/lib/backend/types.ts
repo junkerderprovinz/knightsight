@@ -101,6 +101,14 @@ export function deskAtRest(desk: Desk): boolean {
   return desk.state === 'closed' || (desk.state === 'failed' && (desk.reason === 'signIn' || desk.reason === 'opening'))
 }
 
+/** Where the panel goes when the person closes or minimises it. */
+export interface PanelWindow {
+  /** Whether there is an icon in the notification area to come back from. */
+  tray: boolean
+  closeToTray: boolean
+  minimiseToTray: boolean
+}
+
 export type ErrorCode = 'windowClosed' | 'capture' | 'unreachable'
 
 export interface Snapshot {
@@ -112,6 +120,7 @@ export interface Snapshot {
   clicked: Click | null
   pinboard: Pinboard
   desk: Desk
+  window: PanelWindow
   error: ErrorCode | null
   /** A small picture of the share, as a URL the page can show. */
   preview: string | null
@@ -169,6 +178,8 @@ export interface Backend {
   /** The newer version when there is one. */
   checkForUpdate(): Promise<string | null>
 
+  setCloseToTray(on: boolean): Promise<void>
+  setMinimiseToTray(on: boolean): Promise<void>
   minimise(): Promise<void>
   toggleMaximise(): Promise<boolean>
   close(): Promise<void>
@@ -209,6 +220,7 @@ export function idleSnapshot(version: string): Snapshot {
       waiting: 0,
     },
     desk: { state: 'absent' },
+    window: { tray: false, closeToTray: true, minimiseToTray: false },
     error: null,
     preview: null,
   }

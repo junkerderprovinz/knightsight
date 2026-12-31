@@ -1,25 +1,17 @@
-//! The icon in the notification area, where the panel goes when its window is closed.
+//! The icon in the notification area, where the panel goes when its window is put away.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Window};
 
 use crate::shell::Shell;
 
 const SHOW: &str = "show";
 const STOP: &str = "stop";
 const QUIT: &str = "quit";
-
-static SHOWN: AtomicBool = AtomicBool::new(false);
-
-/// Whether the icon made it into the notification area.
-pub fn is_shown() -> bool {
-    SHOWN.load(Ordering::SeqCst)
-}
 
 pub fn build(handle: &AppHandle, shell: &Arc<Shell>) -> tauri::Result<()> {
     let lang = shell.lang();
@@ -53,8 +45,15 @@ pub fn build(handle: &AppHandle, shell: &Arc<Shell>) -> tauri::Result<()> {
         }
     })
     .build(handle)?;
-    SHOWN.store(true, Ordering::SeqCst);
     Ok(())
+}
+
+pub fn put_away(window: &Window) {
+    // A second start shows the hidden panel past Tauri, which then still takes it for hidden and
+    // would skip hiding it.
+    #[cfg(windows)]
+    let _ = window.show();
+    let _ = window.hide();
 }
 
 /// Brings the panel's window back and forward.

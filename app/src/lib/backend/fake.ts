@@ -82,7 +82,7 @@ const BUTTON = { x: 0.775, y: 0.92 }
 export function createFakeBackend(options: { version?: string; delay?: Delay; desk?: 'windows' | 'other' } = {}): FakeBackend {
   const delay = options.delay ?? realDelay
   const deskState = options.desk === 'other' ? ({ state: 'unsupported' } as const) : ({ state: 'absent' } as const)
-  let s: Snapshot = { ...idleSnapshot(options.version ?? '1.2.0'), desk: deskState }
+  let s: Snapshot = { ...idleSnapshot(options.version ?? '1.2.0'), desk: deskState, window: { tray: true, closeToTray: true, minimiseToTray: false } }
   const listeners = new Set<(snapshot: Snapshot) => void>()
   const pending = new Set<() => void>()
   let nextId = 4
@@ -267,6 +267,12 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
       return new Promise((resolve) => later(1200, () => resolve(null)))
     },
 
+    async setCloseToTray(on: boolean) {
+      set((now) => ({ window: { ...now.window, closeToTray: on } }))
+    },
+    async setMinimiseToTray(on: boolean) {
+      set((now) => ({ window: { ...now.window, minimiseToTray: on } }))
+    },
     async minimise() {},
     async toggleMaximise() {
       return false

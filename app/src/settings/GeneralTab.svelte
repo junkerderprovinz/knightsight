@@ -1,14 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Button, Card, FieldRow, Kbd, TextField } from '@glimstone/svelte'
+  import { Button, Card, FieldRow, Kbd, TextField, Toggle } from '@glimstone/svelte'
   import { dismissedNoticeCount, restoreNotices, subscribeNotices } from '@glimstone/core'
+  import type { PanelWindow } from '../lib/backend/types'
   import { keyChord } from '../lib/i18n'
-  import { PINBOARD_KEYS, STOP_KEYS } from '../lib/keys'
+  import { ON_MAC, PINBOARD_KEYS, STOP_KEYS } from '../lib/keys'
   import { lang, t, words } from '../lib/locale.svelte'
   import { savedName, setName } from '../lib/name.svelte'
+  import type { Act } from '../panel/types'
+
+  let { panel, act }: { panel: PanelWindow; act: Act } = $props()
 
   let closed = $state(dismissedNoticeCount())
   onMount(() => subscribeNotices(() => (closed = dismissedNoticeCount())))
+
+  const tray = $derived(t(ON_MAC ? 'general.trayMac' : 'general.tray'))
+  const refused = $derived(panel.tray ? {} : { refused: t('general.noTray') })
 
   const pinboardKeys = $derived(keyChord(lang(), PINBOARD_KEYS))
   const stopKeys = $derived(keyChord(lang(), STOP_KEYS))
@@ -31,7 +38,21 @@
   </div>
 </Card>
 
-<Card title={t('general.shortcuts')} hueIndex={1}>
+<Card title={t('general.window')} hueIndex={1}>
+  <div class="rows">
+    <FieldRow label={t('general.closeToTray', { tray })} hint={t('general.closeToTrayHint')}>
+      <Toggle checked={panel.tray && panel.closeToTray} {...refused} onChange={(on) => act((b) => b.setCloseToTray(on))} />
+    </FieldRow>
+    <!-- macOS minimises to the Dock without telling the app. -->
+    {#if !ON_MAC}
+      <FieldRow label={t('general.minimiseToTray', { tray })} hint={t('general.minimiseToTrayHint')}>
+        <Toggle checked={panel.tray && panel.minimiseToTray} {...refused} onChange={(on) => act((b) => b.setMinimiseToTray(on))} />
+      </FieldRow>
+    {/if}
+  </div>
+</Card>
+
+<Card title={t('general.shortcuts')} hueIndex={2}>
   <div class="rows">
     <FieldRow label={t('general.pinboardKey')} hint={t('general.pinboardKeyHint')}>
       <Kbd>{pinboardKeys}</Kbd>

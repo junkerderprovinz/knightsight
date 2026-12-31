@@ -13,7 +13,7 @@ use std::sync::Arc;
 use knightsight_app_core::bar::Solid;
 use knightsight_app_core::snapshot::{Snapshot, TargetKind, Tool};
 use knightsight_app_core::{instance, update};
-use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, Window, WindowEvent};
 
 use crate::platform::Platform;
 use crate::shell::Shell;
@@ -77,6 +77,29 @@ async fn set_bar_colour(shell: Shared<'_>, colour: String) -> Done {
 #[tauri::command]
 async fn set_pen_width(shell: Shared<'_>, width: f64) -> Done {
     shell.update(|app| app.set_pen_width(width));
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_close_to_tray(shell: Shared<'_>, on: bool) -> Done {
+    shell.update(|app| app.set_close_to_tray(on));
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_minimise_to_tray(shell: Shared<'_>, on: bool) -> Done {
+    shell.update(|app| app.set_minimise_to_tray(on));
+    Ok(())
+}
+
+/// The page's own minimise button.
+#[tauri::command]
+async fn minimise(window: Window, shell: Shared<'_>) -> Done {
+    if shell.minimises_to_tray() {
+        tray::put_away(&window);
+    } else {
+        let _ = window.minimize();
+    }
     Ok(())
 }
 
@@ -249,24 +272,28 @@ fn main() {
             // desktop lacks it. The panel then does without.
             if let Ok(built) = panic::catch_unwind(AssertUnwindSafe(|| tray::build(app.handle(), &shell))) {
                 built?;
+                shell.update(|app| app.set_tray(true));
             }
             let handle = app.handle().clone();
             Platform::on_second_start(move || tray::show(&handle));
             app.manage(shell);
             Ok(())
         })
-        // Closing the panel only hides it, so the assistant keeps its share and its notes
-        // until the person quits from the tray. Without a tray it could not come back.
         .on_window_event(|window, event| match event {
-            WindowEvent::CloseRequested { api, .. } if window.label() == "main" && tray::is_shown() => {
+            WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
+                // Quitting waits until the own desk is signed out, which the panel need not show.
                 api.prevent_close();
-                // A second start shows the hidden panel past Tauri, which then still takes it for
-                // hidden and would skip hiding it.
-                #[cfg(windows)]
-                let _ = window.show();
-                let _ = window.hide();
+                tray::put_away(window);
+                if !window.try_state::<Arc<Shell>>().is_some_and(|shell| shell.closes_to_tray()) {
+                    window.app_handle().exit(0);
+                }
             }
-            WindowEvent::CloseRequested { .. } if window.label() == "main" => window.app_handle().exit(0),
+            // The taskbar minimises the panel past the page's button.
+            WindowEvent::Resized(_) if window.label() == "main" && window.is_minimized().unwrap_or(false) => {
+                if window.try_state::<Arc<Shell>>().is_some_and(|shell| shell.minimises_to_tray()) {
+                    tray::put_away(window);
+                }
+            }
             WindowEvent::Moved(to) if window.label() == shell::BAR => {
                 if let Some(shell) = window.try_state::<Arc<Shell>>() {
                     shell.bar_moved(*to, window.scale_factor().unwrap_or(1.0));
@@ -290,6 +317,9 @@ fn main() {
             set_tool,
             set_bar_colour,
             set_pen_width,
+            set_close_to_tray,
+            set_minimise_to_tray,
+            minimise,
             set_bar_shape,
             reset_bar,
             set_card_shape,

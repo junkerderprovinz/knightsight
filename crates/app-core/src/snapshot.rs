@@ -124,6 +124,16 @@ pub struct Pinboard {
     pub waiting: u32,
 }
 
+/// Where the panel goes when the person closes or minimises it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Window {
+    /// Whether there is an icon in the notification area to come back from.
+    pub tray: bool,
+    pub close_to_tray: bool,
+    pub minimise_to_tray: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum Desk {
@@ -190,6 +200,7 @@ pub struct Snapshot {
     pub clicked: Option<Click>,
     pub pinboard: Pinboard,
     pub desk: Desk,
+    pub window: Window,
     pub error: Option<ErrorCode>,
     /// A small picture of the share as a data URL.
     pub preview: Option<String>,
@@ -225,6 +236,7 @@ mod tests {
                 waiting: 0,
             },
             desk: Desk::Absent,
+            window: Window { tray: false, close_to_tray: true, minimise_to_tray: false },
             error: None,
             preview: None,
             missing: None,
@@ -245,6 +257,7 @@ mod tests {
                 "marksHidden": false, "editing": null, "sent": null, "fetched": false, "waiting": 0
             },
             "desk": { "state": "absent" },
+            "window": { "tray": false, "closeToTray": true, "minimiseToTray": false },
             "error": null,
             "preview": null
         });

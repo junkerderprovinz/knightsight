@@ -55,7 +55,7 @@
       {#if page === 'main'}
         <MainPage {snap} {error} {act} {onRestart} />
       {:else}
-        <Settings version={snap.version} {backend} {act} />
+        <Settings version={snap.version} panel={snap.window} {backend} {act} />
       {/if}
     </div>
   {/key}

@@ -546,6 +546,14 @@ impl Shell {
         }
     }
 
+    pub fn closes_to_tray(&self) -> bool {
+        lock(&self.app).closes_to_tray()
+    }
+
+    pub fn minimises_to_tray(&self) -> bool {
+        lock(&self.app).minimises_to_tray()
+    }
+
     pub fn set_up_desk(self: &Arc<Self>) {
         let Some(owner) = self.main_window() else { return };
         if !self.update(App::set_up_desk) {

@@ -11,7 +11,6 @@ function setup() {
     return unlisten
   }) as unknown as Listen & ReturnType<typeof vi.fn>
   const win: WindowControls = {
-    minimize: vi.fn(async () => {}),
     toggleMaximize: vi.fn(async () => {}),
     isMaximized: vi.fn(async () => true),
     close: vi.fn(async () => {}),
@@ -35,6 +34,8 @@ describe('tauri backend', () => {
     await backend.setCardShape([{ x: 16, y: 16, width: 464, height: 280 }], false)
     await backend.legacyName()
     await backend.systemAccent()
+    await backend.setCloseToTray(false)
+    await backend.minimise()
     await backend.openUrl('https://example.org')
     expect(invoke.mock.calls).toEqual([
       ['snapshot'],
@@ -48,6 +49,8 @@ describe('tauri backend', () => {
       ['set_card_shape', { solids: [{ x: 16, y: 16, width: 464, height: 280 }], held: false }],
       ['legacy_name'],
       ['system_accent'],
+      ['set_close_to_tray', { on: false }],
+      ['minimise', undefined],
       ['open_url', { url: 'https://example.org' }],
     ])
   })

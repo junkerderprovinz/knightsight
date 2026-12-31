@@ -72,6 +72,10 @@ struct Settings {
     pen_width: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     bar_colour: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    close_to_tray: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    minimise_to_tray: Option<bool>,
 }
 
 pub struct App {
@@ -88,6 +92,8 @@ pub struct App {
     tool: Option<Tool>,
     /// Whether the bar stands in the lower half of the screen.
     bar_low: bool,
+    /// Whether the icon made it into the notification area.
+    tray: bool,
     settings: Settings,
     list_open: bool,
     /// Whether the marks of the saved notes are off the share for now.
@@ -129,6 +135,7 @@ impl App {
             open: false,
             tool: Some(Tool::Mark),
             bar_low: true,
+            tray: false,
             settings,
             list_open: false,
             marks_hidden: false,
@@ -182,6 +189,11 @@ impl App {
                 waiting: if self.notes.restored() { self.notes.len() as u32 } else { 0 },
             },
             desk: self.desk,
+            window: snapshot::Window {
+                tray: self.tray,
+                close_to_tray: self.settings.close_to_tray.unwrap_or(true),
+                minimise_to_tray: self.settings.minimise_to_tray.unwrap_or(false),
+            },
             error: if self.unreachable { Some(ErrorCode::Unreachable) } else { self.error },
             preview: self.preview.clone(),
             missing: self.missing.filter(|m| m.screen || m.input),
@@ -380,6 +392,28 @@ impl App {
     pub fn set_pen_width(&mut self, width: f64) {
         self.settings.pen_width = Some(width.round().clamp(f64::from(PEN_MIN), f64::from(PEN_MAX)) as u32);
         self.store_settings();
+    }
+
+    pub fn set_tray(&mut self, shown: bool) {
+        self.tray = shown;
+    }
+
+    pub fn set_close_to_tray(&mut self, on: bool) {
+        self.settings.close_to_tray = Some(on);
+        self.store_settings();
+    }
+
+    pub fn set_minimise_to_tray(&mut self, on: bool) {
+        self.settings.minimise_to_tray = Some(on);
+        self.store_settings();
+    }
+
+    pub fn closes_to_tray(&self) -> bool {
+        self.tray && self.settings.close_to_tray.unwrap_or(true)
+    }
+
+    pub fn minimises_to_tray(&self) -> bool {
+        self.tray && self.settings.minimise_to_tray.unwrap_or(false)
     }
 
     /// Takes over what 1.x kept wherever nothing is set here yet.

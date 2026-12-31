@@ -250,6 +250,33 @@ fn tool_colour_and_pen_width_are_kept_and_the_last_two_outlast_a_restart() {
     assert_eq!((again.colour.as_str(), again.pen_width, again.tool), ("teal", 12, Some(Tool::Mark)));
 }
 
+#[test]
+fn the_x_goes_to_the_tray_and_minimising_to_the_taskbar_until_set_otherwise() {
+    let app = App::new("1.2.0", Desk::Absent);
+    let window = app.snapshot().window;
+    assert!(window.close_to_tray && !window.minimise_to_tray);
+}
+
+#[test]
+fn where_the_window_goes_outlasts_a_restart() {
+    let folder = Folder::new();
+    let mut app = App::open("1.2.0", Desk::Absent, folder.path().to_owned());
+    app.set_close_to_tray(false);
+    app.set_minimise_to_tray(true);
+    let mut again = App::open("1.2.0", Desk::Absent, folder.path().to_owned());
+    again.set_tray(true);
+    assert!(!again.closes_to_tray() && again.minimises_to_tray());
+}
+
+#[test]
+fn without_a_tray_the_window_never_goes_there() {
+    let mut app = App::new("1.2.0", Desk::Absent);
+    app.set_minimise_to_tray(true);
+    assert!(!app.closes_to_tray() && !app.minimises_to_tray());
+    app.set_tray(true);
+    assert!(app.closes_to_tray() && app.minimises_to_tray());
+}
+
 fn legacy(colour: &str, width: &str) -> Legacy {
     Legacy { bar_colour: Some(colour.into()), pen_width: Some(width.into()), author: None }
 }
