@@ -2,6 +2,8 @@
 //! Firefox needs there, and where the host window goes.
 
 use crate::wire::Sid;
+use quick_xml::events::{BytesStart, Event};
+use quick_xml::{Reader, XmlVersion};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -108,6 +110,30 @@ pub fn run_program(command: &str) -> Option<String> {
         }
     };
     (!program.is_empty()).then(|| program.to_lowercase().replace('/', r"\"))
+}
+
+/// The program a Store app's startup task starts, as its manifest names it: relative to the
+/// folder of the app.
+pub fn startup_task_program(manifest: &str, task: &str) -> Option<String> {
+    let mut reader = Reader::from_str(manifest);
+    let (mut app, mut extension) = (None, None);
+    loop {
+        match reader.read_event().ok()? {
+            Event::Start(tag) | Event::Empty(tag) => match tag.local_name().as_ref() {
+                "Application" => app = attribute(&tag, "Executable"),
+                "Extension" => extension = attribute(&tag, "Executable"),
+                "StartupTask" if attribute(&tag, "TaskId").as_deref() == Some(task) => return extension.or(app),
+                _ => {}
+            },
+            Event::Eof => return None,
+            _ => {}
+        }
+    }
+}
+
+fn attribute(tag: &BytesStart, name: &str) -> Option<String> {
+    let attribute = tag.try_get_attribute(name).ok()??;
+    Some(attribute.normalized_value(XmlVersion::Implicit1_0).ok()?.into_owned())
 }
 
 /// Whether a session with this name is a person signed in over Remote Desktop. A child session

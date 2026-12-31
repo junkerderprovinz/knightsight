@@ -4,7 +4,7 @@
 //! screen, and some put up an error because that copy is running.
 
 use crate::Error;
-use crate::setup::{Process, SignIn, run_program};
+use crate::setup::{Process, SignIn, run_program, startup_task_program};
 use crate::system::task_root;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -12,12 +12,16 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, FILETIME};
+use windows::Win32::Storage::Packaging::Appx::{GetPackagePathByFullName, GetPackagesByPackageFamily};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IPersistFile, STGM_READ,
 };
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
-use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_VALUE_TYPE, RegCloseKey, RegEnumValueW, RegOpenKeyExW};
+use windows::Win32::System::Registry::{
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_VALUE_TYPE, RRF_RT_REG_DWORD, RegCloseKey, RegEnumKeyW, RegEnumValueW, RegGetValueW,
+    RegOpenKeyExW,
+};
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::TaskScheduler::{
     IExecAction, IRegisteredTask, ITaskFolder, TASK_ENUM_HIDDEN, TASK_TRIGGER_LOGON, TASK_TRIGGER_SESSION_STATE_CHANGE, TASK_TRIGGER_TYPE2,
@@ -75,10 +79,11 @@ fn clear(sign_in: &mut SignIn, session: u32) {
     }
 }
 
-/// Everything that starts at sign-in: the Run entries, the Startup folders and the scheduled
-/// tasks that wait for a logon.
+/// Everything that starts at sign-in: the Run entries, the startup tasks of Store apps, the
+/// Startup folders and the scheduled tasks that wait for a logon.
 fn programs() -> HashSet<String> {
     let mut commands = run_entries();
+    commands.extend(store_apps());
     if unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok() {
         commands.extend(startup_folders());
         if let Ok(root) = task_root() {
@@ -121,6 +126,67 @@ fn run_entries() -> Vec<String> {
     commands
 }
 
+/// Windows keeps a key for each startup task under the family name of its app.
+const STORE_APPS: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData";
+
+fn store_apps() -> Vec<String> {
+    let mut commands = Vec::new();
+    for family in subkeys(STORE_APPS) {
+        let app = format!(r"{STORE_APPS}\{family}");
+        let tasks: Vec<String> = subkeys(&app).into_iter().filter(|task| is_switched_on(&format!(r"{app}\{task}"))).collect();
+        if tasks.is_empty() {
+            continue;
+        }
+        let Some(folder) = package_folder(&family) else { continue };
+        let Ok(manifest) = std::fs::read_to_string(folder.join("AppxManifest.xml")) else { continue };
+        let programs = tasks.iter().filter_map(|task| startup_task_program(&manifest, task));
+        commands.extend(programs.map(|program| folder.join(program).display().to_string()));
+    }
+    commands
+}
+
+/// Windows starts a task that is Enabled (2) or EnabledByPolicy (4).
+fn is_switched_on(task: &str) -> bool {
+    let (mut state, mut len) = (0u32, size_of::<u32>() as u32);
+    let read = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(task), w!("State"), RRF_RT_REG_DWORD, None, Some((&raw mut state).cast()), Some(&mut len))
+    };
+    read.is_ok() && matches!(state, 2 | 4)
+}
+
+fn subkeys(path: &str) -> Vec<String> {
+    let mut key = HKEY::default();
+    if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, &HSTRING::from(path), None, KEY_READ, &mut key) }.is_err() {
+        return Vec::new();
+    }
+    let mut names = Vec::new();
+    let mut name = [0u16; 256];
+    while unsafe { RegEnumKeyW(key, names.len() as u32, Some(&mut name)) }.is_ok() {
+        names.push(text(&name));
+    }
+    let _ = unsafe { RegCloseKey(key) };
+    names
+}
+
+fn package_folder(family: &str) -> Option<PathBuf> {
+    let family = HSTRING::from(family);
+    let (mut count, mut len) = (0, 0);
+    let _ = unsafe { GetPackagesByPackageFamily(&family, &mut count, None, &mut len, None) };
+    let mut names = vec![PWSTR::null(); count as usize];
+    let mut buffer = vec![0u16; len as usize];
+    unsafe { GetPackagesByPackageFamily(&family, &mut count, Some(names.as_mut_ptr()), &mut len, Some(PWSTR(buffer.as_mut_ptr()))) }.ok().ok()?;
+    let mut path = [0u16; 1024];
+    let mut len = path.len() as u32;
+    unsafe { GetPackagePathByFullName(*names.first()?, &mut len, Some(PWSTR(path.as_mut_ptr()))) }.ok().ok()?;
+    Some(text(&path).into())
+}
+
+/// The text in a buffer up to its closing zero.
+fn text(buffer: &[u16]) -> String {
+    let len = buffer.iter().position(|&unit| unit == 0).unwrap_or(buffer.len());
+    String::from_utf16_lossy(&buffer[..len])
+}
+
 fn startup_folders() -> Vec<String> {
     let mut commands = Vec::new();
     for id in [&FOLDERID_Startup, &FOLDERID_CommonStartup] {
@@ -146,8 +212,7 @@ fn shortcut_target(shortcut: &Path) -> windows::core::Result<String> {
         link.cast::<IPersistFile>()?.Load(&HSTRING::from(shortcut), STGM_READ)?;
         link.GetPath(&mut target, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)?;
     }
-    let len = target.iter().position(|&unit| unit == 0).unwrap_or(target.len());
-    Ok(String::from_utf16_lossy(&target[..len]))
+    Ok(text(&target))
 }
 
 /// The tasks of Windows itself all live in one folder, which is left out.

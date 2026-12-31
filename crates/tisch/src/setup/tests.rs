@@ -132,6 +132,44 @@ fn a_run_entry_names_its_program_quoted_or_not() {
     assert_eq!(run_program("   "), None);
 }
 
+const MANIFEST: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:desktop="d" xmlns:uap3="u3" xmlns:uap5="u5">
+  <Applications>
+    <Application Id="Cloud" Executable="bin\cloud.exe">
+      <Extensions>
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="bin\cloudcmd.exe" />
+        <desktop:Extension Category="windows.startupTask" Executable="bin\Start &amp; Sync.exe">
+          <desktop:StartupTask TaskId="cloud.sync" Enabled="true" DisplayName="Cloud" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+    <Application Id="Notes" Executable="Notes.exe">
+      <Extensions>
+        <uap5:Extension Category="windows.startupTask">
+          <uap5:StartupTask TaskId="notes.start"></uap5:StartupTask>
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>"#;
+
+#[test]
+fn a_store_app_names_the_program_of_its_startup_task() {
+    assert_eq!(startup_task_program(MANIFEST, "cloud.sync").as_deref(), Some(r"bin\Start & Sync.exe"));
+    assert_eq!(startup_task_program(&format!("\u{feff}{MANIFEST}"), "cloud.sync").as_deref(), Some(r"bin\Start & Sync.exe"));
+}
+
+#[test]
+fn a_startup_task_without_a_program_starts_the_app_it_belongs_to() {
+    assert_eq!(startup_task_program(MANIFEST, "notes.start").as_deref(), Some("Notes.exe"));
+}
+
+#[test]
+fn a_manifest_without_the_startup_task_names_no_program() {
+    assert_eq!(startup_task_program(MANIFEST, "gone"), None);
+    assert_eq!(startup_task_program("<Package><Applications>", "gone"), None);
+}
+
 #[test]
 fn a_sign_in_over_remote_desktop_is_told_from_the_own_desk() {
     assert!(is_remote_desktop("RDP-Tcp#12"));
