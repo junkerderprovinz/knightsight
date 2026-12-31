@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use knightsight_protocol::{Launch, Notes, Point, Request, Target, decode};
-use rmcp::ServiceExt;
+use rmcp::{ServerHandler, ServiceExt};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf};
 
@@ -514,6 +514,29 @@ fn finds_the_panel_in_tasklist_under_either_name_it_ships_with() {
     assert!(panel_listed(&row("KnightSight-arm64.exe")));
     assert!(!panel_listed(&row("knightsight-mcp.exe")));
     assert!(!panel_listed("INFO: No tasks are running which match the specified criteria.\r\n"));
+}
+
+#[tokio::test]
+async fn names_every_tool_describes_every_argument_and_marks_the_tools_that_only_read() {
+    let (_panel, mut c) = session(|_, _| json!({"ok": true})).await;
+    let tools = c.tools().await;
+    for tool in &tools {
+        assert!(tool["title"].is_string(), "{} has no title", tool["name"]);
+        let fields = &tool["inputSchema"]["properties"];
+        let nested = fields["steps"]["items"]["properties"].as_object();
+        for (field, schema) in fields.as_object().unwrap().iter().chain(nested.into_iter().flatten()) {
+            assert!(schema["description"].is_string(), "{}.{field} has no description", tool["name"]);
+        }
+    }
+    let reading: Vec<&Value> = tools.iter().filter(|tool| tool["annotations"]["readOnlyHint"] == true).map(|tool| &tool["name"]).collect();
+    assert_eq!(reading, ["look", "wait"]);
+}
+
+#[tokio::test]
+async fn tells_the_agent_on_connecting_where_to_begin() {
+    let server = KnightSight::new(Link::new(unused_endpoint(), Picker::Fixed(None)));
+    let info = serde_json::to_value(server.get_info()).unwrap();
+    assert!(info["instructions"].as_str().unwrap().starts_with("Call look first."));
 }
 
 #[tokio::test]

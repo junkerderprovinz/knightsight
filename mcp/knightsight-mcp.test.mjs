@@ -266,6 +266,25 @@ test('offers a click that comes from the foreground, also as a step', async () =
   });
 });
 
+test('names every tool, describes every argument and marks the tools that only read', async () => {
+  await session(() => ({ ok: true }), async (c) => {
+    const { tools } = (await c.call('tools/list', {})).result;
+    for (const { name, title, inputSchema } of tools) {
+      assert.ok(title, `${name} has a title`);
+      const { properties } = inputSchema;
+      const nested = properties.steps?.items.properties ?? {};
+      for (const [field, schema] of Object.entries({ ...nested, ...properties })) assert.ok(schema.description, `${name}.${field} has a description`);
+    }
+    assert.deepEqual(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name), ['look', 'wait']);
+  });
+});
+
+test('tells the agent on connecting where to begin', async () => {
+  await session(() => ({ ok: true }), async (c) => {
+    assert.match((await c.call('initialize', {})).result.instructions, /^Call look first\./);
+  });
+});
+
 test('offers a start with a program and its args or a url', async () => {
   await session(() => ({ ok: true }), async (c) => {
     const start = (await c.call('tools/list', {})).result.tools.find((t) => t.name === 'start');
