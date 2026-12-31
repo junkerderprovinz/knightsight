@@ -153,6 +153,12 @@ describe('deskView', () => {
     expect(view.line).toMatch(/^Die Abfrage von Windows wurde abgelehnt/)
   })
 
+  it.each(['en', 'de'] as const)('names the program a desk lacks (%s)', (lang) => {
+    const view = deskView(lang, { state: 'missing', program: 'Xvfb' })
+    expect(view.tone).toBe('warn')
+    expect(view.line).toContain('Xvfb')
+  })
+
   it('says that the desk did not open rather than that its setup failed', () => {
     const opening = deskView('en', { state: 'failed', reason: 'opening' })
     expect(opening.tone).toBe('fail')

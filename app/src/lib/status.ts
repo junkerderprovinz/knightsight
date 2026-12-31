@@ -116,7 +116,9 @@ const DESK_FAILED = { declined: 'desk.failedDeclined', signIn: 'desk.failedSignI
 export function deskView(lang: Lang, desk: Desk): DeskView {
   switch (desk.state) {
     case 'unsupported':
-      return { label: translate(lang, 'desk.onlyWindows'), tone: 'neutral', line: translate(lang, 'desk.unsupported'), busy: false }
+      return { label: translate(lang, 'desk.notHere'), tone: 'neutral', line: translate(lang, 'desk.unsupported'), busy: false }
+    case 'missing':
+      return { label: translate(lang, 'desk.missing'), tone: 'warn', line: translate(lang, 'desk.missingLine', { program: desk.program }), busy: false }
     case 'absent':
       return { label: translate(lang, 'desk.absent'), tone: 'neutral', busy: false }
     case 'settingUp':

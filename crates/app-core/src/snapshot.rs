@@ -138,6 +138,8 @@ pub struct Window {
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum Desk {
     Unsupported,
+    /// It needs a program that is not installed.
+    Missing { program: &'static str },
     Absent,
     SettingUp,
     Closed,
@@ -148,9 +150,9 @@ pub enum Desk {
 }
 
 impl Desk {
-    /// Whether it is set up but not open, so it can be opened or removed.
+    /// Whether it is not open but can be opened. That finds out whether a missing program came.
     pub fn is_at_rest(self) -> bool {
-        matches!(self, Desk::Closed | Desk::Failed { reason: DeskFailure::SignIn | DeskFailure::Opening })
+        matches!(self, Desk::Closed | Desk::Missing { .. } | Desk::Failed { reason: DeskFailure::SignIn | DeskFailure::Opening })
     }
 }
 
@@ -191,6 +193,7 @@ pub struct Click {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub version: String,
     pub picking: bool,
@@ -200,6 +203,8 @@ pub struct Snapshot {
     pub clicked: Option<Click>,
     pub pinboard: Pinboard,
     pub desk: Desk,
+    /// Whether the desk is set up once before it opens, and can be removed again.
+    pub desk_needs_setup: bool,
     pub window: Window,
     pub error: Option<ErrorCode>,
     /// A small picture of the share as a data URL.
@@ -236,6 +241,7 @@ mod tests {
                 waiting: 0,
             },
             desk: Desk::Absent,
+            desk_needs_setup: true,
             window: Window { tray: false, close_to_tray: true, minimise_to_tray: false },
             error: None,
             preview: None,
@@ -257,6 +263,7 @@ mod tests {
                 "marksHidden": false, "editing": null, "sent": null, "fetched": false, "waiting": 0
             },
             "desk": { "state": "absent" },
+            "deskNeedsSetup": true,
             "window": { "tray": false, "closeToTray": true, "minimiseToTray": false },
             "error": null,
             "preview": null
@@ -312,6 +319,7 @@ mod tests {
     #[test]
     fn desk_states_and_errors_use_the_pages_words() {
         assert_eq!(serde_json::to_value(Desk::SettingUp).unwrap(), json!({"state": "settingUp"}));
+        assert_eq!(serde_json::to_value(Desk::Missing { program: "Xvfb" }).unwrap(), json!({"state": "missing", "program": "Xvfb"}));
         assert_eq!(serde_json::to_value(Desk::Open { shown: true }).unwrap(), json!({"state": "open", "shown": true}));
         assert_eq!(serde_json::to_value(Desk::Failed { reason: DeskFailure::Declined }).unwrap(), json!({"state": "failed", "reason": "declined"}));
         assert_eq!(serde_json::to_value(Desk::Failed { reason: DeskFailure::SignIn }).unwrap(), json!({"state": "failed", "reason": "signIn"}));

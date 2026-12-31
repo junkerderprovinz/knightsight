@@ -50,6 +50,8 @@ pub enum DeskEvent {
     /// Its window came onto the screen or was put away.
     Shown(bool),
     SignInFailed,
+    /// A program it is made of is not installed.
+    Missing(&'static str),
     /// The connection could not be made or was lost.
     BrokeOff,
     /// Closed by the person, cancelled at the password prompt or signed out.
@@ -189,6 +191,7 @@ impl App {
                 waiting: if self.notes.restored() { self.notes.len() as u32 } else { 0 },
             },
             desk: self.desk,
+            desk_needs_setup: cfg!(windows),
             window: snapshot::Window {
                 tray: self.tray,
                 close_to_tray: self.settings.close_to_tray.unwrap_or(true),
@@ -640,6 +643,7 @@ impl App {
             (Desk::Opening, DeskEvent::Connected) => Desk::Open { shown: false },
             (Desk::Open { .. }, DeskEvent::Shown(shown)) => Desk::Open { shown },
             (Desk::Opening | Desk::Open { .. }, DeskEvent::SignInFailed) => Desk::Failed { reason: DeskFailure::SignIn },
+            (Desk::Opening, DeskEvent::Missing(program)) => Desk::Missing { program },
             (Desk::Opening, DeskEvent::BrokeOff) => Desk::Failed { reason: DeskFailure::Opening },
             (Desk::Opening | Desk::Open { .. }, DeskEvent::BrokeOff | DeskEvent::Ended) => Desk::Closed,
             (desk, _) => desk,

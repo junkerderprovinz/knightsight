@@ -16,8 +16,8 @@ const backend = new Proxy({} as Backend, {
   get: (_, name: string) => async (...args: unknown[]) => void called.push([name, ...args].join(' ')),
 })
 
-function show(desk: Desk): void {
-  shown = mount(DeskAction, { target: document.body, props: { desk, act: (call) => void call(backend) } })
+function show(desk: Desk, needsSetup = true): void {
+  shown = mount(DeskAction, { target: document.body, props: { desk, needsSetup, act: (call) => void call(backend) } })
   flushSync()
 }
 
@@ -63,6 +63,13 @@ describe('the own desk buttons', () => {
   it.each(['signIn', 'opening'] as const)('offer to open again after a failed attempt (%s)', (reason) => {
     show({ state: 'failed', reason })
     expect(names()).toEqual([t('desk.remove'), t('desk.openButton')])
+    press(t('desk.openButton'))
+    expect(called).toEqual(['openDesk'])
+  })
+
+  it.each([{ state: 'closed' }, { state: 'missing', program: 'Xvfb' }, { state: 'failed', reason: 'opening' }] as const)('only open a desk that was never set up ($state)', (desk) => {
+    show(desk, false)
+    expect(names()).toEqual([t('desk.openButton')])
     press(t('desk.openButton'))
     expect(called).toEqual(['openDesk'])
   })

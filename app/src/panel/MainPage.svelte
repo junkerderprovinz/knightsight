@@ -30,9 +30,15 @@
   const deskShown = $derived(deskAtRest(snap.desk) || snap.desk.state === 'opening' || snap.desk.state === 'open')
   const deskLive = $derived(snap.desk.state === 'open')
 
+  const deskWords = $derived(
+    snap.deskNeedsSetup
+      ? ({ intro: 'desk.intro', hint: 'desk.hint', closed: 'desk.closedLine' } as const)
+      : ({ intro: 'desk.introLinux', hint: 'desk.hintLinux', closed: 'desk.closedLineLinux' } as const),
+  )
+
   const deskStatus: Status = $derived({
     head: t('desk.title'),
-    line: desk.line ?? (deskLive ? t('desk.openLine') : snap.desk.state === 'closed' ? t('desk.closedLine') : t('desk.hint')),
+    line: desk.line ?? (deskLive ? t('desk.openLine') : snap.desk.state === 'closed' ? t(deskWords.closed) : t(deskWords.hint)),
     reason: null,
     dot: deskLive ? 'shared' : 'idle',
     badge: { label: desk.label, tone: desk.tone },
@@ -96,7 +102,7 @@
     </div>
 
     <div class={['vf-mode', { 'is-live': deskLive }]}>
-      <Card title={t('mode.background')} hint={t('desk.intro')} hueIndex={1}>
+      <Card title={t('mode.background')} hint={t(deskWords.intro)} hueIndex={1}>
         <div class="vf-body">
           <p class="vf-line">{t('mode.backgroundLine')}</p>
           <Finder picture={deskSketch} alt="" target={deskShown ? DESK_SCREEN : null} shared={deskLive} working={false} class="vf-finder">
@@ -118,7 +124,7 @@
           </Finder>
           <StatusLine status={deskStatus} />
           <div class="vf-controls">
-            {#if snap.desk.state !== 'unsupported'}<DeskAction desk={snap.desk} {act} />{/if}
+            {#if snap.desk.state !== 'unsupported'}<DeskAction desk={snap.desk} needsSetup={snap.deskNeedsSetup} {act} />{/if}
           </div>
         </div>
       </Card>

@@ -1,6 +1,9 @@
 //! The platform on Linux: the share's desk on the X server or, in a Wayland session, through
 //! the desktop portals, its pictures, the global shortcuts as key grabs on the root window or
-//! through the portal and the one panel that may run. The own desk is Windows only.
+//! through the portal and the one panel that may run.
+
+mod desk;
+mod window;
 
 use std::collections::HashMap;
 use std::env;
@@ -8,7 +11,7 @@ use std::fs;
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, ExitCode};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
@@ -26,7 +29,7 @@ use knightsight_app_core::snapshot::{Desk, Missing};
 use knightsight_app_core::{DeskEvent, DeskTrouble, Picture, picture};
 use knightsight_desk::geometry::Rect;
 use knightsight_desk::x11::{self, X11Desk};
-use knightsight_desk::{Action, Look, Refusal, Share as Shared, answer};
+use knightsight_desk::{Action, Look, Refusal, Share as Shared, answer, for_own_desk};
 use knightsight_overlay::{Overlay, Share};
 use knightsight_protocol::Reply;
 use knightsight_wayland::{PortalDesk, Shortcuts};
@@ -37,6 +40,8 @@ use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{ConnectionExt as _, GrabMode, Keycode, ModMask};
 use x11rb::rust_connection::RustConnection;
 
+use self::desk::OwnDesk;
+
 /// The name of the abstract socket the running panel holds, gone with its process.
 const INSTANCE: &[u8] = b"knightsight-panel";
 
@@ -45,6 +50,7 @@ static HELD: OnceLock<UnixListener> = OnceLock::new();
 pub struct Platform {
     overlay: Overlay,
     share: Arc<Mutex<Option<Shared<LinuxDesk>>>>,
+    desk: OwnDesk,
 }
 
 /// The desk a share is worked in.
@@ -115,7 +121,7 @@ impl knightsight_desk::Desk for LinuxDesk {
 
 impl Platform {
     pub fn new(overlay: Overlay) -> Self {
-        Platform { overlay, share: Arc::default() }
+        Platform { overlay, share: Arc::default(), desk: OwnDesk::default() }
     }
 
     pub fn webview_ready() -> bool {
@@ -219,8 +225,17 @@ impl Platform {
         *self.slot() = None;
     }
 
-    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>, _desk_open: bool) -> Reply {
+    /// The reply to one request line. While the own desk is open and nothing on the screen is
+    /// shared, the desk answers it, without either lock held, since that may take a while.
+    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>, desk_open: bool) -> Reply {
         let mut share = self.slot();
+        if for_own_desk(line, share.is_some(), desk_open) {
+            drop(share);
+            if let Some(reply) = self.desk.relay(line) {
+                return reply;
+            }
+            share = self.slot();
+        }
         let mut rounds = rounds.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         answer(line, share.as_mut(), &mut *rounds)
     }
@@ -239,7 +254,7 @@ impl Platform {
     }
 
     pub fn desk_state(&self) -> Desk {
-        Desk::Unsupported
+        OwnDesk::state()
     }
 
     pub fn set_up_desk(&self, _owner: &WebviewWindow) -> Result<(), DeskTrouble> {
@@ -250,13 +265,22 @@ impl Platform {
         Err(DeskTrouble::Other)
     }
 
-    pub fn open_desk(&self, _owner: &WebviewWindow) -> Option<Receiver<DeskEvent>> {
-        None
+    pub fn open_desk(&self, owner: &WebviewWindow) -> Option<Receiver<DeskEvent>> {
+        Some(self.desk.open(owner))
     }
 
-    pub fn show_desk(&self, _visible: bool) {}
+    pub fn show_desk(&self, visible: bool) {
+        self.desk.show(visible);
+    }
 
-    pub fn close_desk(&self) {}
+    pub fn close_desk(&self) {
+        self.desk.close();
+    }
+
+    /// Runs the own desk's helper where this start of the program is meant to be that.
+    pub fn desk_helper() -> Option<ExitCode> {
+        env::args_os().nth(1).is_some_and(|arg| arg == desk::HELPER).then(knightsight_tisch::inside)
+    }
 
     /// Holds the abstract socket for as long as the process runs. When another panel holds
     /// it, this start knocks there and ends, and that panel comes forward. On X11 it is also

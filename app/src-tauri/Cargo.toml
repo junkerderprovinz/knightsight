@@ -27,6 +27,7 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalizati
 [target.'cfg(target_os = "linux")'.dependencies]
 gdkx11 = "0.19"
 gtk = "0.19"
+knightsight-tisch = { path = "../../crates/tisch" }
 knightsight-wayland = { path = "../../crates/wayland" }
 x11rb = "0.13"
 

@@ -83,6 +83,8 @@ export interface Pinboard {
 
 export type Desk =
   | { state: 'unsupported' }
+  /** It needs a program that is not installed. */
+  | { state: 'missing'; program: string }
   | { state: 'absent' }
   | { state: 'settingUp' }
   | { state: 'closed' }
@@ -96,9 +98,10 @@ export type Desk =
  *  still set up and can be opened again. */
 export type DeskFailure = 'declined' | 'signIn' | 'opening' | 'unknown'
 
-/** Whether the desk is set up but not open, so it can be opened or removed. */
+/** Whether the desk is not open but can be opened. That finds out whether a
+ *  missing program came. */
 export function deskAtRest(desk: Desk): boolean {
-  return desk.state === 'closed' || (desk.state === 'failed' && (desk.reason === 'signIn' || desk.reason === 'opening'))
+  return desk.state === 'closed' || desk.state === 'missing' || (desk.state === 'failed' && (desk.reason === 'signIn' || desk.reason === 'opening'))
 }
 
 /** Where the panel goes when the person closes or minimises it. */
@@ -120,6 +123,8 @@ export interface Snapshot {
   clicked: Click | null
   pinboard: Pinboard
   desk: Desk
+  /** Whether the desk is set up once before it opens, and can be removed again. */
+  deskNeedsSetup: boolean
   window: PanelWindow
   error: ErrorCode | null
   /** A small picture of the share, as a URL the page can show. */
@@ -220,6 +225,7 @@ export function idleSnapshot(version: string): Snapshot {
       waiting: 0,
     },
     desk: { state: 'absent' },
+    deskNeedsSetup: true,
     window: { tray: false, closeToTray: true, minimiseToTray: false },
     error: null,
     preview: null,

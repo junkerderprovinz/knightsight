@@ -27,6 +27,8 @@ export const SCENARIOS = [
   'deskFailed',
   'deskSignInFailed',
   'deskOpeningFailed',
+  'deskLinux',
+  'deskMissing',
   'deskUnsupported',
 ] as const
 export type Scenario = (typeof SCENARIOS)[number]
@@ -79,10 +81,11 @@ const WORK: Action[] = [{ kind: 'look' }, { kind: 'click' }, { kind: 'type' }, {
 // The sketch's yellow button, where the fake assistant clicks.
 const BUTTON = { x: 0.775, y: 0.92 }
 
-export function createFakeBackend(options: { version?: string; delay?: Delay; desk?: 'windows' | 'other' } = {}): FakeBackend {
+export function createFakeBackend(options: { version?: string; delay?: Delay; desk?: 'windows' | 'linux' | 'mac' } = {}): FakeBackend {
   const delay = options.delay ?? realDelay
-  const deskState = options.desk === 'other' ? ({ state: 'unsupported' } as const) : ({ state: 'absent' } as const)
-  let s: Snapshot = { ...idleSnapshot(options.version ?? '1.2.0'), desk: deskState, window: { tray: true, closeToTray: true, minimiseToTray: false } }
+  const { desk = 'windows' } = options
+  const deskState = ({ windows: { state: 'absent' }, linux: { state: 'closed' }, mac: { state: 'unsupported' } } as const)[desk]
+  let s: Snapshot = { ...idleSnapshot(options.version ?? '1.2.0'), desk: deskState, deskNeedsSetup: desk === 'windows', window: { tray: true, closeToTray: true, minimiseToTray: false } }
   const listeners = new Set<(snapshot: Snapshot) => void>()
   const pending = new Set<() => void>()
   let nextId = 4
@@ -293,8 +296,7 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
 
     scenario(name: Scenario) {
       cancelAll()
-      const keepDesk = s.desk
-      const base = { ...idleSnapshot(s.version), desk: keepDesk }
+      const base = { ...idleSnapshot(s.version), desk: s.desk, deskNeedsSetup: s.deskNeedsSetup }
       const shared = { ...base, target: WINDOW, preview: PREVIEW, shared: true }
       const open = { ...shared.pinboard, open: true, notes: SAMPLE_NOTES }
       switch (name) {
@@ -327,9 +329,9 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
         case 'unreachable':
           return set({ ...base, error: 'unreachable' })
         case 'deskAbsent':
-          return set({ desk: { state: 'absent' } })
+          return set({ desk: { state: 'absent' }, deskNeedsSetup: true })
         case 'deskSettingUp':
-          return set({ desk: { state: 'settingUp' } })
+          return set({ desk: { state: 'settingUp' }, deskNeedsSetup: true })
         case 'deskClosed':
           return set({ desk: { state: 'closed' } })
         case 'deskOpen':
@@ -337,13 +339,17 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
         case 'deskShown':
           return set({ desk: { state: 'open', shown: true } })
         case 'deskFailed':
-          return set({ desk: { state: 'failed', reason: 'declined' } })
+          return set({ desk: { state: 'failed', reason: 'declined' }, deskNeedsSetup: true })
         case 'deskSignInFailed':
-          return set({ desk: { state: 'failed', reason: 'signIn' } })
+          return set({ desk: { state: 'failed', reason: 'signIn' }, deskNeedsSetup: true })
         case 'deskOpeningFailed':
           return set({ desk: { state: 'failed', reason: 'opening' } })
         case 'deskUnsupported':
-          return set({ desk: { state: 'unsupported' } })
+          return set({ desk: { state: 'unsupported' }, deskNeedsSetup: false })
+        case 'deskLinux':
+          return set({ desk: { state: 'closed' }, deskNeedsSetup: false })
+        case 'deskMissing':
+          return set({ desk: { state: 'missing', program: 'Xvfb' }, deskNeedsSetup: false })
       }
     },
   }

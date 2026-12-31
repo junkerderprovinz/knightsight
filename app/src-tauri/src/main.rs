@@ -8,6 +8,7 @@ mod shell;
 mod tray;
 
 use std::panic::{self, AssertUnwindSafe};
+use std::process::ExitCode;
 use std::sync::Arc;
 
 use knightsight_app_core::bar::Solid;
@@ -260,9 +261,13 @@ fn panel(handle: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn main() {
+fn main() -> ExitCode {
+    #[cfg(target_os = "linux")]
+    if let Some(code) = Platform::desk_helper() {
+        return code;
+    }
     if !Platform::first_instance() || !Platform::webview_ready() {
-        return;
+        return ExitCode::SUCCESS;
     }
     tauri::Builder::default()
         .setup(|app| {
@@ -352,4 +357,5 @@ fn main() {
                 shell.quit();
             }
         });
+    ExitCode::SUCCESS
 }

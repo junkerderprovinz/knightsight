@@ -28,6 +28,12 @@ describe('strings', () => {
     }
   })
 
+  it('speaks of Windows only where the desk is set up there', () => {
+    const spoken = (Object.keys(en) as (keyof typeof en)[]).filter((key) => key.startsWith('desk.') && key.endsWith('Linux'))
+    expect(spoken).not.toEqual([])
+    for (const key of spoken) expect(en[key] + de[key], key).not.toContain('Windows')
+  })
+
   it('writes German without semicolons', () => {
     for (const text of Object.values(de)) expect(text).not.toContain(';')
   })

@@ -692,6 +692,23 @@ fn a_desk_that_does_not_open_says_so_and_can_be_opened_again() {
 }
 
 #[test]
+fn a_desk_that_lacks_a_program_names_it_until_it_is_there() {
+    let mut app = App::new("1.2.0", Desk::Missing { program: "Xvfb" });
+    assert!(!app.set_up_desk());
+    assert!(app.open_desk());
+    app.on_desk(DeskEvent::Missing("dbus-daemon"));
+    assert_eq!(app.snapshot().desk, Desk::Missing { program: "dbus-daemon" });
+    assert!(app.open_desk());
+    app.on_desk(DeskEvent::Connected);
+    assert_eq!(app.snapshot().desk, Desk::Open { shown: false });
+}
+
+#[test]
+fn only_a_desk_on_windows_is_set_up_first() {
+    assert_eq!(App::new("1.2.0", Desk::Closed).snapshot().desk_needs_setup, cfg!(windows));
+}
+
+#[test]
 fn a_desk_can_be_removed_after_a_wrong_password() {
     let mut app = App::new("1.2.0", Desk::Closed);
     app.open_desk();
