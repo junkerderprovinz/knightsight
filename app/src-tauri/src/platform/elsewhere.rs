@@ -55,6 +55,11 @@ impl Platform {
         Legacy::default()
     }
 
+    /// The web view names the accent to the page itself, as `AccentColor`.
+    pub fn system_accent() -> Option<String> {
+        None
+    }
+
     pub fn keep_out_of_pictures(_window: &WebviewWindow) {}
 
     pub fn window(_handle: isize) -> Option<(String, Rect)> {

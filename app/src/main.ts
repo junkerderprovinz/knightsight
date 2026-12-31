@@ -6,7 +6,7 @@ import { setGlyphResolver } from '@glimstone/svelte'
 import { applyCachedAppearance, takePageHue } from '@glimstone/core/appearance'
 import { applyStoredLabelModes } from '@glimstone/core/controls'
 import { wireTooltips } from '@glimstone/core/tooltip'
-import { applyStoredLook } from './lib/look.svelte'
+import { applyStoredLook, rotateColours } from './lib/look.svelte'
 import { lang } from './lib/locale.svelte'
 import { glyphForKey } from './lib/icons'
 import { takeView } from './lib/view'
@@ -15,7 +15,10 @@ import App from './App.svelte'
 const root = document.getElementById('app')
 if (!root) throw new Error('index.html has no #app')
 
+const view = takeView(location.search)
 applyCachedAppearance()
+// The bar and the card are windows of their own on the same storage.
+if (view === 'panel') rotateColours()
 applyStoredLook()
 applyStoredLabelModes()
 document.documentElement.lang = lang()
@@ -30,4 +33,4 @@ for (const type of ['pointerover', 'focusin'] as const) {
   })
 }
 
-mount(App, { target: root, props: { view: takeView(location.search) } })
+mount(App, { target: root, props: { view } })

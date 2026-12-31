@@ -73,6 +73,11 @@ impl Platform {
         Legacy { bar_colour: None, pen_width: text("PenWidth"), author: text("author") }
     }
 
+    /// The web view names the accent to the page itself, as `AccentColor`.
+    pub fn system_accent() -> Option<String> {
+        None
+    }
+
     /// Leaves one of the app's windows out of the pictures of the screen the assistant gets.
     pub fn keep_out_of_pictures(window: &WebviewWindow) {
         let Ok(ns) = window.ns_window() else { return };

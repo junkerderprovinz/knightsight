@@ -236,6 +236,9 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
     async legacyName() {
       return ''
     },
+    async systemAccent() {
+      return '#0078D7'
+    },
 
     async setUpDesk() {
       if (s.desk.state !== 'absent' && s.desk.state !== 'failed') return

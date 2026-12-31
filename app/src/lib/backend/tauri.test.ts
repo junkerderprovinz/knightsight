@@ -33,6 +33,7 @@ describe('tauri backend', () => {
     await backend.setBarShape([{ x: 0, y: 0, width: 600, height: 56 }], false)
     await backend.setCardShape([{ x: 16, y: 16, width: 464, height: 280 }], false)
     await backend.legacyName()
+    await backend.systemAccent()
     await backend.openUrl('https://example.org')
     expect(invoke.mock.calls).toEqual([
       ['snapshot'],
@@ -44,6 +45,7 @@ describe('tauri backend', () => {
       ['set_bar_shape', { solids: [{ x: 0, y: 0, width: 600, height: 56 }], held: false }],
       ['set_card_shape', { solids: [{ x: 16, y: 16, width: 464, height: 280 }], held: false }],
       ['legacy_name'],
+      ['system_accent'],
       ['open_url', { url: 'https://example.org' }],
     ])
   })

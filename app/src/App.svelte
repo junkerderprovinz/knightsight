@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { connect } from './lib/backend'
+  import { watchSystemAccent } from './lib/accent'
   import { idleSnapshot, type Backend, type Snapshot } from './lib/backend/types'
   import { carryOverName } from './lib/name.svelte'
   import NoteCard from './pinboard/NoteCard.svelte'
@@ -34,6 +35,7 @@
     connect(__APP_VERSION__)
       .then(async (connected) => {
         backend = connected
+        watchSystemAccent(() => connected.systemAccent())
         stop = connected.watch((next) => (snap = next))
         snap = await connected.load()
         void carryOverName(() => connected.legacyName()).catch(() => {})

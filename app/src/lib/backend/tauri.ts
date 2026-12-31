@@ -57,6 +57,7 @@ export function createTauriBackend(invoke: Invoke, listen: Listen, win: WindowCo
     setBarShape: (solids: Solid[], held: boolean) => call('set_bar_shape', { solids, held }),
     setCardShape: (solids: Solid[], held: boolean) => call('set_card_shape', { solids, held }),
     legacyName: () => invoke<string>('legacy_name'),
+    systemAccent: () => invoke<string | null>('system_accent'),
 
     setUpDesk: () => call('set_up_desk'),
     openDesk: () => call('open_desk'),

@@ -143,6 +143,11 @@ impl Platform {
         Legacy { bar_colour: None, pen_width: text("PenWidth"), author: text("author") }
     }
 
+    /// The web view names the accent to the page itself, as `AccentColor`.
+    pub fn system_accent() -> Option<String> {
+        None
+    }
+
     /// X11 has no way to keep a window out of pictures of the screen. A region's pictures are
     /// taken with the overlay stepped aside instead.
     pub fn keep_out_of_pictures(_window: &WebviewWindow) {}

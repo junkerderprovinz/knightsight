@@ -60,11 +60,13 @@ export const githubGlyph = glyph(G.IconGithub)
 export const discordGlyph = glyph(G.IconDiscord)
 export const paypalGlyph = glyph(G.IconPayPal)
 export const bitcoinGlyph = glyph(G.IconBitcoin)
+export const resetGlyph = glyph(G.IconRefresh)
 
 export const THEME_GLYPHS = { dark: G.IconMoon, light: G.IconSun, system: G.IconThemeSystem }
-export const SHAPE_GLYPHS = { round: G.IconCornerRound, soft: G.IconCornerSoft, square: G.IconCornerSquare }
-export const MOTION_GLYPHS = { off: G.IconMotionOff, subtle: G.IconMotionSubtle, wild: G.IconMotionWild }
+export const SHAPE_GLYPHS = { round: G.IconCornerRound, soft: G.IconCornerSoft, square: G.IconCornerSquare, leaf: G.IconCornerLeaf }
+export const MOTION_GLYPHS = { off: G.IconMotionOff, subtle: G.IconMotionSubtle, wild: G.IconMotionWild, storm: G.IconMotionStorm }
 export const LABEL_GLYPHS = { text: G.IconLabelText, textGlyph: G.IconLabelTextGlyph, glyph: G.IconLabelGlyph, reactive: G.IconLabelReactive }
 export const LAYOUT_GLYPHS = { cards: G.IconLayoutCards, flat: G.IconLayoutFlat }
 export const GLYPH_STYLE_GLYPHS = { filled: G.IconGlyphsFilled, line: G.IconGlyphsLine }
-export const LIGHT_GLYPHS = { off: G.IconLightOff, edge: G.IconLightEdge, glow: G.IconLightGlow }
+export const LIGHT_GLYPHS = { off: G.IconLightOff, edge: G.IconLightEdge, glow: G.IconLightGlow, stone: G.IconLightStone }
+export const TONE_GLYPHS = { neutral: G.IconToneNeutral, soft: G.IconToneSoft, strong: G.IconToneStrong }

@@ -27,7 +27,7 @@ use knightsight_tisch::session::Event;
 use tauri::WebviewWindow;
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, WPARAM};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW};
 use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{HOT_KEY_MODIFIERS, RegisterHotKey, UnregisterHotKey};
 use windows::Win32::UI::Shell::ShellExecuteW;
@@ -95,6 +95,15 @@ impl Platform {
     /// What 1.x kept for the person.
     pub fn legacy() -> Legacy {
         Legacy { bar_colour: saved(w!("BarColour")), pen_width: saved(w!("PenWidth")), author: saved(w!("Author")) }
+    }
+
+    /// The accent picked under Personalisation, which Windows keeps for its title bars.
+    pub fn system_accent() -> Option<String> {
+        let mut abgr = 0u32;
+        let mut size = size_of::<u32>() as u32;
+        let key = w!(r"Software\Microsoft\Windows\DWM");
+        unsafe { RegGetValueW(HKEY_CURRENT_USER, key, w!("AccentColor"), RRF_RT_REG_DWORD, None, Some((&raw mut abgr).cast()), Some(&mut size)) }.ok().ok()?;
+        Some(hex(abgr))
     }
 
     /// Leaves one of the app's windows out of the pictures of the screen the assistant gets.
@@ -264,6 +273,12 @@ impl Platform {
     }
 }
 
+/// The colour of a registry value that keeps red in its lowest byte.
+fn hex(abgr: u32) -> String {
+    let [red, green, blue, _] = abgr.to_le_bytes();
+    format!("#{red:02X}{green:02X}{blue:02X}")
+}
+
 // 1.x wrote every value as a string under HKCU\Software\KnightSight.
 fn saved(name: PCWSTR) -> Option<String> {
     let key = w!(r"Software\KnightSight");
@@ -332,4 +347,14 @@ impl Hotkeys {
 // Keys another program holds already stay with it, and the shortcut is missing, as in 1.x.
 fn register(key: Hotkey) {
     let _ = unsafe { RegisterHotKey(None, key.id(), HOT_KEY_MODIFIERS(key.modifiers()), key.key()) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_accent_reads_red_from_the_lowest_byte() {
+        assert_eq!(hex(0xFFD4_7800), "#0078D4");
+    }
 }

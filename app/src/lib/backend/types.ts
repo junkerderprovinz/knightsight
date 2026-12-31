@@ -149,6 +149,8 @@ export interface Backend {
   setCardShape(solids: Solid[], held: boolean): Promise<void>
   /** The name 1.x put on new notes, '' where it kept none. */
   legacyName(): Promise<string>
+  /** The accent Windows is set to, null where the page can read the system's colour itself. */
+  systemAccent(): Promise<string | null>
 
   setUpDesk(): Promise<void>
   openDesk(): Promise<void>

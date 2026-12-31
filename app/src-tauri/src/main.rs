@@ -114,6 +114,12 @@ fn legacy_name() -> String {
     Platform::legacy().author().unwrap_or_default().to_owned()
 }
 
+/// The accent the system is set to, as `#0078D7`, where the page cannot read it itself.
+#[tauri::command]
+fn system_accent() -> Option<String> {
+    Platform::system_accent()
+}
+
 #[tauri::command]
 async fn toggle_note_list(shell: Shared<'_>) -> Done {
     shell.update(|app| app.toggle_note_list());
@@ -283,6 +289,7 @@ fn main() {
             set_card_shape,
             toggle_marks,
             legacy_name,
+            system_accent,
             toggle_note_list,
             save_note,
             delete_note,
