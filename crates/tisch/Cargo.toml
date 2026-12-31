@@ -8,11 +8,26 @@ license.workspace = true
 name = "knightsight-desk-helper"
 path = "src/bin/helper.rs"
 
+[[test]]
+name = "linux"
+harness = false
+
 [dependencies]
 knightsight-protocol = { path = "../protocol" }
 quick-xml = "0.42"
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+knightsight-desk = { path = "../desk" }
+rustix = { version = "1", features = ["event", "process"] }
+x11rb = { version = "0.13", features = ["damage", "xtest"] }
+x11rb-protocol = "0.13"
+zbus = "5"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 base64 = "0.22"

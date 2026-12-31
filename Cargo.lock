@@ -2200,13 +2200,18 @@ name = "knightsight-tisch"
 version = "1.2.4"
 dependencies = [
  "base64 0.22.1",
+ "image",
  "knightsight-desk",
  "knightsight-protocol",
  "quick-xml 0.42.0",
+ "rustix",
  "serde",
  "serde_json",
  "windows",
  "windows-core",
+ "x11rb",
+ "x11rb-protocol",
+ "zbus",
 ]
 
 [[package]]

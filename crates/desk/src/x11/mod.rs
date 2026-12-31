@@ -8,6 +8,7 @@ mod input;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use x11rb::NONE;
 use x11rb::protocol::xproto::{ConnectionExt as _, Window as Xid};
 
 use self::display::{UNTITLED, x};
@@ -82,6 +83,9 @@ enum Shared {
     /// A region has no window of its own. `focus` is the window that took the last click inside
     /// it, and keys only go there.
     Region { area: Rect, title: String, focus: Option<Xid> },
+    /// A display with nobody at it. There is no one to give the front or the pointer back to,
+    /// so both stay where the input left them and keys go to the window in front.
+    Alone { title: String },
 }
 
 pub struct X11Desk {
@@ -108,6 +112,11 @@ impl X11Desk {
         Self::sharing(Shared::Region { area, title: title.into(), focus: None }, overlay)
     }
 
+    /// The whole of a display that nobody else works on.
+    pub fn alone(title: impl Into<String>) -> Self {
+        Self::sharing(Shared::Alone { title: title.into() }, ())
+    }
+
     fn sharing(shared: Shared, overlay: impl Overlay + 'static) -> Self {
         X11Desk { shared, clicked: None, lent: None, drawing: None, overlay: Box::new(overlay) }
     }
@@ -115,7 +124,7 @@ impl X11Desk {
     fn id(&self) -> Option<Xid> {
         match self.shared {
             Shared::Window { id, .. } => Some(id),
-            Shared::Region { .. } => None,
+            Shared::Region { .. } | Shared::Alone { .. } => None,
         }
     }
 
@@ -131,7 +140,7 @@ impl X11Desk {
     pub fn is_gone(&self) -> bool {
         match self.shared {
             Shared::Window { id, owner } => x().is_ok_and(|x| !x.exists(id) || x.owner(id) != owner),
-            Shared::Region { .. } => false,
+            Shared::Region { .. } | Shared::Alone { .. } => false,
         }
     }
 
@@ -145,6 +154,7 @@ impl X11Desk {
         match &self.shared {
             Shared::Window { id, .. } => x().ok().and_then(|x| x.bounds(*id)).unwrap_or_default(),
             Shared::Region { area, .. } => *area,
+            Shared::Alone { .. } => screens().first().copied().unwrap_or_default(),
         }
     }
 
@@ -162,7 +172,7 @@ impl X11Desk {
     pub fn title(&self) -> String {
         match &self.shared {
             Shared::Window { id, .. } => x().map(|x| x.title(*id)).unwrap_or_default(),
-            Shared::Region { title, .. } => title.clone(),
+            Shared::Region { title, .. } | Shared::Alone { title } => title.clone(),
         }
     }
 
@@ -180,10 +190,10 @@ impl X11Desk {
 
     fn picture(&self) -> Result<Shot, Refusal> {
         let x = x()?;
-        let area = match &self.shared {
-            Shared::Window { id, .. } => return capture::window(x, *id),
-            Shared::Region { area, .. } => *area,
-        };
+        if let Shared::Window { id, .. } = self.shared {
+            return capture::window(x, id);
+        }
+        let area = self.area();
         if !self.overlay.lies_over(area) {
             return capture::screen(x, area);
         }
@@ -194,13 +204,15 @@ impl X11Desk {
         shot
     }
 
-    /// The window whose accessibility tree belongs to the share: the shared one, or the one
-    /// under the middle of a region. With its place, its process and its title, if it has one.
+    /// The window whose accessibility tree belongs to the share: the shared one, the one under
+    /// the middle of a region, or the one in front. With its place, its process and its title,
+    /// if it has one.
     fn read_window(&self, area: Rect) -> Option<(Rect, Option<u32>, Option<String>)> {
         let x = x().ok()?;
         let id = match self.shared {
             Shared::Window { id, .. } => id,
             Shared::Region { .. } => x.at(area.x + area.width / 2, area.y + area.height / 2).filter(|&w| !x.is_own(w))?,
+            Shared::Alone { .. } => x.front(),
         };
         Some((x.bounds(id)?, x.pid(id), Some(x.title(id)).filter(|t| t != UNTITLED)))
     }
@@ -236,14 +248,25 @@ impl X11Desk {
             Shared::Region { focus, .. } => focus
                 .filter(|&f| x().is_ok_and(|x| x.exists(f)))
                 .ok_or_else(|| Refusal::new("Keys go to the window last clicked inside the region, and nothing has been clicked there yet.")),
+            Shared::Alone { .. } => match x()?.front() {
+                NONE => Err(Refusal::new("No window is open on the own desk yet. Start a program first.")),
+                front => Ok(front),
+            },
         }
     }
 
     /// Waits for a pause in the person's own input, brings the window to the front for a
     /// moment and then gives the front and the pointer back. A menu that just opened would
-    /// close as the focus leaves, so the window keeps the front until it has closed.
+    /// close as the focus leaves, so the window keeps the front until it has closed. Returns how
+    /// the reply to the assistant goes on.
     fn foreground(&mut self, w: Xid, input: &mut Input, act: impl FnOnce(&mut Input) -> Result<(), Refusal>) -> Result<String, Refusal> {
         let x = x()?;
+        if let Shared::Alone { .. } = self.shared {
+            act(input)?;
+            x.sync();
+            thread::sleep(Duration::from_millis(50));
+            return Ok(".".to_owned());
+        }
         let give_up = Instant::now() + Duration::from_secs(8);
         while x.idle().is_some_and(|idle| idle < Duration::from_millis(1200)) {
             if Instant::now() > give_up {
@@ -271,13 +294,13 @@ impl X11Desk {
         done?;
         if !x.popups(w).is_empty() {
             self.lent = Some(front);
-            return Ok(" A menu is open, so the window stays in front until it closes.".to_owned());
+            return Ok(", briefly in the foreground. A menu is open, so the window stays in front until it closes.".to_owned());
         }
         self.lent = None;
         if front != w {
             x.activate(front);
         }
-        Ok(String::new())
+        Ok(", briefly in the foreground.".to_owned())
     }
 
     /// A menu shows over the window that opened it, which keeps the front while the click goes
@@ -297,7 +320,7 @@ impl X11Desk {
         {
             x.activate(front);
         }
-        Ok(String::new())
+        Ok(", briefly in the foreground.".to_owned())
     }
 
     fn click(&mut self, input: &mut Input, px: f64, py: f64, right: bool, double: bool) -> Result<String, Refusal> {
@@ -308,12 +331,12 @@ impl X11Desk {
         self.clicked = Some(spot);
         let clicks = if double { 2 } else { 1 };
         self.overlay.aim(spot, clicks);
-        let menu = self.foreground(w, input, |input| {
+        let how = self.foreground(w, input, |input| {
             input.move_to(px, py);
             input.click(if right { RIGHT } else { LEFT }, clicks);
             Ok(())
         })?;
-        Ok(format!("Clicked, briefly in the foreground.{menu}"))
+        Ok(format!("Clicked{how}"))
     }
 
     fn scroll(&mut self, input: &mut Input, px: f64, py: f64, amount: f64) -> Result<String, Refusal> {
@@ -322,12 +345,12 @@ impl X11Desk {
         let w = self.root_for(px, py)?;
         let notches = amount.round_ties_even() as i32;
         self.overlay.aim((px - area.x, py - area.y), 0);
-        let menu = self.foreground(w, input, |input| {
+        let how = self.foreground(w, input, |input| {
             input.move_to(px, py);
             input.click(if notches > 0 { WHEEL_DOWN } else { WHEEL_UP }, notches.unsigned_abs());
             Ok(())
         })?;
-        Ok(format!("Scrolled, briefly in the foreground.{menu}"))
+        Ok(format!("Scrolled{how}"))
     }
 
     fn aim_at_keys(&self) {
@@ -338,16 +361,16 @@ impl X11Desk {
     fn type_text(&mut self, input: &mut Input, text: &str) -> Result<String, Refusal> {
         let w = self.key_root()?;
         self.aim_at_keys();
-        let menu = self.foreground(w, input, |input| input.type_text(text))?;
-        Ok(format!("Typed, briefly in the foreground.{menu}"))
+        let how = self.foreground(w, input, |input| input.type_text(text))?;
+        Ok(format!("Typed{how}"))
     }
 
     fn press(&mut self, input: &mut Input, keys: &str) -> Result<String, Refusal> {
         let w = self.key_root()?;
         let chord = keysym::chord(keys)?;
         self.overlay.keep();
-        let menu = self.foreground(w, input, |input| input.press(&chord))?;
-        Ok(format!("Pressed, briefly in the foreground.{menu}"))
+        let how = self.foreground(w, input, |input| input.press(&chord))?;
+        Ok(format!("Pressed{how}"))
     }
 }
 
