@@ -23,7 +23,7 @@ const START: Duration = Duration::from_secs(60);
 /// How long the first window may take to open.
 const WINDOW: Duration = Duration::from_secs(20);
 /// How long a program may take to show or hide.
-const SHOW: Duration = Duration::from_secs(2);
+const SHOW: Duration = Duration::from_secs(5);
 /// How long the programs get to close by themselves.
 const GRACE: Duration = Duration::from_secs(3);
 
@@ -137,8 +137,8 @@ impl Started {
         Ok(())
     }
 
-    /// Shows one program and hides the others. One that is still starting may miss it, so it is
-    /// told until it did.
+    /// Shows one program and hides the others. A program started hidden hides only at the end of
+    /// its start, whatever it was told before.
     fn show(&self, pid: i32) {
         let mut now = self.now();
         now.programs.retain(|program| running(program.pid).is_some());
@@ -147,7 +147,7 @@ impl Started {
         drop(now);
         let until = Instant::now() + SHOW;
         loop {
-            let wrong: Vec<_> = pids.iter().filter_map(|&pid| running(pid)).filter(|app| app.isHidden() == (app.processIdentifier() == pid)).collect();
+            let wrong: Vec<_> = pids.iter().filter_map(|&pid| running(pid)).filter(|app| !app.isFinishedLaunching() || app.isHidden() == (app.processIdentifier() == pid)).collect();
             if wrong.is_empty() || Instant::now() > until {
                 return;
             }

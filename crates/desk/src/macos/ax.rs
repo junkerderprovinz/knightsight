@@ -12,8 +12,8 @@ use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFRunLoop, CFRunLoop
 
 use super::press::{self, Answer};
 use super::roles::{self, Node};
-use super::windows;
 use super::rules::{self, WindowInfo};
+use super::windows;
 use crate::geometry::Rect;
 use crate::marking::Part;
 
@@ -198,8 +198,8 @@ fn put(element: &AXUIElement, name: &str, value: Option<CFRetained<AXValue>>) {
     }
 }
 
-/// Keeps placing an app's windows on a screen as they open, for as long as this lives. The main run loop
-/// hears of them.
+/// Keeps placing an app's windows on a screen as they open, for as long as this lives. The main
+/// run loop hears of them.
 pub struct Placing {
     source: CFRetained<CFRunLoopSource>,
     _observer: CFRetained<AXObserver>,

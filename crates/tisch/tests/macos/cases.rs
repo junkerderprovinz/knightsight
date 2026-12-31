@@ -29,7 +29,8 @@ const BLUE: [u8; 3] = [0x33, 0x33, 0xCC];
 
 /// Runs the cases on a thread of their own, as the main thread serves the main queue.
 pub fn run(only: Option<String>) {
-    let cases: [(&str, fn()); 13] = [
+    let cases: [(&str, fn()); 14] = [
+        ("this_macos_can_run_the_desk", this_macos_can_run_the_desk),
         ("the_desk_is_a_screen_beside_the_persons", the_desk_is_a_screen_beside_the_persons),
         ("a_program_opens_on_the_desk_and_leaves_the_person_alone", a_program_opens_on_the_desk_and_leaves_the_person_alone),
         ("a_window_that_can_grow_fills_the_desk", a_window_that_can_grow_fills_the_desk),
@@ -102,7 +103,7 @@ impl Person {
     }
 
     fn is_in_front(&self) -> bool {
-        front() == self.child.id()
+        macos::front_pid() == self.child.id() as i32
     }
 }
 
@@ -111,11 +112,6 @@ impl Drop for Person {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
-}
-
-fn front() -> u32 {
-    let asked = Command::new("lsappinfo").args(["info", "-only", "pid"]).arg(output("lsappinfo", &["front"])).output().unwrap();
-    String::from_utf8_lossy(&asked.stdout).trim().rsplit('=').next().and_then(|pid| pid.parse().ok()).unwrap_or(0)
 }
 
 fn output(program: &str, args: &[&str]) -> String {
@@ -255,6 +251,10 @@ fn heard(log: &Path, wanted: &str) {
 
 fn typed(log: &Path, wanted: &str) {
     eventually(&format!("{wanted:?} typed in {log:?}"), || lines(log).iter().filter_map(|line| line.strip_prefix("key ")).collect::<String>().contains(wanted).then_some(()));
+}
+
+fn this_macos_can_run_the_desk() {
+    assert!(Desk::is_supported());
 }
 
 fn the_desk_is_a_screen_beside_the_persons() {

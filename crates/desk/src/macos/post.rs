@@ -4,6 +4,7 @@
 //! that window that it has the keyboard. The recipe follows trycua/cua (MIT).
 
 use std::ffi::{CStr, c_char, c_int, c_void};
+use std::ptr;
 use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
@@ -17,6 +18,8 @@ use crate::geometry::Rect;
 
 const LIBRARY: &CStr = c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight";
 const RTLD_NOW: c_int = 2;
+/// Every library the process has loaded.
+const RTLD_DEFAULT: *mut c_void = ptr::without_provenance_mut(-2isize as usize);
 
 /// Fields of an event that Quartz has no public name for, or that only SkyLight sets.
 const PHASE: u32 = 0;
@@ -57,12 +60,12 @@ fn skylight() -> Option<&'static SkyLight> {
 
 impl SkyLight {
     unsafe fn find() -> Option<SkyLight> {
-        let library = unsafe { dlopen(LIBRARY.as_ptr(), RTLD_NOW) };
-        if library.is_null() {
+        if unsafe { dlopen(LIBRARY.as_ptr(), RTLD_NOW) }.is_null() {
             return None;
         }
+        // Two of them lie in the public frameworks above it.
         let find = |name: &CStr| {
-            let found = unsafe { dlsym(library, name.as_ptr()) };
+            let found = unsafe { dlsym(RTLD_DEFAULT, name.as_ptr()) };
             (!found.is_null()).then_some(found)
         };
         // The signatures are those of the library, which has no header.
