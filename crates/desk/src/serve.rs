@@ -165,7 +165,9 @@ fn read(value: Value) -> Result<Request, Refusal> {
     serde_json::from_value(value).map_err(|e| Refusal::new(format!("Unreadable request: {e}")))
 }
 
-/// Answers line after line until the other side hangs up.
+/// Answers line after line until the other side hangs up. The first line that
+/// is not JSON ends it, so that a web page posting to the port gets no further
+/// than its HTTP request line and the commands in the body are never read.
 pub fn serve(mut input: impl BufRead, mut output: impl Write, mut answer: impl FnMut(&str) -> Reply) -> io::Result<()> {
     let mut line = Vec::new();
     loop {
@@ -177,6 +179,9 @@ pub fn serve(mut input: impl BufRead, mut output: impl Write, mut answer: impl F
         let reply = answer(text.trim_end_matches(['\n', '\r']));
         output.write_all(encode(&reply).as_bytes())?;
         output.flush()?;
+        if serde_json::from_str::<Value>(&text).is_err() {
+            return Ok(());
+        }
     }
 }
 
@@ -450,6 +455,16 @@ mod tests {
         })
         .unwrap();
         assert_eq!(output, b"{\"ok\":true}\n");
+    }
+
+    #[test]
+    fn a_web_page_cannot_send_commands_in_an_http_request() {
+        let mut share = Share::new(FakeDesk::default());
+        let input = "POST / HTTP/1.1\r\nHost: 127.0.0.1:47613\r\nContent-Type: text/plain\r\n\r\n{\"cmd\":\"type\",\"text\":\"hello\"}\n";
+        let mut output = Vec::new();
+        serve(input.as_bytes(), &mut output, |line| answer(line, Some(&mut share), &mut no_notes)).unwrap();
+        assert_eq!(share.desk.done, []);
+        assert_eq!(String::from_utf8(output).unwrap().lines().count(), 1);
     }
 
     #[test]
