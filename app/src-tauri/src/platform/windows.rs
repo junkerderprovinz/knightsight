@@ -232,9 +232,12 @@ impl Platform {
         self.lock_desk().show(visible);
     }
 
-    /// Signs the child session out, which ends whatever runs in it.
+    /// Signs the child session out, which ends whatever runs in it. Where the desk was never
+    /// set up, such a session belongs to another program.
     pub fn close_desk(&self) {
-        let _ = self.lock_desk().end();
+        if self.helper.exists() {
+            let _ = self.lock_desk().end();
+        }
     }
 
     /// Holds the panel's mutex for as long as the process runs. When another panel holds it,

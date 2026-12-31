@@ -13,7 +13,7 @@ use std::sync::Arc;
 use knightsight_app_core::bar::Solid;
 use knightsight_app_core::snapshot::{Snapshot, TargetKind, Tool};
 use knightsight_app_core::{instance, update};
-use tauri::{AppHandle, Manager, State, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, WindowEvent};
 
 use crate::platform::Platform;
 use crate::shell::Shell;
@@ -313,6 +313,13 @@ fn main() {
             open_url,
             check_for_update,
         ])
-        .run(tauri::generate_context!())
-        .expect("the KnightSight window could not start");
+        .build(tauri::generate_context!())
+        .expect("the KnightSight window could not start")
+        .run(|handle, event| {
+            if let RunEvent::Exit = event
+                && let Some(shell) = handle.try_state::<Arc<Shell>>()
+            {
+                shell.quit();
+            }
+        });
 }

@@ -165,6 +165,9 @@ impl Shell {
         thread::spawn(move || ticker.tick());
         let hover = shell.clone();
         thread::spawn(move || hover.follow_pointer());
+        // A crash or an update can leave the own desk running with nothing to open it.
+        let left = shell.clone();
+        thread::spawn(move || left.platform.close_desk());
         shell
     }
 
@@ -583,6 +586,11 @@ impl Shell {
         }
         let shell = self.clone();
         thread::spawn(move || shell.platform.close_desk());
+    }
+
+    /// The own desk goes with the app. Its programs would otherwise run on unseen.
+    pub fn quit(&self) {
+        self.platform.close_desk();
     }
 
     pub fn remove_desk(self: &Arc<Self>) {
