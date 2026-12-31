@@ -57,6 +57,9 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x800x24" cargo test --locked -p knightsight-overlay -- --ignored --test-threads=1
           dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" cargo test --locked -p knightsight-desk --test atspi -- --ignored --test-threads=1
 
+      - name: Test the own desk
+        run: dbus-run-session -- xvfb-run -a cargo test --locked -p knightsight-tisch --test linux -- --ignored
+
   # The runner allows its own processes Screen Recording and Accessibility, so the desk tests
   # look at and work in a real window there.
   macos:
@@ -147,12 +150,13 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
-      - name: Install WebKitGTK and the other libraries Tauri builds on
+      - name: Install WebKitGTK, the other libraries Tauri builds on and the X11 test tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            xvfb xauth openbox xdotool imagemagick procps dbus at-spi2-core python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 fonts-noto-core
 
       - name: Build the front end
         working-directory: app
@@ -163,6 +167,25 @@ jobs:
 
       - name: Lint the shell
         run: cargo clippy -p knightsight-app --all-targets --locked -- -D warnings
+
+      - name: Test the shell
+        run: cargo test -p knightsight-app --locked
+
+      - name: Build the panel
+        working-directory: app
+        run: npm run tauri build -- --debug --no-bundle --ci
+
+      - name: Work the own desk through the panel
+        run: |
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" sh -c \
+            'openbox & sleep 1; /usr/bin/python3 app/src-tauri/tests/own-desk.py target/debug/KnightSight e2e'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: knightsight-rust-own-desk-${{ matrix.os }}
+          path: e2e
+          if-no-files-found: error
 
   app-macos:
     runs-on: macos-latest
