@@ -1,11 +1,37 @@
 //! The panel's end of the line to the desk's helper, which answers every request on its
 //! standard output with one reply.
 
-use std::io::{BufRead, BufReader, Write};
+use std::fmt;
+use std::io::{self, BufRead, BufReader, Write};
 use std::process::{ChildStdin, ChildStdout};
 use std::sync::{Mutex, PoisonError};
 
 use knightsight_protocol::{Delivered, Reply};
+
+/// What kept the desk from opening.
+#[derive(Debug)]
+pub enum Error {
+    /// A program the desk is made of on Linux is not installed.
+    Missing(&'static str),
+    Io(io::Error),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Missing(program) => write!(f, "{program} is not installed"),
+            Error::Io(err) => write!(f, "{err}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<io::Error> for Error {
+    fn from(err: io::Error) -> Self {
+        Error::Io(err)
+    }
+}
 
 pub struct Talk {
     output: Mutex<BufReader<ChildStdout>>,

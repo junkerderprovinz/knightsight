@@ -40,6 +40,13 @@ impl WindowInfo {
     }
 }
 
+/// The window of one of these programs that a click at this point reaches, from a list front to
+/// back. Another program's window above it takes the click. What lies on other layers, such as
+/// the Dock's window over the whole screen, lets it through.
+pub fn own_at(windows: &[WindowInfo], owns: impl Fn(i32) -> bool, x: i32, y: i32) -> Option<&WindowInfo> {
+    windows.iter().filter(|w| w.alpha > 0.0 && w.bounds.contains(x, y)).find(|w| owns(w.pid) || w.layer == 0).filter(|w| owns(w.pid))
+}
+
 /// Whether `inner` lies wholly inside `outer`.
 pub fn covers(outer: Rect, inner: Rect) -> bool {
     inner.x >= outer.x && inner.y >= outer.y && inner.right() <= outer.right() && inner.bottom() <= outer.bottom()
@@ -125,6 +132,19 @@ mod tests {
         assert!(!WindowInfo { alpha: 0.0, ..ordinary.clone() }.is_shareable(99), "a window that shows nothing");
         assert!(!WindowInfo { on_screen: false, ..ordinary.clone() }.is_shareable(99), "a minimized window");
         assert!(!WindowInfo { bounds: Rect::new(0, 0, 0, 30), ..ordinary }.is_shareable(99), "a window without size");
+    }
+
+    #[test]
+    fn a_click_reaches_the_programs_window_unless_another_covers_it() {
+        let screen = Rect::new(0, 0, 1280, 800);
+        let own = [window(1, 10, 101, Rect::new(100, 100, 50, 50)), window(2, 10, 0, Rect::new(0, 0, 400, 300))];
+        let at = |windows: &[WindowInfo], x, y| own_at(windows, |pid| pid == 10, x, y).map(|w| w.id);
+        assert_eq!(at(&own, 120, 120), Some(1), "the menu above the window");
+        assert_eq!(at(&own, 10, 10), Some(2));
+        assert_eq!(at(&own, 500, 10), None, "the empty desk");
+        let above = |layer| [window(3, 11, layer, screen), own[1].clone()];
+        assert_eq!(at(&above(0), 10, 10), None, "another program's window above");
+        assert_eq!(at(&above(20), 10, 10), Some(2), "the Dock's, which lets clicks through");
     }
 
     #[test]

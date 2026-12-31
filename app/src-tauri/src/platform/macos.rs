@@ -1,12 +1,14 @@
 //! The platform on macOS: the share's desk, its pictures, the permissions the system asks the
-//! person for, the global shortcuts and the one panel that may run. The own desk is Windows only.
+//! person for, the own desk, the global shortcuts and the one panel that may run.
+
+pub mod window;
 
 use std::env;
 use std::fs;
 use std::io::ErrorKind;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, ExitCode};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
@@ -23,12 +25,14 @@ use knightsight_app_core::snapshot::{Desk, Missing};
 use knightsight_app_core::{DeskEvent, DeskTrouble, Picture, picture};
 use knightsight_desk::geometry::Rect;
 use knightsight_desk::macos::{self, MacDesk};
-use knightsight_desk::{Share as Shared, answer};
+use knightsight_desk::{Share as Shared, answer, for_own_desk};
 use knightsight_overlay::{Overlay, Share};
 use knightsight_protocol::Reply;
 use objc2_app_kit::{NSWindow, NSWindowSharingType};
 use objc2_foundation::{NSLocale, NSString, NSUserDefaults};
 use tauri::WebviewWindow;
+
+use super::own_desk::{HELPER, OwnDesk};
 
 /// The socket the running panel listens on, in the person's own temporary folder.
 const INSTANCE: &str = "knightsight-panel.sock";
@@ -38,6 +42,7 @@ static HELD: OnceLock<UnixListener> = OnceLock::new();
 pub struct Platform {
     overlay: Overlay,
     share: Arc<Mutex<Option<Shared<MacDesk>>>>,
+    desk: OwnDesk,
 }
 
 fn desk_for(share: Share, overlay: impl knightsight_desk::Overlay + 'static) -> MacDesk {
@@ -47,9 +52,19 @@ fn desk_for(share: Share, overlay: impl knightsight_desk::Overlay + 'static) -> 
     }
 }
 
+/// macOS asks the person itself, the first time an app wants a permission.
+fn ask_for_permissions() {
+    if !macos::allowed_screen() {
+        macos::ask_for_screen();
+    }
+    if !macos::allowed_input() {
+        macos::ask_for_input();
+    }
+}
+
 impl Platform {
     pub fn new(overlay: Overlay) -> Self {
-        Platform { overlay, share: Arc::default() }
+        Platform { overlay, share: Arc::default(), desk: OwnDesk::default() }
     }
 
     pub fn webview_ready() -> bool {
@@ -134,14 +149,8 @@ impl Platform {
         picture::from_rgb(shot.width, shot.height, shot.pixels).map(|shot| picture::preview(&shot, width, height))
     }
 
-    // macOS asks the person itself, the first time an app wants a permission.
     pub fn start(&self, share: Share) {
-        if !macos::allowed_screen() {
-            macos::ask_for_screen();
-        }
-        if !macos::allowed_input() {
-            macos::ask_for_input();
-        }
+        ask_for_permissions();
         *self.slot() = Some(Shared::new(desk_for(share, self.overlay.clone())));
     }
 
@@ -149,8 +158,17 @@ impl Platform {
         *self.slot() = None;
     }
 
-    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>, _desk_open: bool) -> Reply {
+    /// The reply to one request line. While the own desk is open and nothing on the screen is
+    /// shared, the desk answers it, without either lock held, since that may take a while.
+    pub fn answer(&self, line: &str, rounds: &Mutex<Rounds>, desk_open: bool) -> Reply {
         let mut share = self.slot();
+        if for_own_desk(line, share.is_some(), desk_open) {
+            drop(share);
+            if let Some(reply) = self.desk.relay(line) {
+                return reply;
+            }
+            share = self.slot();
+        }
         let mut rounds = rounds.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         answer(line, share.as_mut(), &mut *rounds)
     }
@@ -169,7 +187,7 @@ impl Platform {
     }
 
     pub fn desk_state(&self) -> Desk {
-        Desk::Unsupported
+        if knightsight_tisch::Desk::is_supported() { Desk::Closed } else { Desk::Unsupported }
     }
 
     pub fn set_up_desk(&self, _owner: &WebviewWindow) -> Result<(), DeskTrouble> {
@@ -180,13 +198,23 @@ impl Platform {
         Err(DeskTrouble::Other)
     }
 
-    pub fn open_desk(&self, _owner: &WebviewWindow) -> Option<Receiver<DeskEvent>> {
-        None
+    pub fn open_desk(&self, owner: &WebviewWindow) -> Option<Receiver<DeskEvent>> {
+        ask_for_permissions();
+        Some(self.desk.open(owner))
     }
 
-    pub fn show_desk(&self, _visible: bool) {}
+    pub fn show_desk(&self, visible: bool) {
+        self.desk.show(visible);
+    }
 
-    pub fn close_desk(&self) {}
+    pub fn close_desk(&self) {
+        self.desk.close();
+    }
+
+    /// Runs the own desk's helper where this start of the program is meant to be that.
+    pub fn desk_helper() -> Option<ExitCode> {
+        env::args_os().nth(1).is_some_and(|arg| arg == HELPER).then(knightsight_tisch::inside)
+    }
 
     /// Listens on the socket for as long as the process runs. When another panel answers on
     /// it, this start knocks there and ends, and that panel comes forward. A socket nobody

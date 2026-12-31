@@ -35,5 +35,9 @@ x11rb = "0.13"
 [target.'cfg(target_os = "macos")'.dependencies]
 dispatch2 = "0.3"
 global-hotkey = "0.11"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSWindow"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSLocale", "NSString", "NSUserDefaults"] }
+knightsight-tisch = { path = "../../crates/tisch" }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-core-graphics", "objc2-quartz-core", "NSColor", "NSEvent", "NSGraphics", "NSResponder", "NSTrackingArea", "NSView", "NSWindow"] }
+objc2-core-foundation = "0.3"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSArray", "NSDictionary", "NSGeometry", "NSLocale", "NSNotification", "NSString", "NSUserDefaults"] }
+objc2-quartz-core = "0.3"

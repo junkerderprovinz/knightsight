@@ -22,6 +22,8 @@ use crate::setup::{firefox_prefs, is_url};
 const START: Duration = Duration::from_secs(60);
 /// How long the first window may take to open.
 const WINDOW: Duration = Duration::from_secs(20);
+/// How long a program may take to show or hide.
+const SHOW: Duration = Duration::from_secs(2);
 /// How long the programs get to close by themselves.
 const GRACE: Duration = Duration::from_secs(3);
 
@@ -33,11 +35,37 @@ struct Program {
     placing: Option<Placing>,
 }
 
-/// The programs started on the desk, in the order they last showed.
+/// The programs started on the desk.
 #[derive(Clone)]
 pub struct Started {
     display: u32,
-    all: Arc<Mutex<Vec<Program>>>,
+    now: Arc<Mutex<Now>>,
+}
+
+#[derive(Default)]
+struct Now {
+    /// In the order they last showed.
+    programs: Vec<Program>,
+    /// The program the person works in.
+    persons: i32,
+    /// A program is starting and may be in front before its process is known.
+    starting: bool,
+}
+
+impl Now {
+    fn has(&self, pid: i32) -> bool {
+        self.programs.iter().any(|program| program.pid == pid)
+    }
+
+    /// Lets the person's program keep the front when one on the desk has taken it.
+    fn front(&mut self) {
+        let front = macos::front_pid();
+        if self.has(front) {
+            macos::activate(self.persons);
+        } else if !self.starting {
+            self.persons = front;
+        }
+    }
 }
 
 fn running(pid: i32) -> Option<objc2::rc::Retained<NSRunningApplication>> {
@@ -46,33 +74,24 @@ fn running(pid: i32) -> Option<objc2::rc::Retained<NSRunningApplication>> {
 
 impl Started {
     pub fn on(display: u32) -> Started {
-        Started { display, all: Arc::default() }
+        Started { display, now: Arc::default() }
     }
 
-    fn list(&self) -> MutexGuard<'_, Vec<Program>> {
-        self.all.lock().unwrap_or_else(PoisonError::into_inner)
+    fn now(&self) -> MutexGuard<'_, Now> {
+        self.now.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Lets the person's program keep the front when one on the desk takes it. The main run loop
-    /// hears of it.
+    /// Watches which program has the front. The main run loop hears of it.
     pub fn give_the_front_back(&self) {
+        self.now().front();
         let started = self.clone();
-        let persons = Mutex::new(macos::front_pid());
-        let changed = RcBlock::new(move |_: NonNull<NSNotification>| {
-            let front = macos::front_pid();
-            let mut persons = persons.lock().unwrap_or_else(PoisonError::into_inner);
-            if started.has(front) {
-                macos::activate(*persons);
-            } else {
-                *persons = front;
-            }
-        });
+        let changed = RcBlock::new(move |_: NonNull<NSNotification>| started.now().front());
         unsafe { NSWorkspace::sharedWorkspace().notificationCenter().addObserverForName_object_queue_usingBlock(Some(NSWorkspaceDidActivateApplicationNotification), None, None, &changed) };
     }
 
     /// Ends every program and returns once they are gone.
     pub fn end(&self) {
-        let pids: Vec<i32> = self.list().drain(..).map(|program| program.pid).collect();
+        let pids: Vec<i32> = self.now().programs.drain(..).map(|program| program.pid).collect();
         for app in pids.iter().filter_map(|&pid| running(pid)) {
             app.terminate();
         }
@@ -90,21 +109,27 @@ impl Started {
     }
 
     fn open(&self, app: &Path, args: &[String]) -> Result<(), String> {
-        let pid = launch(app, args)?;
-        self.list().push(Program { pid, app: app.to_owned(), placing: None });
+        self.now().starting = true;
+        let launched = launch(app, args);
+        let mut now = self.now();
+        now.starting = false;
+        let pid = launched?;
+        now.programs.push(Program { pid, app: app.to_owned(), placing: None });
+        now.front();
+        drop(now);
         let until = Instant::now() + WINDOW;
         while running(pid).is_some() && !self.place(pid) && Instant::now() < until {
             thread::sleep(Duration::from_millis(20));
         }
         if running(pid).is_none() {
             // It handed over to the one that runs already.
-            let other = self.list().iter().rev().find(|program| program.app == app && running(program.pid).is_some()).map(|program| program.pid);
+            let other = self.now().programs.iter().rev().find(|program| program.app == app && running(program.pid).is_some()).map(|program| program.pid);
             if let Some(other) = other {
                 self.show(other);
             }
             return Ok(());
         }
-        if let Some(program) = self.list().iter_mut().find(|program| program.pid == pid) {
+        if let Some(program) = self.now().programs.iter_mut().find(|program| program.pid == pid) {
             program.placing = Placing::watch(pid, self.display);
         }
         self.show(pid);
@@ -112,26 +137,31 @@ impl Started {
         Ok(())
     }
 
+    /// Shows one program and hides the others. One that is still starting may miss it, so it is
+    /// told until it did.
     fn show(&self, pid: i32) {
-        let mut all = self.list();
-        all.retain(|program| running(program.pid).is_some());
-        if let Some(at) = all.iter().position(|program| program.pid == pid) {
-            let program = all.remove(at);
-            all.push(program);
-        }
-        for app in all.iter().filter_map(|program| running(program.pid)) {
-            if app.processIdentifier() == pid {
-                app.unhide();
-            } else {
-                app.hide();
+        let mut now = self.now();
+        now.programs.retain(|program| running(program.pid).is_some());
+        now.programs.sort_by_key(|program| program.pid == pid);
+        let pids: Vec<i32> = now.programs.iter().map(|program| program.pid).collect();
+        drop(now);
+        let until = Instant::now() + SHOW;
+        loop {
+            let wrong: Vec<_> = pids.iter().filter_map(|&pid| running(pid)).filter(|app| app.isHidden() == (app.processIdentifier() == pid)).collect();
+            if wrong.is_empty() || Instant::now() > until {
+                return;
             }
+            for app in wrong {
+                if app.processIdentifier() == pid { app.unhide() } else { app.hide() };
+            }
+            thread::sleep(Duration::from_millis(50));
         }
     }
 }
 
 impl Programs for Started {
     fn has(&self, pid: i32) -> bool {
-        self.list().iter().any(|program| program.pid == pid)
+        self.now().has(pid)
     }
 
     fn start(&mut self, launch: &Launch) -> Result<String, Refusal> {
@@ -153,7 +183,7 @@ impl Programs for Started {
     }
 
     fn next(&mut self) {
-        let next = self.list().iter().map(|program| program.pid).find(|&pid| running(pid).is_some());
+        let next = self.now().programs.iter().map(|program| program.pid).find(|&pid| running(pid).is_some());
         if let Some(pid) = next {
             self.show(pid);
         }

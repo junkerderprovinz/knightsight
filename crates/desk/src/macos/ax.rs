@@ -139,43 +139,45 @@ fn takes_a_press(element: &AXUIElement) -> bool {
     objects(&names).iter().any(|name| text(&name).as_deref() == Some("AXPress"))
 }
 
-/// Puts the app's windows onto the area. One that can grow fills it, any other sits in the
-/// middle. Returns whether the app has a window yet.
+/// Puts the app's windows onto the area. Returns whether the app has one yet.
 pub fn place(pid: i32, area: Rect) -> bool {
-    let mut placed = false;
-    for window in windows_of(pid) {
-        let subrole = string(&window, "AXSubrole");
-        if !matches!(subrole.as_deref(), Some("AXStandardWindow" | "AXDialog" | "AXFloatingWindow" | "AXSystemDialog")) {
-            continue;
-        }
-        placed = true;
-        let Some(now) = element_frame(&window).map(to_rect) else { continue };
-        if subrole.as_deref() == Some("AXStandardWindow") && can_grow(&window) {
-            fill(&window, now, area);
-        } else if !rules::covers(area, now) {
-            move_to(&window, area.x + (area.width - now.width) / 2, area.y + (area.height - now.height) / 2);
-        }
-    }
-    placed
+    windows_of(pid).iter().filter(|window| settle(window, area)).count() > 0
 }
 
-fn fill(window: &AXUIElement, now: Rect, area: Rect) {
-    if now.x == area.x && now.width == area.width && now.bottom() == area.bottom() {
-        return;
+/// A window that can grow fills the area, any other sits in the middle. Returns whether this is
+/// a window of the program's work at all.
+fn settle(window: &AXUIElement, area: Rect) -> bool {
+    let standard = match string(window, "AXSubrole").as_deref() {
+        Some("AXStandardWindow") => true,
+        Some("AXDialog" | "AXFloatingWindow" | "AXSystemDialog") => false,
+        _ => return false,
+    };
+    if standard && fill(window, area) {
+        return true;
+    }
+    if let Some(now) = element_frame(window).map(to_rect)
+        && (standard || !rules::covers(area, now))
+    {
+        move_to(window, area.x + (area.width - now.width) / 2, area.y + (area.height - now.height) / 2);
+    }
+    true
+}
+
+/// Returns whether the window took the size. Whether it can is not asked, as macOS 27 says no
+/// while a program is hidden.
+fn fill(window: &AXUIElement, area: Rect) -> bool {
+    let frame = || element_frame(window).map(to_rect);
+    let fills = |now: Rect| now.x == area.x && now.width == area.width && now.bottom() == area.bottom();
+    if frame().is_some_and(fills) {
+        return true;
     }
     move_to(window, area.x, area.y);
     resize(window, area.width, area.height);
     // The menu bar keeps the window below it, which leaves less room than the screen has.
-    let top = element_frame(window).map_or(area.y, |frame| to_rect(frame).y);
-    if top > area.y {
-        resize(window, area.width, area.bottom() - top);
+    if let Some(now) = frame().filter(|now| now.y > area.y) {
+        resize(window, area.width, area.bottom() - now.y);
     }
-}
-
-fn can_grow(window: &AXUIElement) -> bool {
-    let mut settable = 0;
-    let error = unsafe { window.is_attribute_settable(&CFString::from_static_str("AXSize"), NonNull::from(&mut settable)) };
-    error == AXError::Success && settable != 0
+    frame().is_some_and(fills)
 }
 
 fn move_to(window: &AXUIElement, x: i32, y: i32) {
@@ -226,9 +228,7 @@ impl Drop for Placing {
 }
 
 unsafe extern "C-unwind" fn opened(_: NonNull<AXObserver>, element: NonNull<AXUIElement>, _: NonNull<CFString>, display: *mut c_void) {
-    let mut pid = 0;
-    unsafe { element.as_ref().pid(NonNull::from(&mut pid)) };
-    place(pid, windows::display_bounds(display.addr() as u32));
+    settle(unsafe { element.as_ref() }, windows::display_bounds(display.addr() as u32));
 }
 
 /// The app in front, which accessibility answers at once and from any thread.

@@ -46,6 +46,8 @@ mod talk;
 #[cfg(windows)]
 pub use desk::{Desk, Error, Options, Status};
 #[cfg(target_os = "linux")]
-pub use linux::{Desk, Ended, Error, View, inside};
+pub use linux::{Desk, Ended, View, inside};
 #[cfg(target_os = "macos")]
-pub use macos::{Desk, Ended, Error, View, inside};
+pub use macos::{Desk, Ended, Picture, View, inside};
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use talk::Error;

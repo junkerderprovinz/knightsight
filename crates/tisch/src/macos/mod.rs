@@ -6,34 +6,16 @@ mod inside;
 mod programs;
 mod view;
 
-use std::fmt;
 use std::io::{self, BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 
 use knightsight_desk::macos;
 use knightsight_protocol::Reply;
 
-use crate::talk::Talk;
+use crate::talk::{Error, Talk};
 
 pub use inside::inside;
-pub use view::View;
-
-#[derive(Debug)]
-pub struct Error(io::Error);
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(f)
-    }
-}
-
-impl std::error::Error for Error {}
-
-impl From<io::Error> for Error {
-    fn from(err: io::Error) -> Self {
-        Error(err)
-    }
-}
+pub use view::{Picture, View};
 
 /// The agent's own desk while it runs.
 pub struct Desk {
@@ -67,7 +49,7 @@ impl Desk {
     }
 
     /// A way for the person to look at the desk and work on it. `show` gets each new picture.
-    pub fn view(&self, show: impl Fn(&view::Picture) + Send + 'static) -> View {
+    pub fn view(&self, show: impl Fn(&Picture) + Send + 'static) -> View {
         View::new(self.display, show)
     }
 

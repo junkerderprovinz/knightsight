@@ -7,7 +7,6 @@ mod surroundings;
 mod view;
 
 use std::env;
-use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -23,7 +22,7 @@ use knightsight_protocol::Reply;
 use rustix::process::{Pid, Signal, kill_process_group};
 
 use crate::setup::Size;
-use crate::talk::Talk;
+use crate::talk::{Error, Talk};
 
 pub use inside::inside;
 pub use view::View;
@@ -35,30 +34,6 @@ type Key = [u8; 16];
 
 /// How long the programs get to close by themselves.
 const GRACE: Duration = Duration::from_secs(3);
-
-#[derive(Debug)]
-pub enum Error {
-    /// A program the desk is made of is not installed.
-    Missing(&'static str),
-    Io(io::Error),
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Error::Missing(program) => write!(f, "{program} is not installed"),
-            Error::Io(err) => write!(f, "{err}"),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
-
-impl From<io::Error> for Error {
-    fn from(err: io::Error) -> Self {
-        Error::Io(err)
-    }
-}
 
 type Group = Arc<Mutex<Option<Pid>>>;
 

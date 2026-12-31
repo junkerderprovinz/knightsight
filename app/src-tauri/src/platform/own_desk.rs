@@ -1,22 +1,21 @@
-//! The own desk on Linux: the tisch crate runs it, and a window of the panel shows it.
+//! The own desk on Linux and the Mac: the tisch crate runs it, and a window of the panel shows it.
 
 use std::env;
-use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 
-use gtk::glib;
-use gtk::prelude::*;
 use knightsight_app_core::DeskEvent;
-use knightsight_app_core::snapshot::Desk;
 use knightsight_protocol::Reply;
 use knightsight_tisch::Error;
 use tauri::WebviewWindow;
 
-use super::window;
+#[cfg(target_os = "linux")]
+use super::linux::window;
+#[cfg(target_os = "macos")]
+use super::macos::window;
 
 /// Makes a start of the panel's program the desk's helper instead.
 pub const HELPER: &str = "--own-desk";
@@ -35,14 +34,6 @@ struct Running {
 }
 
 impl OwnDesk {
-    /// The desk before it is first opened. A Flatpak cannot reach the X server it needs.
-    pub fn state() -> Desk {
-        if env::var_os("FLATPAK_ID").is_some() || Path::new("/.flatpak-info").exists() {
-            return Desk::Unsupported;
-        }
-        knightsight_tisch::Desk::missing().map_or(Desk::Closed, |program| Desk::Missing { program })
-    }
-
     fn slot(&self) -> MutexGuard<'_, Option<Running>> {
         self.running.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -62,6 +53,7 @@ impl OwnDesk {
             let (by_person, over) = (Arc::clone(&closed), tell.clone());
             let waiting = thread::spawn(move || {
                 ended.wait();
+                window::close();
                 // A desk the person closed may be open again by now.
                 if !by_person.load(Ordering::Relaxed) {
                     let _ = over.send(DeskEvent::Ended);
@@ -79,14 +71,12 @@ impl OwnDesk {
     }
 
     pub fn show(&self, visible: bool) {
-        let Some((desk, tell, panel)) = self.slot().as_ref().map(|running| (Arc::clone(&running.desk), running.tell.clone(), running.panel.clone())) else { return };
-        glib::MainContext::default().invoke(move || {
-            if visible {
-                window::show(&desk, tell, panel.gtk_window().ok().and_then(|window| window.icon()));
-            } else {
-                window::close();
-            }
-        });
+        if !visible {
+            return window::close();
+        }
+        if let Some(running) = self.slot().as_ref() {
+            window::show(Arc::clone(&running.desk), running.tell.clone(), running.panel.clone());
+        }
     }
 
     /// Ends the desk and waits until its programs are gone.

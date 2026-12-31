@@ -267,7 +267,7 @@ fn panel(handle: &AppHandle) -> tauri::Result<()> {
 }
 
 fn main() -> ExitCode {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     if let Some(code) = Platform::desk_helper() {
         return code;
     }

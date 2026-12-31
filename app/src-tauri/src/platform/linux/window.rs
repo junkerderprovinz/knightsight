@@ -19,8 +19,10 @@ use gtk::prelude::*;
 use knightsight_app_core::DeskEvent;
 use knightsight_tisch::setup::Size;
 use knightsight_tisch::{Desk, View};
+use tauri::WebviewWindow;
 
 use super::Platform;
+use crate::platform::place::Place;
 
 /// The time between two pictures while something moves on the desk.
 const BEAT: Duration = Duration::from_millis(40);
@@ -39,28 +41,31 @@ thread_local! {
 #[derive(Default)]
 struct Feed {
     frame: Mutex<Option<Vec<u8>>>,
-    /// The desk has ended.
-    over: AtomicBool,
     /// The window is gone.
     left: AtomicBool,
 }
 
-/// Brings the desk onto the screen. Runs on GTK's thread, as does [`close`].
-pub fn show(desk: &Desk, tell: Sender<DeskEvent>, icon: Option<Pixbuf>) {
-    if let Some(window) = WINDOW.with_borrow(Clone::clone) {
-        window.present();
-        return;
-    }
-    if let Ok(window) = open(desk, &tell, icon) {
-        WINDOW.set(Some(window));
-        let _ = tell.send(DeskEvent::Shown(true));
-    }
+/// Brings the desk onto the screen.
+pub fn show(desk: Arc<Desk>, tell: Sender<DeskEvent>, panel: WebviewWindow) {
+    glib::MainContext::default().invoke(move || {
+        if let Some(window) = WINDOW.with_borrow(Clone::clone) {
+            window.present();
+            return;
+        }
+        let icon = panel.gtk_window().ok().and_then(|window| window.icon());
+        if let Ok(window) = open(&desk, &tell, icon) {
+            WINDOW.set(Some(window));
+            let _ = tell.send(DeskEvent::Shown(true));
+        }
+    });
 }
 
 pub fn close() {
-    if let Some(window) = WINDOW.with_borrow(Clone::clone) {
-        window.close();
-    }
+    glib::MainContext::default().invoke(|| {
+        if let Some(window) = WINDOW.with_borrow(Clone::clone) {
+            window.close();
+        }
+    });
 }
 
 fn open(desk: &Desk, tell: &Sender<DeskEvent>, icon: Option<Pixbuf>) -> io::Result<gtk::Window> {
@@ -81,7 +86,7 @@ fn open(desk: &Desk, tell: &Sender<DeskEvent>, icon: Option<Pixbuf>) -> io::Resu
 
     let shown = Rc::clone(&picture);
     area.connect_draw(move |area, cairo| {
-        let _ = draw(cairo, shown.borrow().as_ref(), Place::of(size, area));
+        let _ = draw(cairo, shown.borrow().as_ref(), place(size, area));
         Propagation::Stop
     });
     work_with(&window, &area, &hands, size);
@@ -89,10 +94,6 @@ fn open(desk: &Desk, tell: &Sender<DeskEvent>, icon: Option<Pixbuf>) -> io::Resu
     let (watched, screen) = (Arc::clone(&feed), window.downgrade());
     glib::timeout_add_local(BEAT, move || {
         let Some(window) = screen.upgrade().filter(|_| !watched.left.load(Ordering::Relaxed)) else { return ControlFlow::Break };
-        if watched.over.load(Ordering::Relaxed) {
-            window.close();
-            return ControlFlow::Break;
-        }
         let frame = watched.frame.lock().unwrap_or_else(PoisonError::into_inner).take();
         if let Some(frame) = frame {
             picture.replace(ImageSurface::create_for_data(frame, Format::Rgb24, size.width as i32, size.height as i32, size.width as i32 * 4).ok());
@@ -122,8 +123,11 @@ fn follow(mut view: View, feed: Arc<Feed>) {
                 thread::sleep(BEAT);
             }
         }
-        feed.over.store(true, Ordering::Relaxed);
     });
+}
+
+fn place(desk: Size, area: &gtk::DrawingArea) -> Place {
+    Place::fit(desk, f64::from(area.allocated_width()), f64::from(area.allocated_height()))
 }
 
 fn draw(cairo: &Context, picture: Option<&ImageSurface>, place: Place) -> Result<(), gtk::cairo::Error> {
@@ -135,32 +139,6 @@ fn draw(cairo: &Context, picture: Option<&ImageSurface>, place: Place) -> Result
     cairo.set_source_surface(picture, 0.0, 0.0)?;
     cairo.source().set_filter(Filter::Good);
     cairo.paint()
-}
-
-/// Where the desk's picture lies in the window: as large as fits, in the middle.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Place {
-    x: f64,
-    y: f64,
-    scale: f64,
-}
-
-impl Place {
-    fn of(desk: Size, area: &gtk::DrawingArea) -> Place {
-        Place::fit(desk, f64::from(area.allocated_width()), f64::from(area.allocated_height()))
-    }
-
-    fn fit(desk: Size, width: f64, height: f64) -> Place {
-        let (across, down) = (f64::from(desk.width), f64::from(desk.height));
-        let scale = (width / across).min(height / down);
-        Place { x: (width - across * scale) / 2.0, y: (height - down * scale) / 2.0, scale }
-    }
-
-    /// The desk's pixel under a point in the window, its nearest one beside the picture.
-    fn on_desk(self, desk: Size, (x, y): (f64, f64)) -> (i32, i32) {
-        let within = |at: f64, end: f64| (at / self.scale).clamp(0.0, end - 1.0) as i32;
-        (within(x - self.x, f64::from(desk.width)), within(y - self.y, f64::from(desk.height)))
-    }
 }
 
 /// The person's mouse and keyboard on the desk.
@@ -232,7 +210,7 @@ fn turns((x, y): (f64, f64), (across, down): (f64, f64)) -> (Vec<u8>, (f64, f64)
 fn work_with(window: &gtk::Window, area: &gtk::DrawingArea, hands: &Rc<Hands>, size: Size) {
     let on = Rc::clone(hands);
     area.connect_motion_notify_event(move |area, event| {
-        let (x, y) = Place::of(size, area).on_desk(size, event.position());
+        let (x, y) = place(size, area).on_desk(size, event.position());
         on.view.point(x, y);
         Propagation::Stop
     });
@@ -240,7 +218,7 @@ fn work_with(window: &gtk::Window, area: &gtk::DrawingArea, hands: &Rc<Hands>, s
     area.connect_button_press_event(move |area, event| {
         // GTK reports a double click once more on top of its two presses.
         if event.event_type() == EventType::ButtonPress {
-            let (x, y) = Place::of(size, area).on_desk(size, event.position());
+            let (x, y) = place(size, area).on_desk(size, event.position());
             on.view.point(x, y);
             on.button(event.button(), true);
         }
@@ -276,23 +254,6 @@ fn work_with(window: &gtk::Window, area: &gtk::DrawingArea, hands: &Rc<Hands>, s
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const DESK: Size = Size { width: 1280, height: 800 };
-
-    #[test]
-    fn the_desk_fits_into_the_window_and_sits_in_the_middle() {
-        assert_eq!(Place::fit(DESK, 1280.0, 800.0), Place { x: 0.0, y: 0.0, scale: 1.0 });
-        assert_eq!(Place::fit(DESK, 640.0, 800.0), Place { x: 0.0, y: 200.0, scale: 0.5 });
-        assert_eq!(Place::fit(DESK, 2000.0, 800.0), Place { x: 360.0, y: 0.0, scale: 1.0 });
-    }
-
-    #[test]
-    fn a_point_in_the_window_lands_on_the_desks_pixel_under_it() {
-        let place = Place::fit(DESK, 640.0, 800.0);
-        assert_eq!(place.on_desk(DESK, (320.0, 400.0)), (640, 400));
-        assert_eq!(place.on_desk(DESK, (10.0, 0.0)), (20, 0));
-        assert_eq!(place.on_desk(DESK, (640.0, 800.0)), (1279, 799));
-    }
 
     #[test]
     fn a_held_key_counts_once_until_it_is_let_go() {

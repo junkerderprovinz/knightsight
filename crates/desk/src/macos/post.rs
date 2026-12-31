@@ -11,7 +11,7 @@ use std::time::Duration;
 use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{CGEvent, CGEventType, CGMouseButton};
 
-use super::rules::WindowInfo;
+use super::rules::{self, WindowInfo};
 use super::windows;
 use crate::geometry::Rect;
 
@@ -219,17 +219,15 @@ impl Hands {
         }
     }
 
-    /// The windows of programs, front to back. The menu bar and the Dock are none.
-    fn programs(&self) -> impl Iterator<Item = WindowInfo> + use<> {
-        let area = self.area();
-        windows::visible().into_iter().filter(move |w| w.is_shareable(windows::own_pid()) && !w.bounds.intersect(area).is_empty())
-    }
-
+    /// The program window in front. The menu bar and the Dock are none.
     fn front(&self) -> Option<WindowInfo> {
-        self.programs().next()
+        let area = self.area();
+        windows::visible().into_iter().find(|w| w.is_shareable(windows::own_pid()) && !w.bounds.intersect(area).is_empty())
     }
 
     fn at(&self, x: i32, y: i32) -> Option<WindowInfo> {
-        windows::front_at(x, y).filter(|found| self.programs().any(|w| w.pid == found.pid))
+        let visible = windows::visible();
+        let programs: Vec<i32> = visible.iter().filter(|w| w.is_shareable(windows::own_pid())).map(|w| w.pid).collect();
+        rules::own_at(&visible, |pid| programs.contains(&pid), x, y).cloned()
     }
 }

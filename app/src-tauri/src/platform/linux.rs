@@ -2,15 +2,14 @@
 //! the desktop portals, its pictures, the global shortcuts as key grabs on the root window or
 //! through the portal and the one panel that may run.
 
-mod desk;
-mod window;
+pub mod window;
 
 use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -42,7 +41,7 @@ use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{ConnectionExt as _, GrabMode, Keycode, ModMask};
 use x11rb::rust_connection::RustConnection;
 
-use self::desk::OwnDesk;
+use super::own_desk::{HELPER, OwnDesk};
 
 /// The name of the abstract socket the running panel holds, gone with its process.
 const INSTANCE: &[u8] = b"knightsight-panel";
@@ -263,8 +262,12 @@ impl Platform {
         None
     }
 
+    /// The own desk before it is first opened. A Flatpak cannot reach the X server it needs.
     pub fn desk_state(&self) -> Desk {
-        OwnDesk::state()
+        if env::var_os("FLATPAK_ID").is_some() || Path::new("/.flatpak-info").exists() {
+            return Desk::Unsupported;
+        }
+        knightsight_tisch::Desk::missing().map_or(Desk::Closed, |program| Desk::Missing { program })
     }
 
     pub fn set_up_desk(&self, _owner: &WebviewWindow) -> Result<(), DeskTrouble> {
@@ -289,7 +292,7 @@ impl Platform {
 
     /// Runs the own desk's helper where this start of the program is meant to be that.
     pub fn desk_helper() -> Option<ExitCode> {
-        env::args_os().nth(1).is_some_and(|arg| arg == desk::HELPER).then(knightsight_tisch::inside)
+        env::args_os().nth(1).is_some_and(|arg| arg == HELPER).then(knightsight_tisch::inside)
     }
 
     /// Holds the abstract socket for as long as the process runs. When another panel holds

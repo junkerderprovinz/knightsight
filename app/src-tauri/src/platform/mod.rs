@@ -4,6 +4,10 @@ mod elsewhere;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod own_desk;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod place;
 #[cfg(windows)]
 mod windows;
 

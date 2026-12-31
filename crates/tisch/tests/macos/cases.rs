@@ -94,7 +94,10 @@ impl Person {
         let _ = fs::remove_file(&log);
         let child = Command::new(&target().0).args(["Person", "3366cc", &corner.0.to_string(), &corner.1.to_string()]).arg(&log).spawn().unwrap();
         let person = Person { child, log };
-        eventually("the person's program in front", || person.is_in_front().then_some(()));
+        eventually("the person's program in front", || {
+            macos::activate(person.child.id() as i32);
+            person.is_in_front().then_some(())
+        });
         person
     }
 
@@ -219,6 +222,9 @@ impl Drop for Open {
             }
         }
         self.desk.end();
+        if let Some(ended) = self.ended.take() {
+            ended.wait();
+        }
         let _ = fs::remove_dir_all(&self.folder);
     }
 }

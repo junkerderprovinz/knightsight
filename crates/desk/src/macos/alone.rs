@@ -53,8 +53,9 @@ impl<P: Programs> Alone<P> {
     fn target(&self, x: f64, y: f64) -> Result<(WindowInfo, (i32, i32)), Refusal> {
         let area = self.area();
         let at = rules::to_points(area, scale(area), x, y)?;
-        let target = windows::front_at(at.0, at.1).filter(|w| self.programs.has(w.pid));
-        Ok((target.ok_or_else(|| Refusal::new("No program of the own desk lies at this point."))?, at))
+        let visible = windows::visible();
+        let target = rules::own_at(&visible, |pid| self.programs.has(pid), at.0, at.1);
+        Ok((target.cloned().ok_or_else(|| Refusal::new("No program of the own desk lies at this point."))?, at))
     }
 }
 
