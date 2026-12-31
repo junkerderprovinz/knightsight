@@ -70,6 +70,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.2.4" date="2026-12-31">
+      <description>
+        <p>You can look at the desk your assistant works on and use it yourself, and that desk stays free of your startup programs.</p>
+      </description>
+      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.2.4</url>
+    </release>
     <release version="1.2.3" date="2026-12-31">
       <description>
         <p>A web page in your browser can no longer send commands to KnightSight, and the Look page has all its color settings.</p>
