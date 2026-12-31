@@ -39,3 +39,5 @@ pub use capture::has_screenshots;
 pub use desk::{MacDesk, Window, allowed_input, allowed_screen, ask_for_input, ask_for_screen, density_at, open_windows, raise, screens, window_at};
 #[cfg(target_os = "macos")]
 pub use post::{Hands, works_in_background};
+#[cfg(target_os = "macos")]
+pub use windows::display_bounds;

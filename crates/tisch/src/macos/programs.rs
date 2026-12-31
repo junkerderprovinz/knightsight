@@ -11,7 +11,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
-use knightsight_desk::geometry::Rect;
 use knightsight_desk::macos::{self, Placing, Programs};
 use knightsight_desk::{Launch, Refusal};
 use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceDidActivateApplicationNotification, NSWorkspaceOpenConfiguration};
@@ -37,7 +36,7 @@ struct Program {
 /// The programs started on the desk, in the order they last showed.
 #[derive(Clone)]
 pub struct Started {
-    area: Rect,
+    display: u32,
     all: Arc<Mutex<Vec<Program>>>,
 }
 
@@ -46,8 +45,8 @@ fn running(pid: i32) -> Option<objc2::rc::Retained<NSRunningApplication>> {
 }
 
 impl Started {
-    pub fn on(area: Rect) -> Started {
-        Started { area, all: Arc::default() }
+    pub fn on(display: u32) -> Started {
+        Started { display, all: Arc::default() }
     }
 
     fn list(&self) -> MutexGuard<'_, Vec<Program>> {
@@ -86,23 +85,30 @@ impl Started {
         }
     }
 
+    fn place(&self, pid: i32) -> bool {
+        macos::place(pid, macos::display_bounds(self.display))
+    }
+
     fn open(&self, app: &Path, args: &[String]) -> Result<(), String> {
         let pid = launch(app, args)?;
         self.list().push(Program { pid, app: app.to_owned(), placing: None });
         let until = Instant::now() + WINDOW;
-        while running(pid).is_some() && !macos::place(pid, self.area) && Instant::now() < until {
+        while running(pid).is_some() && !self.place(pid) && Instant::now() < until {
             thread::sleep(Duration::from_millis(20));
         }
-        if running(pid).is_some() {
-            if let Some(program) = self.list().iter_mut().find(|program| program.pid == pid) {
-                program.placing = Placing::watch(pid, self.area);
-            }
-            self.show(pid);
-            macos::place(pid, self.area);
-        } else if let Some(other) = self.list().iter().rev().find(|program| program.app == app && running(program.pid).is_some()).map(|program| program.pid) {
+        if running(pid).is_none() {
             // It handed over to the one that runs already.
-            self.show(other);
+            let other = self.list().iter().rev().find(|program| program.app == app && running(program.pid).is_some()).map(|program| program.pid);
+            if let Some(other) = other {
+                self.show(other);
+            }
+            return Ok(());
         }
+        if let Some(program) = self.list().iter_mut().find(|program| program.pid == pid) {
+            program.placing = Placing::watch(pid, self.display);
+        }
+        self.show(pid);
+        self.place(pid);
         Ok(())
     }
 

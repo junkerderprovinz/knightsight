@@ -23,20 +23,26 @@ pub trait Programs {
 }
 
 pub struct Alone<P> {
-    area: Rect,
+    display: u32,
     title: String,
     programs: P,
 }
 
 impl<P: Programs> Alone<P> {
-    /// `area` is the whole screen, which shows one point as one pixel.
-    pub fn new(area: Rect, title: impl Into<String>, programs: P) -> Self {
-        Alone { area, title: title.into(), programs }
+    /// The screen shows one point as one pixel.
+    pub fn new(display: u32, title: impl Into<String>, programs: P) -> Self {
+        Alone { display, title: title.into(), programs }
+    }
+
+    /// Moves when the person rearranges their screens.
+    fn area(&self) -> Rect {
+        windows::display_bounds(self.display)
     }
 
     /// The window that shows on top, which keys go to.
     fn front(&self) -> Option<WindowInfo> {
-        windows::visible().into_iter().find(|w| w.layer == 0 && w.alpha > 0.0 && self.programs.has(w.pid) && !w.bounds.intersect(self.area).is_empty())
+        let area = self.area();
+        windows::visible().into_iter().find(|w| w.layer == 0 && w.alpha > 0.0 && self.programs.has(w.pid) && !w.bounds.intersect(area).is_empty())
     }
 
     fn key_target(&self) -> Result<WindowInfo, Refusal> {
@@ -45,14 +51,15 @@ impl<P: Programs> Alone<P> {
 
     /// The window a click at this point of the picture lands on, and the point on the screen.
     fn target(&self, x: f64, y: f64) -> Result<(WindowInfo, (i32, i32)), Refusal> {
-        let at = rules::to_points(self.area, self.scale(), x, y)?;
+        let area = self.area();
+        let at = rules::to_points(area, scale(area), x, y)?;
         let target = windows::front_at(at.0, at.1).filter(|w| self.programs.has(w.pid));
         Ok((target.ok_or_else(|| Refusal::new("No program of the own desk lies at this point."))?, at))
     }
+}
 
-    fn scale(&self) -> f64 {
-        rules::picture_scale(self.area, 1.0)
-    }
+fn scale(area: Rect) -> f64 {
+    rules::picture_scale(area, 1.0)
 }
 
 /// A menu would close if its window were told that it has the keyboard.
@@ -67,10 +74,11 @@ impl<P: Programs> Desk for Alone<P> {
         if !allowed_screen() {
             return Err(Refusal::new(NO_SCREEN));
         }
-        let shot = capture::region(self.area, 1.0)?;
-        let (width, height) = rules::picture_size(self.area, self.scale());
-        let nodes = self.front().and_then(|w| ax::controls(&w, self.area)).unwrap_or_default();
-        Ok(Look { png: shot.png(width, height), width, height, title: self.title.clone(), note: None, elements: geometry::arrange(&roles::found(&nodes), self.area, self.scale()) })
+        let area = self.area();
+        let shot = capture::region(area, 1.0)?;
+        let (width, height) = rules::picture_size(area, scale(area));
+        let nodes = self.front().and_then(|w| ax::controls(&w, area)).unwrap_or_default();
+        Ok(Look { png: shot.png(width, height), width, height, title: self.title.clone(), note: None, elements: geometry::arrange(&roles::found(&nodes), area, scale(area)) })
     }
 
     fn act(&mut self, action: &Action) -> Result<String, Refusal> {

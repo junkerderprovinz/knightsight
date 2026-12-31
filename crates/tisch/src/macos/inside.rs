@@ -14,7 +14,7 @@ use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 use objc2_core_foundation::{CFRunLoop, kCFRunLoopDefaultMode};
 use serde_json::Map;
 
-use super::display::{Display, area};
+use super::display::Display;
 use super::programs::Started;
 use crate::setup::Size;
 
@@ -24,7 +24,7 @@ pub fn inside() -> ExitCode {
     // The window server answers only an app, and this one shows up nowhere.
     NSApplication::sharedApplication(main).setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
     let Some(display) = Display::new("KnightSight", Size::default()) else { return ExitCode::FAILURE };
-    let programs = Started::on(area(display.id));
+    let programs = Started::on(display.id);
     let served = programs.clone();
     thread::spawn(move || {
         let _ = serve(display.id, served.clone());
@@ -40,7 +40,7 @@ pub fn inside() -> ExitCode {
 }
 
 fn serve(display: u32, programs: Started) -> io::Result<()> {
-    let mut share = Share::new(Alone::new(area(display), "Own desk", programs));
+    let mut share = Share::new(Alone::new(display, "Own desk", programs));
     // The panel answers notes itself and never sends them here.
     let mut no_notes = |_: &Notes| Map::new();
     let mut output = io::stdout().lock();

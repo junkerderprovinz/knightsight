@@ -106,7 +106,8 @@ _ = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown,
     } else if let content = event.window?.contentView {
         let p = content.convert(event.locationInWindow, from: nil)
         let kind = event.type == .rightMouseDown ? "right click" : "click"
-        note("\(kind) \(Int(p.x.rounded())) \(Int((content.bounds.height - p.y).rounded()))")
+        // A click meant for no point has no whole numbers.
+        note(String(format: "%@ %.0f %.0f", kind, p.x, content.bounds.height - p.y))
     }
     return event
 }

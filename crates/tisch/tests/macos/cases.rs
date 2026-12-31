@@ -64,11 +64,12 @@ fn target() -> &'static (PathBuf, PathBuf) {
     static BUILT: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
     BUILT.get_or_init(|| {
         let source = concat!(env!("CARGO_MANIFEST_DIR"), "/../desk/tests/macos/Target.swift");
+        let program = env::temp_dir().join("KnightSightPerson");
         let app = env::temp_dir().join("KnightSightTarget.app");
-        let program = app.join("Contents/MacOS/KnightSightTarget");
-        fs::create_dir_all(program.parent().unwrap()).unwrap();
+        fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
         fs::write(app.join("Contents/Info.plist"), INFO).unwrap();
         assert!(Command::new("swiftc").args(["-O", "-o"]).arg(&program).arg(source).status().expect("swiftc runs").success());
+        fs::copy(&program, app.join("Contents/MacOS/KnightSightTarget")).unwrap();
         (program, app)
     })
 }
@@ -127,11 +128,15 @@ fn is_running(pid: &str) -> bool {
     Command::new("ps").args(["-p", pid]).output().unwrap().status.success()
 }
 
+/// The desk's screen, the only one of its size.
+fn screen() -> Option<Rect> {
+    macos::screens().into_iter().find(|screen| (screen.width, screen.height) == (1280, 800))
+}
+
 struct Open {
     desk: Desk,
     ended: Option<Ended>,
     folder: PathBuf,
-    before: Vec<Rect>,
 }
 
 impl Open {
@@ -139,9 +144,9 @@ impl Open {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let folder = env::temp_dir().join(format!("knightsight-own-desk-{}-{}", process::id(), COUNT.fetch_add(1, Ordering::Relaxed)));
         fs::create_dir_all(&folder).unwrap();
-        let before = macos::screens();
+        eventually("the last screen to go", || screen().is_none().then_some(()));
         let (desk, ended) = Desk::open(&mut Command::new(env!("CARGO_BIN_EXE_knightsight-desk-helper"))).expect("the desk opens");
-        Open { desk, ended: Some(ended), folder, before }
+        Open { desk, ended: Some(ended), folder }
     }
 
     fn ask(&self, request: Value) -> Reply {
@@ -154,9 +159,8 @@ impl Open {
         reply.message.unwrap_or_default()
     }
 
-    /// The desk's screen among all of them.
     fn area(&self) -> Rect {
-        macos::screens().into_iter().find(|screen| !self.before.contains(screen)).expect("the desk's screen")
+        screen().expect("the desk's screen")
     }
 
     /// Starts the target there and waits until its window shows its colour.
@@ -248,10 +252,12 @@ fn typed(log: &Path, wanted: &str) {
 }
 
 fn the_desk_is_a_screen_beside_the_persons() {
+    let before = macos::screens().len();
     let open = Open::new();
     let area = open.area();
-    assert_eq!((area.width, area.height), (1280, 800));
-    assert!(open.before.iter().all(|screen| macos::screens().contains(screen)), "the person's screens stay as they were");
+    let others: Vec<Rect> = macos::screens().into_iter().filter(|screen| *screen != area).collect();
+    assert_eq!(others.len(), before);
+    assert!(others.iter().all(|screen| screen.intersect(area).is_empty()), "{area:?} lies beside {others:?}");
     let (picture, reply) = open.look();
     assert_eq!(picture.dimensions(), (1280, 800));
     assert_eq!(reply.title.as_deref(), Some("Own desk"));
@@ -369,7 +375,7 @@ fn ending_the_desk_ends_its_programs_and_its_screen() {
     open.desk.end();
     open.wait();
     assert!(!is_running(&pid));
-    eventually("the screen to go", || (macos::screens() == open.before).then_some(()));
+    eventually("the screen to go", || screen().is_none().then_some(()));
     let reply = open.ask(json!({ "cmd": "look" }));
     assert_eq!(reply.error.as_deref(), Some("The own desk is not running any more. Ask the person to open it again in KnightSight."));
 }
@@ -379,7 +385,7 @@ fn a_desk_whose_helper_dies_is_over() {
     let helper = output("pgrep", &["-n", "-P", &process::id().to_string()]);
     assert!(Command::new("kill").args(["-KILL", &helper]).status().unwrap().success());
     open.wait();
-    eventually("the screen to go", || (macos::screens() == open.before).then_some(()));
+    eventually("the screen to go", || screen().is_none().then_some(()));
 }
 
 fn the_person_sees_the_desk_and_can_work_there() {

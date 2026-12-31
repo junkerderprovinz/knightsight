@@ -16,7 +16,6 @@ use objc2_foundation::{NSArray, NSError, NSObject, NSObjectProtocol};
 use objc2_io_surface::IOSurfaceRef;
 use objc2_screen_capture_kit::{SCContentFilter, SCShareableContent, SCStream, SCStreamConfiguration, SCStreamOutput, SCStreamOutputType};
 
-use super::display::area;
 use crate::setup::Size;
 
 pub type Picture = IOSurfaceRef;
@@ -30,7 +29,7 @@ pub struct View {
 
 impl View {
     pub(super) fn new(display: u32, show: impl Fn(&Picture) + Send + 'static) -> View {
-        View { stream: follow(display, Box::new(show)), hands: Mutex::new(Hands::on(area(display))) }
+        View { stream: follow(display, Box::new(show)), hands: Mutex::new(Hands::on(display)) }
     }
 
     pub fn size(&self) -> Size {

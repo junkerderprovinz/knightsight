@@ -12,6 +12,7 @@ use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFRunLoop, CFRunLoop
 
 use super::press::{self, Answer};
 use super::roles::{self, Node};
+use super::windows;
 use super::rules::{self, WindowInfo};
 use crate::geometry::Rect;
 use crate::marking::Part;
@@ -195,28 +196,26 @@ fn put(element: &AXUIElement, name: &str, value: Option<CFRetained<AXValue>>) {
     }
 }
 
-/// Keeps placing an app's windows as they open, for as long as this lives. The main run loop
+/// Keeps placing an app's windows on a screen as they open, for as long as this lives. The main run loop
 /// hears of them.
 pub struct Placing {
     source: CFRetained<CFRunLoopSource>,
     _observer: CFRetained<AXObserver>,
-    _area: Box<Rect>,
 }
 
 // The observer and its source are only held here. The main run loop uses them.
 unsafe impl Send for Placing {}
 
 impl Placing {
-    pub fn watch(pid: i32, area: Rect) -> Option<Placing> {
-        let area = Box::new(area);
+    pub fn watch(pid: i32, display: u32) -> Option<Placing> {
         let mut observer: *mut AXObserver = ptr::null_mut();
         let made = unsafe { AXObserver::create(pid, Some(opened), NonNull::from(&mut observer)) };
         let observer = NonNull::new(observer).filter(|_| made == AXError::Success)?;
         let observer = unsafe { CFRetained::from_raw(observer) };
-        unsafe { observer.add_notification(&app(pid), &CFString::from_static_str("AXWindowCreated"), ptr::from_ref(&*area).cast_mut().cast()) };
+        unsafe { observer.add_notification(&app(pid), &CFString::from_static_str("AXWindowCreated"), ptr::without_provenance_mut(display as usize)) };
         let source = unsafe { observer.run_loop_source() };
         CFRunLoop::main()?.add_source(Some(&source), unsafe { kCFRunLoopDefaultMode });
-        Some(Placing { source, _observer: observer, _area: area })
+        Some(Placing { source, _observer: observer })
     }
 }
 
@@ -226,10 +225,10 @@ impl Drop for Placing {
     }
 }
 
-unsafe extern "C-unwind" fn opened(_: NonNull<AXObserver>, element: NonNull<AXUIElement>, _: NonNull<CFString>, area: *mut c_void) {
+unsafe extern "C-unwind" fn opened(_: NonNull<AXObserver>, element: NonNull<AXUIElement>, _: NonNull<CFString>, display: *mut c_void) {
     let mut pid = 0;
     unsafe { element.as_ref().pid(NonNull::from(&mut pid)) };
-    place(pid, unsafe { *area.cast::<Rect>() });
+    place(pid, windows::display_bounds(display.addr() as u32));
 }
 
 /// The app in front, which accessibility answers at once and from any thread.

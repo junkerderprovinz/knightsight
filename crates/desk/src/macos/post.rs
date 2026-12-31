@@ -168,7 +168,7 @@ pub fn focus(target: &WindowInfo) {
 
 /// The person's mouse and keyboard on a screen of the assistant's own.
 pub struct Hands {
-    area: Rect,
+    display: u32,
     /// Has the keyboard.
     focused: Option<WindowInfo>,
     /// Was under the pointer as a button went down, and gets what follows until it is let go.
@@ -176,15 +176,20 @@ pub struct Hands {
 }
 
 impl Hands {
-    pub fn on(area: Rect) -> Hands {
-        Hands { area, focused: None, held: None }
+    pub fn on(display: u32) -> Hands {
+        Hands { display, focused: None, held: None }
     }
 
-    /// Hands on an event the person made elsewhere. `at` is the point on the area a mouse event
+    fn area(&self) -> Rect {
+        windows::display_bounds(self.display)
+    }
+
+    /// Hands on an event the person made elsewhere. `at` is the point on the screen a mouse event
     /// belongs to.
     pub fn pass(&mut self, event: &CGEvent, at: Option<(i32, i32)>) {
         let kind = CGEvent::r#type(Some(event));
-        let Some((x, y)) = at.map(|(x, y)| (self.area.x + x, self.area.y + y)) else {
+        let area = self.area();
+        let Some((x, y)) = at.map(|(x, y)| (area.x + x, area.y + y)) else {
             if let Some(target) = self.focused.clone().or_else(|| self.front()) {
                 self.give(&target);
                 send(&target, event);
@@ -215,8 +220,9 @@ impl Hands {
     }
 
     /// The windows of programs, front to back. The menu bar and the Dock are none.
-    fn programs(&self) -> impl Iterator<Item = WindowInfo> {
-        windows::visible().into_iter().filter(|w| w.is_shareable(windows::own_pid()) && !w.bounds.intersect(self.area).is_empty())
+    fn programs(&self) -> impl Iterator<Item = WindowInfo> + use<> {
+        let area = self.area();
+        windows::visible().into_iter().filter(move |w| w.is_shareable(windows::own_pid()) && !w.bounds.intersect(area).is_empty())
     }
 
     fn front(&self) -> Option<WindowInfo> {

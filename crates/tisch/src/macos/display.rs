@@ -7,12 +7,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use dispatch2::{DispatchQueue, DispatchQueueGlobalPriority, GlobalQueueIdentifier};
-use knightsight_desk::geometry::Rect;
+use knightsight_desk::macos::display_bounds;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::msg_send;
 use objc2_core_foundation::{CGPoint, CGSize};
-use objc2_core_graphics::{CGBeginDisplayConfiguration, CGCompleteDisplayConfiguration, CGConfigureDisplayMirrorOfDisplay, CGConfigureDisplayOrigin, CGConfigureOption, CGDisplayBounds, CGError, CGMainDisplayID};
+use objc2_core_graphics::{CGBeginDisplayConfiguration, CGCompleteDisplayConfiguration, CGConfigureDisplayMirrorOfDisplay, CGConfigureDisplayOrigin, CGConfigureOption, CGError, CGMainDisplayID};
 use objc2_foundation::{NSArray, NSString};
 
 use crate::setup::Size;
@@ -43,18 +43,17 @@ impl Display {
     pub fn new(name: &str, size: Size) -> Option<Display> {
         let object = create(name, size)?;
         let id: u32 = unsafe { msg_send![&*object, displayID] };
-        let main = CGDisplayBounds(CGMainDisplayID()).size;
-        let corner = (main.width as i32, main.height as i32);
-        wait(|| !area(id).is_empty())?;
-        arrange(id, corner)?;
-        wait(|| (area(id).x, area(id).y) == corner && area(id).width == size.width as i32)?;
-        Some(Display { id, _object: object })
+        let until = Instant::now() + PATIENCE;
+        while Instant::now() < until {
+            let (now, main) = (display_bounds(id), display_bounds(CGMainDisplayID()));
+            if (now.x, now.y, now.width) == (main.right(), main.bottom(), size.width as i32) {
+                return Some(Display { id, _object: object });
+            }
+            arrange(id, main.right(), main.bottom());
+            thread::sleep(Duration::from_millis(200));
+        }
+        None
     }
-}
-
-pub fn area(id: u32) -> Rect {
-    let bounds = CGDisplayBounds(id);
-    Rect::new(bounds.origin.x as i32, bounds.origin.y as i32, bounds.size.width as i32, bounds.size.height as i32)
 }
 
 fn create(name: &str, size: Size) -> Option<Retained<AnyObject>> {
@@ -91,27 +90,15 @@ fn create(name: &str, size: Size) -> Option<Retained<AnyObject>> {
     }
 }
 
-fn arrange(id: u32, (x, y): (i32, i32)) -> Option<()> {
+fn arrange(id: u32, x: i32, y: i32) {
     let mut config = ptr::null_mut();
-    let done = unsafe {
+    unsafe {
         if CGBeginDisplayConfiguration(&mut config) != CGError::Success {
-            return None;
+            return;
         }
         // A new screen may come up as a mirror of the main one.
         CGConfigureDisplayMirrorOfDisplay(config, id, 0);
         CGConfigureDisplayOrigin(config, id, x, y);
-        CGCompleteDisplayConfiguration(config, CGConfigureOption::ForSession)
-    };
-    (done == CGError::Success).then_some(())
-}
-
-fn wait(ready: impl Fn() -> bool) -> Option<()> {
-    let until = Instant::now() + PATIENCE;
-    while !ready() {
-        if Instant::now() > until {
-            return None;
-        }
-        thread::sleep(Duration::from_millis(20));
+        CGCompleteDisplayConfiguration(config, CGConfigureOption::ForSession);
     }
-    Some(())
 }
