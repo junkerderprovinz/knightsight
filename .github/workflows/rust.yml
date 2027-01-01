@@ -53,7 +53,7 @@ jobs:
       - name: Test the X11 desk and overlay
         run: |
           xvfb-run -a -s "-screen 0 1280x800x24" cargo test --locked -p knightsight-desk --test x11 -- --ignored --test-threads=1
-          xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'openbox & sleep 1; cargo test --locked -p knightsight-desk --test x11 -- --ignored --test-threads=1'
+          xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'openbox --startup "touch $RUNNER_TEMP/openbox" & until [ -e "$RUNNER_TEMP/openbox" ]; do sleep 0.1; done; cargo test --locked -p knightsight-desk --test x11 -- --ignored --test-threads=1'
           xvfb-run -a -s "-screen 0 1280x800x24" cargo test --locked -p knightsight-overlay -- --ignored --test-threads=1
           dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" cargo test --locked -p knightsight-desk --test atspi -- --ignored --test-threads=1
 
@@ -187,7 +187,7 @@ jobs:
       - name: Work the own desk through the panel
         run: |
           dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" sh -c \
-            'openbox & sleep 1; /usr/bin/python3 app/src-tauri/tests/own-desk.py target/debug/KnightSight e2e'
+            'openbox --startup "touch $RUNNER_TEMP/openbox" & until [ -e "$RUNNER_TEMP/openbox" ]; do sleep 0.1; done; /usr/bin/python3 app/src-tauri/tests/own-desk.py target/debug/KnightSight e2e'
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
