@@ -71,14 +71,31 @@ impl Weight {
 /// How text sits in its area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Align {
-    /// From the left edge, centred from top to bottom, cut with an ellipsis where it runs out.
-    Left,
+    /// From the edge its first letter is read from, centred from top to bottom, cut with an
+    /// ellipsis where it runs out.
+    Start,
     Centre,
+}
+
+/// Whether a text is read from the right, which its first letter decides.
+pub fn right_to_left(text: &str) -> bool {
+    text.chars()
+        .find(|c| c.is_alphabetic())
+        .is_some_and(|c| matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}'))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_letter_decides_where_a_text_starts() {
+        assert!(right_to_left("שיתוף"));
+        assert!(right_to_left("\"مشاركة\" Ctrl+S"));
+        assert!(!right_to_left("Ctrl+S للمشاركة"));
+        assert!(!right_to_left("123"));
+        assert!(!right_to_left("共有"));
+    }
 
     fn shadow(height: f32) -> Vec<u8> {
         let mut pixels = vec![0; 4 * 200 * 200];

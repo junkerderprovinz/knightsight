@@ -14,7 +14,7 @@ use windows::Win32::Graphics::GdiPlus::*;
 use windows::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow};
 use windows::core::{PCWSTR, w};
 
-use crate::canvas::{self, Align, Area, Weight};
+use crate::canvas::{self, Align, Area, Weight, right_to_left};
 
 const PREMULTIPLIED: i32 = 0xE200B;
 
@@ -215,7 +215,7 @@ impl Canvas {
 
     pub fn text(&mut self, text: &str, font: &Font, argb: u32, r: Area, align: Align) {
         let wide: Vec<u16> = text.encode_utf16().collect();
-        with_format(align, |format| {
+        with_format(align, right_to_left(text), |format| {
             with_brush(argb, |brush| unsafe { GdipDrawString(self.graphics, PCWSTR(wide.as_ptr()), wide.len() as i32, font.0, &gdi(r), format, brush) })
         });
     }
@@ -225,7 +225,7 @@ impl Canvas {
         let wide: Vec<u16> = text.encode_utf16().collect();
         let layout = RectF { X: 0.0, Y: 0.0, Width: 1e6, Height: 1e6 };
         let mut bounds = RectF::default();
-        with_format(Align::Left, |format| unsafe {
+        with_format(Align::Start, right_to_left(text), |format| unsafe {
             GdipMeasureString(self.graphics, PCWSTR(wide.as_ptr()), wide.len() as i32, font.0, &layout, format, &mut bounds, null_mut(), null_mut())
         });
         (bounds.Width, bounds.Height)
@@ -314,7 +314,7 @@ fn with_rounded(r: Area, radius: f32, draw: impl FnOnce(*mut GpPath)) {
 }
 
 // Typographic, so text starts where its area does instead of a few pixels in.
-fn with_format<T>(align: Align, draw: impl FnOnce(*const GpStringFormat) -> T) {
+fn with_format<T>(align: Align, from_right: bool, draw: impl FnOnce(*const GpStringFormat) -> T) {
     let mut generic = null_mut();
     let mut format = null_mut();
     unsafe {
@@ -322,10 +322,11 @@ fn with_format<T>(align: Align, draw: impl FnOnce(*const GpStringFormat) -> T) {
             draw(null());
             return;
         }
-        GdipSetStringFormatFlags(format, StringFormatFlagsNoWrap.0);
+        let direction = if from_right { StringFormatFlagsDirectionRightToLeft.0 } else { 0 };
+        GdipSetStringFormatFlags(format, StringFormatFlagsNoWrap.0 | direction);
         GdipSetStringFormatLineAlign(format, StringAlignmentCenter);
         match align {
-            Align::Left => GdipSetStringFormatTrimming(format, StringTrimmingEllipsisCharacter),
+            Align::Start => GdipSetStringFormatTrimming(format, StringTrimmingEllipsisCharacter),
             Align::Centre => GdipSetStringFormatAlign(format, StringAlignmentCenter),
         };
     }
@@ -361,7 +362,25 @@ mod tests {
         let (narrow, _) = canvas.measure("Clicking", &font);
         let (wide, high) = canvas.measure("Clicking and typing", &font);
         assert!(narrow > 20.0 && wide > narrow && high > 10.0);
-        canvas.text("Clicking", &font, 0xff00_0000, Area::new(0.0, 0.0, 200.0, 40.0), Align::Left);
+        canvas.text("Clicking", &font, 0xff00_0000, Area::new(0.0, 0.0, 200.0, 40.0), Align::Start);
         assert!((0..200).any(|x| canvas.pixel(x, 20) >> 24 > 0));
+    }
+
+    fn ink(canvas: &mut Canvas) -> (i32, i32) {
+        let columns: Vec<i32> =
+            (0..canvas.width).filter(|&x| (0..canvas.height).any(|y| canvas.pixel(x, y) != 0)).collect();
+        (columns[0], columns[columns.len() - 1])
+    }
+
+    #[test]
+    fn a_text_starts_at_the_edge_it_is_read_from() {
+        let font = Font::new(16.0, Weight::Regular).unwrap();
+        let row = Area::new(0.0, 0.0, 300.0, 30.0);
+        let mut latin = Canvas::new(300, 30).unwrap();
+        latin.text("Share", &font, 0xff00_0000, row, Align::Start);
+        assert!(ink(&mut latin).0 < 5);
+        let mut hebrew = Canvas::new(300, 30).unwrap();
+        hebrew.text("שיתוף", &font, 0xff00_0000, row, Align::Start);
+        assert!(ink(&mut hebrew).1 > 290);
     }
 }

@@ -53,7 +53,7 @@ pub fn label(text: &str, fonts: &Fonts, theme: Theme, pulse: f32) -> Option<Canv
     let (d, centre) = (8.0 * k, (pill.x + 14.0 * k, pill.y + pill.height / 2.0));
     canvas.fill_circle(centre, d * 0.9, WARNING.argb((90.0 * pulse) as u8));
     canvas.fill_circle(centre, d / 2.0, ACCENT.mix(WARNING, pulse).argb(255));
-    canvas.text(text, &fonts.strong, theme.text.argb(255), Area::new(pill.x + 26.0 * k, pill.y, pill.width, pill.height), Align::Left);
+    canvas.text(text, &fonts.strong, theme.text.argb(255), Area::new(pill.x + 26.0 * k, pill.y, pill.width - 40.0 * k + 2.0, pill.height), Align::Start);
     Some(canvas)
 }
 
@@ -191,8 +191,8 @@ fn bubble(canvas: &mut Canvas, text: &str, badge: Rect, room: Rect, fonts: &Font
     flag(canvas, card.grown(k), (RADIUS + 1.0) * k, board.ring, left);
     flag(canvas, card, RADIUS * k, board.surface.argb(255), left);
     for (i, words) in lines.iter().enumerate() {
-        let row = Area::new(card.x + pad_x, card.y + pad_y + i as f32 * line, width - pad_x, line);
-        canvas.text(words, &fonts.bubble, board.text.argb(255), row, Align::Left);
+        let row = Area::new(card.x + pad_x, card.y + pad_y + i as f32 * line, width - 2.0 * pad_x + 1.0, line);
+        canvas.text(words, &fonts.bubble, board.text.argb(255), row, Align::Start);
     }
 }
 
@@ -243,9 +243,9 @@ fn chip(canvas: &mut Canvas, chip: &Chip, room: Rect, fonts: &Fonts, board: Boar
     canvas.fill_round(card, RADIUS * k, board.surface.argb(255));
     canvas.stroke_round(card, RADIUS * k, board.edge.argb(255), k, false);
     let text = Area::new(x + pad, y + pad - 2.0 * k, w - 2.0 * pad, line);
-    canvas.text(&chip.first, &fonts.strong, board.text.argb(255), text, Align::Left);
+    canvas.text(&chip.first, &fonts.strong, board.text.argb(255), text, Align::Start);
     if !chip.second.is_empty() {
-        canvas.text(&chip.second, &fonts.quiet, board.secondary.argb(255), text.moved(0.0, line), Align::Left);
+        canvas.text(&chip.second, &fonts.quiet, board.secondary.argb(255), text.moved(0.0, line), Align::Start);
     }
 }
 
@@ -265,7 +265,7 @@ pub fn screen(screen: Rect, hint: &str, lit: bool, fonts: &Fonts, theme: Theme) 
     if lit {
         canvas.stroke_round(pill, h / 2.0, ACCENT.argb(255), 2.0 * k, false);
     }
-    canvas.text(hint, &fonts.hint, theme.text.argb(255), Area::new(pill.x + 20.0 * k, pill.y, text + 2.0, h), Align::Left);
+    canvas.text(hint, &fonts.hint, theme.text.argb(255), Area::new(pill.x + 20.0 * k, pill.y, text + 2.0, h), Align::Start);
     Some(canvas)
 }
 

@@ -8,9 +8,10 @@ license.workspace = true
 knightsight-desk = { path = "../desk" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-fontdue = "0.9"
+cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash", "fontconfig"] }
 gtk = "0.19"
 knightsight-wayland = { path = "../wayland" }
+sys-locale = "0.3"
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
 x11rb = { version = "0.13", features = ["image", "shape"] }
 
@@ -18,14 +19,15 @@ x11rb = { version = "0.13", features = ["image", "shape"] }
 x11rb = { version = "0.13", features = ["xtest"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash", "fontconfig"] }
 dispatch2 = "0.3"
-fontdue = "0.9"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-quartz-core", "NSAccessibility", "NSApplication", "NSColor", "NSCursor", "NSEvent", "NSGraphics", "NSResponder", "NSScreen", "NSView", "NSWindow", "NSWorkspace"] }
 objc2-core-foundation = "0.3"
 objc2-core-graphics = "0.3"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSGeometry", "NSString", "NSUserDefaults"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "CALayer", "CATransaction"] }
+sys-locale = "0.3"
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
 
 [target.'cfg(windows)'.dependencies.windows]

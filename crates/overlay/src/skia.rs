@@ -1,35 +1,82 @@
-//! Drawing into memory with tiny-skia, and text with fontdue.
+//! Drawing into memory with tiny-skia, and text with cosmic-text.
 //! The window system only ever gets the finished pixels.
 
-use std::sync::OnceLock;
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
-use fontdue::FontSettings;
+use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, SwashCache, Wrap, fontdb};
 use tiny_skia::{Color, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, StrokeDash, Transform};
 
-use crate::canvas::{self, Align, Area, Weight};
+use crate::canvas::{self, Align, Area, Weight, right_to_left};
 
-fn face(weight: Weight) -> Option<&'static fontdue::Font> {
-    static FACES: [OnceLock<Option<fontdue::Font>>; 3] = [const { OnceLock::new() }; 3];
-    FACES[weight as usize].get_or_init(|| fontdue::Font::from_bytes(weight.face(), FontSettings::default()).ok()).as_ref()
+/// Noto Sans from the top of the line to the baseline and down to the line's end, in ems.
+const ASCENT: f32 = 1.069;
+const LINE: f32 = 1.362;
+
+/// What draws the text: Noto Sans from the program itself, and the system's fonts once a text
+/// needs letters it lacks, because reading those takes a moment.
+struct Faces {
+    fonts: FontSystem,
+    glyphs: SwashCache,
+    whole: bool,
+}
+
+impl Faces {
+    fn new() -> Faces {
+        let mut db = fontdb::Database::new();
+        for weight in [Weight::Regular, Weight::SemiBold, Weight::Bold] {
+            db.load_font_data(weight.face().to_vec());
+        }
+        Faces { fonts: FontSystem::new_with_locale_and_db(locale(), db), glyphs: SwashCache::new(), whole: false }
+    }
+
+    fn shape(&mut self, text: &str, font: &Font) -> Buffer {
+        let mut line = self.try_shape(text, font);
+        if !self.whole && line.layout_runs().flat_map(|run| run.glyphs).any(|glyph| glyph.glyph_id == 0) {
+            self.fonts.db_mut().load_system_fonts();
+            self.whole = true;
+            line = self.try_shape(text, font);
+        }
+        line
+    }
+
+    fn try_shape(&mut self, text: &str, font: &Font) -> Buffer {
+        let mut line = Buffer::new(&mut self.fonts, Metrics::new(font.size, font.size * LINE));
+        line.set_wrap(Wrap::None);
+        let attrs = Attrs::new().family(Family::Name("Noto Sans")).weight(font.weight);
+        line.set_text(text, &attrs, Shaping::Advanced, None);
+        line.shape_until_scroll(&mut self.fonts, false);
+        line
+    }
+
+    fn width(&mut self, text: &str, font: &Font) -> f32 {
+        self.shape(text, font).layout_runs().map(|run| run.line_w).fold(0.0, f32::max)
+    }
+}
+
+// The font lists know Japanese as "ja" alone and Chinese by its region.
+fn locale() -> String {
+    let locale = sys_locale::get_locale().unwrap_or_default().replace("-Hant", "");
+    if locale.starts_with("ja") { "ja".to_owned() } else { locale }
+}
+
+fn faces() -> MutexGuard<'static, Faces> {
+    static FACES: LazyLock<Mutex<Faces>> = LazyLock::new(|| Mutex::new(Faces::new()));
+    FACES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub struct Font {
-    face: &'static fontdue::Font,
     size: f32,
+    weight: fontdb::Weight,
 }
 
 impl Font {
     pub fn new(size: f32, weight: Weight) -> Option<Font> {
-        Some(Font { face: face(weight)?, size })
-    }
-
-    fn width(&self, text: &str) -> f32 {
-        text.chars().map(|c| self.face.metrics(c, self.size).advance_width).sum()
-    }
-
-    /// From the top of the line to the baseline, and the line's height.
-    fn line(&self) -> (f32, f32) {
-        self.face.horizontal_line_metrics(self.size).map_or((self.size, self.size * 1.2), |m| (m.ascent, m.ascent - m.descent))
+        let weight = match weight {
+            Weight::Regular => fontdb::Weight::NORMAL,
+            Weight::SemiBold => fontdb::Weight::SEMIBOLD,
+            Weight::Bold => fontdb::Weight::BOLD,
+        };
+        Some(Font { size, weight })
     }
 }
 
@@ -167,53 +214,47 @@ impl Canvas {
     }
 
     pub fn text(&mut self, text: &str, font: &Font, argb: u32, r: Area, align: Align) {
+        let faces = &mut *faces();
         let mut shown = text.to_owned();
-        if font.width(&shown) > r.width {
-            while !shown.is_empty() && font.width(&shown) + font.width("…") > r.width {
+        if faces.width(&shown, font) > r.width {
+            while !shown.is_empty() && faces.width(&format!("{shown}…"), font) > r.width {
                 shown.pop();
             }
             shown.push('…');
         }
-        let (ascent, height) = font.line();
-        let width = font.width(&shown);
-        let left = match align {
-            Align::Left => r.x,
-            Align::Centre => r.x + (r.width - width) / 2.0,
-        };
-        let baseline = r.y + (r.height - height) / 2.0 + ascent;
-        let (mut pen, baseline) = (left + self.transform.tx, baseline + self.transform.ty);
-        for c in shown.chars() {
-            let (metrics, coverage) = font.face.rasterize(c, font.size);
-            let x = (pen + metrics.xmin as f32).round() as i32;
-            let y = (baseline - metrics.height as f32 - metrics.ymin as f32).round() as i32;
-            self.blend(&coverage, metrics.width, x, y, argb);
-            pen += metrics.advance_width;
+        let line = faces.shape(&shown, font);
+        let baseline = r.y + (r.height - font.size * LINE) / 2.0 + font.size * ASCENT + self.transform.ty;
+        for run in line.layout_runs() {
+            let left = match align {
+                Align::Start if right_to_left(text) => r.x + r.width - run.line_w,
+                Align::Start => r.x,
+                Align::Centre => r.x + (r.width - run.line_w) / 2.0,
+            };
+            for glyph in run.glyphs {
+                let glyph = glyph.physical((left + self.transform.tx, baseline.round()), 1.0);
+                faces.glyphs.with_pixels(&mut faces.fonts, glyph.cache_key, cosmic_text::Color(argb), |x, y, colour| {
+                    self.blend(glyph.x + x, glyph.y + y, colour, argb >> 24);
+                });
+            }
         }
     }
 
-    // Lays the glyph's coverage over the picture in the colour, source over.
-    fn blend(&mut self, coverage: &[u8], width: usize, x: i32, y: i32, argb: u32) {
-        let [a, r, g, b] = argb.to_be_bytes();
-        let (w, h) = (self.width, self.height);
-        let data = self.pixmap.data_mut();
-        for (i, &cover) in coverage.iter().enumerate() {
-            let (px, py) = (x + (i % width.max(1)) as i32, y + (i / width.max(1)) as i32);
-            if cover == 0 || px < 0 || py < 0 || px >= w || py >= h {
-                continue;
-            }
-            let alpha = u32::from(cover) * u32::from(a) / 255;
-            let at = 4 * (py * w + px) as usize;
-            for (channel, value) in [r, g, b, 255].into_iter().enumerate() {
-                let src = u32::from(value) * alpha / 255;
-                let dst = u32::from(data[at + channel]);
-                data[at + channel] = (src + dst * (255 - alpha) / 255) as u8;
-            }
+    // Lays one pixel of a glyph over the picture, source over.
+    fn blend(&mut self, x: i32, y: i32, colour: cosmic_text::Color, opacity: u32) {
+        if x < 0 || y < 0 || x >= self.width || y >= self.height {
+            return;
+        }
+        let alpha = u32::from(colour.a()) * opacity / 255;
+        let at = 4 * (y * self.width + x) as usize;
+        let pixel = &mut self.pixmap.data_mut()[at..at + 4];
+        for (channel, value) in pixel.iter_mut().zip([colour.r(), colour.g(), colour.b(), 255]) {
+            *channel = (u32::from(value) * alpha / 255 + u32::from(*channel) * (255 - alpha) / 255) as u8;
         }
     }
 
     /// The width and height the text takes on one line.
     pub fn measure(&self, text: &str, font: &Font) -> (f32, f32) {
-        (font.width(text), font.line().1)
+        (faces().width(text, font), font.size * LINE)
     }
 
     /// The pixels as they lie in memory: red, green, blue and alpha, premultiplied.
@@ -235,5 +276,39 @@ impl Canvas {
     pub fn pixel(&mut self, x: i32, y: i32) -> u32 {
         let p = self.pixmap.pixel(x as u32, y as u32).expect("the spot lies on the canvas");
         u32::from_be_bytes([p.alpha(), p.red(), p.green(), p.blue()])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn inked(text: &str, align: Align) -> (i32, i32) {
+        let mut canvas = Canvas::new(300, 40).unwrap();
+        let font = Font::new(16.0, Weight::Regular).unwrap();
+        canvas.text(text, &font, 0xff00_0000, Area::new(0.0, 0.0, 300.0, 40.0), align);
+        let columns: Vec<i32> = (0..300).filter(|&x| (0..40).any(|y| canvas.pixel(x, y) != 0)).collect();
+        (*columns.first().unwrap(), *columns.last().unwrap())
+    }
+
+    #[test]
+    fn a_text_starts_at_the_edge_it_is_read_from() {
+        let (left, right) = inked("Clicking", Align::Start);
+        assert!(left < 4 && right < 100, "{left} to {right}");
+        let (left, right) = inked("לחיצה", Align::Start);
+        assert!(left > 200 && right > 295, "{left} to {right}");
+        let (left, right) = inked("Clicking", Align::Centre);
+        assert!((left - (299 - right)).abs() < 3, "{left} to {right}");
+    }
+
+    #[test]
+    fn a_text_that_runs_out_of_room_ends_in_an_ellipsis() {
+        let font = Font::new(16.0, Weight::Regular).unwrap();
+        let canvas = Canvas::new(1, 1).unwrap();
+        let (whole, height) = canvas.measure("Clicking and typing", &font);
+        assert!(whole > 100.0 && (height - 21.8).abs() < 0.1, "{whole} by {height}");
+        let mut canvas = Canvas::new(300, 40).unwrap();
+        canvas.text("Clicking and typing", &font, 0xff00_0000, Area::new(0.0, 0.0, 60.0, 40.0), Align::Start);
+        assert!((60..300).all(|x| (0..40).all(|y| canvas.pixel(x, y) == 0)));
     }
 }
