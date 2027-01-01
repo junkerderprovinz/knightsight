@@ -185,6 +185,8 @@ export interface Backend {
   /** The newer version when there is one. */
   checkForUpdate(): Promise<string | null>
 
+  /** The language for what the program says outside the page. */
+  setLanguage(code: string): Promise<void>
   setCloseToTray(on: boolean): Promise<void>
   setMinimiseToTray(on: boolean): Promise<void>
   minimise(): Promise<void>

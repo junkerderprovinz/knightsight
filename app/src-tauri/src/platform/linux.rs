@@ -376,7 +376,7 @@ impl Hotkeys {
 // Both shortcuts are asked for only while sharing. Other programs use Ctrl+Shift+A too, and the
 // portal frees a shortcut only with its session.
 fn ask_desktop(held: &Receiver<bool>, pressed: Arc<dyn Fn(Hotkey) + Send + Sync>) {
-    let lang = Platform::lang();
+    let lang = Lang::spoken();
     let wanted: Vec<_> = [Hotkey::StopShare, Hotkey::Pinboard].into_iter().map(|key| (key.portal_id(), lang.shortcut(key), key.trigger())).collect();
     let mut bound = None;
     for hold in held {

@@ -23,6 +23,7 @@ use knightsight_protocol::Reply;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::platform::{Hotkeys, Platform};
+use crate::tray;
 
 /// The event the page listens for, see app/src/lib/backend/tauri.ts.
 pub const STATE_EVENT: &str = "knightsight://state";
@@ -56,7 +57,6 @@ pub struct Shell {
     handle: AppHandle,
     overlay: Overlay,
     platform: Platform,
-    lang: Lang,
     /// What the target is on the screen, which the frame and the desk need.
     chosen: Mutex<Option<Share>>,
     /// Counts the changes, so a thread that shows its outcome late cannot undo a newer one.
@@ -124,13 +124,13 @@ impl Shell {
             None => App::new(version, desk),
         };
         app.carry_over(&Platform::legacy());
+        app.language().unwrap_or_else(Platform::lang).speak();
         let shell = Arc::new(Shell {
             rounds: app.rounds(),
             app: Mutex::new(app),
             handle,
             overlay,
             platform,
-            lang: Platform::lang(),
             chosen: Mutex::new(None),
             changes: AtomicU64::new(0),
             shown: Mutex::new(Shown::default()),
@@ -171,8 +171,10 @@ impl Shell {
         shell
     }
 
-    pub fn lang(&self) -> Lang {
-        self.lang
+    pub fn set_language(&self, code: &str) {
+        Lang::of(code).speak();
+        self.update(|app| app.set_language(code));
+        let _ = tray::translate(&self.handle);
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -193,7 +195,7 @@ impl Shell {
                 change: self.changes.fetch_add(1, Ordering::SeqCst) + 1,
                 frame: app.target().and(chosen).map(|share| Frame { share, shared: app.is_shared() }),
                 snapshot: app.snapshot(),
-                surface: app.surface(self.lang),
+                surface: app.surface(Lang::spoken()),
                 chosen,
                 card: chosen.filter(|_| app.draft().is_some()).and_then(|share| app.card_spot(Platform::area(share), Platform::density(share))),
             };
@@ -408,7 +410,7 @@ impl Shell {
     fn on_overlay(&self, event: Event) {
         match event {
             Event::Picked(picked) => {
-                let target = picked.and_then(|picked| mapping::target(picked, Platform::window, self.lang));
+                let target = picked.and_then(|picked| mapping::target(picked, Platform::window, Lang::spoken()));
                 if let Some((_, share)) = &target
                     && !lock(&self.app).is_shared()
                 {
@@ -467,7 +469,7 @@ impl Shell {
         self.overlay.pick(match kind {
             TargetKind::Window => Pick::Window,
             TargetKind::Region => Pick::Region,
-            TargetKind::Screen => Pick::Screen { hint: self.lang.screen_hint().to_owned() },
+            TargetKind::Screen => Pick::Screen { hint: Lang::spoken().screen_hint().to_owned() },
         });
     }
 
@@ -524,9 +526,9 @@ impl Shell {
             self.update(|app| app.fail(ErrorCode::Capture));
             return;
         };
-        let Some(page) = lock(&self.app).notes_page(&picture, SystemTime::now(), self.lang) else { return };
+        let Some(page) = lock(&self.app).notes_page(&picture, SystemTime::now(), Lang::spoken()) else { return };
         let parent = self.handle.get_webview_window(BAR).or_else(|| self.main_window());
-        let (name, kind) = (self.lang.file_name(), self.lang.file_kind());
+        let (name, kind) = (Lang::spoken().file_name(), Lang::spoken().file_kind());
         // The dialog gets a thread of its own, which nothing else has set up for COM.
         let _ = thread::spawn(move || {
             let mut dialog = rfd::FileDialog::new().set_file_name(name).add_filter(kind, &["html"]);
@@ -617,7 +619,7 @@ impl Shell {
     /// the frame, and a fetch of notes may tell the panel they arrived.
     fn answer(&self, line: &str) -> Reply {
         if let Some(action) = Action::of_request(line) {
-            let label = self.lang.doing(&action);
+            let label = Lang::spoken().doing(&action);
             if self.update(|app| {
                 app.request(action, Instant::now());
                 app.is_shared()

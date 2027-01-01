@@ -1,5 +1,6 @@
-// What the person reads, in English and German. A key ending in .one or .other
-// is picked by plural(); {name} is filled by t().
+// What the person reads, in the two languages every other one is translated
+// from. Those live in locales/, a file each. A key ending in .one or .other is
+// picked by plural(); {name} is filled by t().
 
 export const en = {
   'window.minimise': 'Minimize',
@@ -70,6 +71,15 @@ export const en = {
   'action.type': 'Typing',
   'action.key': 'Pressing a key',
   'action.keys': 'Pressing {keys}',
+
+  'key.ctrl': 'Ctrl',
+  'key.shift': 'Shift',
+  'key.enter': 'Enter',
+  'key.space': 'Space',
+  'key.pageup': 'Page Up',
+  'key.pagedown': 'Page Down',
+  'key.backspace': 'Backspace',
+  'key.delete': 'Delete',
 
   'now.look': 'Looking',
   'now.click': 'Clicking',
@@ -323,7 +333,6 @@ export const en = {
 
   'preview.title': 'Preview states',
   'preview.hint': 'Only in the browser preview. Every button sets the panel to one state.',
-  'preview.language': 'Language',
   'preview.empty': 'Nothing chosen',
   'preview.waiting': 'Notes waiting',
   'preview.picking': 'Picking a window',
@@ -357,6 +366,13 @@ export const en = {
 
 export type Key = keyof typeof en
 export type Strings = Record<Key, string>
+
+type PluralBase<K> = K extends `${infer B}.one` ? B : never
+export type PluralKey = PluralBase<Key>
+
+/** A translated language. The browser preview's own words stay out of it, and one that counts
+ *  in more than two forms brings the others along. */
+export type Locale = Record<Exclude<Key, `preview.${string}`>, string> & Partial<Record<`${PluralKey}.${'zero' | 'two' | 'few' | 'many'}`, string>>
 
 export const de: Strings = {
   'window.minimise': 'Minimieren',
@@ -427,6 +443,15 @@ export const de: Strings = {
   'action.type': 'Tippt gerade',
   'action.key': 'Drückt gerade eine Taste',
   'action.keys': 'Drückt gerade {keys}',
+
+  'key.ctrl': 'Strg',
+  'key.shift': 'Umschalt',
+  'key.enter': 'Enter',
+  'key.space': 'Leertaste',
+  'key.pageup': 'Bild auf',
+  'key.pagedown': 'Bild ab',
+  'key.backspace': 'Rücktaste',
+  'key.delete': 'Entf',
 
   'now.look': 'Schaut',
   'now.click': 'Klickt',
@@ -680,7 +705,6 @@ export const de: Strings = {
 
   'preview.title': 'Zustände der Vorschau',
   'preview.hint': 'Nur in der Browser-Vorschau. Jeder Knopf stellt das Panel auf einen Zustand.',
-  'preview.language': 'Sprache',
   'preview.empty': 'Nichts gewählt',
   'preview.waiting': 'Notizen warten',
   'preview.picking': 'Fenster wählen',
@@ -710,28 +734,4 @@ export const de: Strings = {
   'preview.placeSpot': 'Stelle setzen ({tool})',
   'preview.stage': 'Freigegebenes Fenster (Beispiel)',
   'preview.stageEmpty': 'Noch nichts freigegeben. Wähl im Panel ein Fenster und starte die Freigabe.',
-}
-
-// Key names the backend reports for a pressed key, in the words of each language.
-export const keyNames: Record<'en' | 'de', Record<string, string>> = {
-  en: { control: 'Ctrl', ctrl: 'Ctrl', strg: 'Ctrl', escape: 'Esc', pageup: 'Page Up', pagedown: 'Page Down' },
-  de: {
-    ctrl: 'Strg',
-    control: 'Strg',
-    strg: 'Strg',
-    shift: 'Umschalt',
-    option: 'Alt',
-    escape: 'Esc',
-    pageup: 'Bild auf',
-    pagedown: 'Bild ab',
-    backspace: 'Rücktaste',
-    delete: 'Entf',
-    del: 'Entf',
-  },
-}
-
-// On a Mac the modifiers keep the names printed on its keys, in German too.
-export const macKeyNames: Record<'en' | 'de', Record<string, string>> = {
-  en: { control: 'Ctrl', ctrl: 'Ctrl', strg: 'Ctrl', alt: 'Option', option: 'Option', opt: 'Option', cmd: 'Cmd', command: 'Cmd', meta: 'Cmd' },
-  de: { control: 'Ctrl', ctrl: 'Ctrl', strg: 'Ctrl', alt: 'Alt', option: 'Alt', opt: 'Alt', cmd: 'Cmd', command: 'Cmd', meta: 'Cmd' },
 }

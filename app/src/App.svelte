@@ -3,6 +3,7 @@
   import { connect } from './lib/backend'
   import { watchSystemAccent } from './lib/accent'
   import { idleSnapshot, type Backend, type Snapshot } from './lib/backend/types'
+  import { lang, pickedLang } from './lib/locale.svelte'
   import { carryOverName } from './lib/name.svelte'
   import NoteCard from './pinboard/NoteCard.svelte'
   import PinboardView from './pinboard/PinboardView.svelte'
@@ -45,6 +46,11 @@
         unreachable = true
       })
     return () => stop?.()
+  })
+
+  $effect(() => {
+    const spoken = lang()
+    if (view === 'panel' && backend && pickedLang()) void backend.setLanguage(spoken).catch(() => {})
   })
 
   $effect(() => {

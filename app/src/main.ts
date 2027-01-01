@@ -7,7 +7,7 @@ import { applyCachedAppearance, takePageHue } from '@glimstone/core/appearance'
 import { applyStoredLabelModes } from '@glimstone/core/controls'
 import { wireTooltips } from '@glimstone/core/tooltip'
 import { applyStoredLook, rotateColours } from './lib/look.svelte'
-import { lang } from './lib/locale.svelte'
+import { startLang } from './lib/locale.svelte'
 import { glyphForKey } from './lib/icons'
 import { takeView } from './lib/view'
 import App from './App.svelte'
@@ -21,7 +21,7 @@ applyCachedAppearance()
 if (view === 'panel') rotateColours()
 applyStoredLook()
 applyStoredLabelModes()
-document.documentElement.lang = lang()
+await startLang()
 setGlyphResolver(glyphForKey)
 wireTooltips()
 // Under the rainbow a button takes the colour of its place on the page once

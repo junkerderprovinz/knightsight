@@ -85,7 +85,8 @@
   align-items: center;
   gap: 10px;
   height: 40px;
-  padding: 0 10px 0 6px;
+  padding-block: 0;
+  padding-inline: 6px 10px;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -160,7 +161,7 @@
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
-  margin-right: -4px;
+  margin-inline-end: -4px;
   box-sizing: border-box;
   border-radius: 3px;
   display: inline-flex;
@@ -187,7 +188,7 @@
 
 #pb-bar .pb-widths {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   bottom: calc(100% + 10px);
   width: 232px;
   box-sizing: border-box;
@@ -229,7 +230,7 @@
 
 #pb-bar .pb-widths output {
   min-width: 42px;
-  text-align: right;
+  text-align: end;
   color: var(--pb-sub);
   font: 600 13px/1 var(--pb-font);
   font-variant-numeric: tabular-nums;
@@ -320,7 +321,7 @@
   min-width: 24px;
   height: 24px;
   padding: 0 7px;
-  margin-right: -6px;
+  margin-inline-end: -6px;
   box-sizing: border-box;
   border-radius: var(--pb-r-pill);
   display: inline-flex;
@@ -370,7 +371,7 @@
   color: var(--pb-text);
   box-shadow: var(--pb-elev);
   box-sizing: border-box;
-  text-align: left;
+  text-align: start;
 }
 
 #pb-pop *,
@@ -540,8 +541,7 @@
 .pb-tip {
   display: none;
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   top: calc(100% + 6px);
   z-index: 3;
   padding: 9px 12px;
@@ -629,7 +629,7 @@
 }
 
 #pb-pop .pb-foot .quiet:first-child {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 #pb-panel .pb-text {
@@ -639,7 +639,8 @@
 
 #pb-panel {
   position: absolute;
-  inset: 0 0 0 auto;
+  inset-block: 0;
+  inset-inline-end: 0;
   width: 420px;
   max-width: 100%;
   pointer-events: auto;
@@ -655,16 +656,16 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 12px 12px 16px;
+  padding-block: 14px 12px;
+  padding-inline: 16px 12px;
 }
 
 #pb-panel header .pb-icon {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 #pb-panel header .pb-tip {
-  left: 16px;
-  right: 16px;
+  inset-inline: 16px;
 }
 
 #pb-panel .pb-list {
@@ -713,13 +714,13 @@
   content: '';
   position: absolute;
   top: 3px;
-  left: 3px;
+  inset-inline-start: 3px;
   width: 18px;
   height: 18px;
   border-radius: 3px;
   background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-  transition: left 150ms cubic-bezier(0.2,0.6,0.2,1);
+  transition: inset-inline-start 150ms cubic-bezier(0.2,0.6,0.2,1);
 }
 
 #pb-panel button.pb-switch.on {
@@ -731,7 +732,7 @@
 }
 
 #pb-panel button.pb-switch.on::after {
-  left: 23px;
+  inset-inline-start: 23px;
 }
 
 .pb-group {
@@ -747,6 +748,11 @@
   margin-bottom: 4px;
 }
 
+[dir='rtl'] #pb-panel {
+  --pb-slide: -16px;
+  --pb-fade: to left;
+}
+
 .pb-item {
   position: relative;
   display: flex;
@@ -754,7 +760,8 @@
   align-items: flex-start;
   background: var(--pb-surface2);
   border-radius: var(--pb-r-control);
-  padding: 10px 10px 10px 12px;
+  padding-block: 10px;
+  padding-inline: 12px 10px;
 }
 
 .pb-item .pb-grow {
@@ -783,7 +790,8 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  margin: -4px -4px -4px 0;
+  margin-block: -4px;
+  margin-inline-end: -4px;
 }
 
 .pb-item .pb-act button.pb-icon {
@@ -794,11 +802,12 @@
   .pb-item .pb-act {
     position: absolute;
     top: 6px;
-    right: 6px;
+    inset-inline-end: 6px;
     margin: 0;
-    padding-left: 24px;
-    border-radius: 0 var(--pb-r-control) var(--pb-r-control) 0;
-    background: linear-gradient(to right, transparent, var(--pb-surface2) 24px);
+    padding-inline-start: 24px;
+    border-start-end-radius: var(--pb-r-control);
+    border-end-end-radius: var(--pb-r-control);
+    background: linear-gradient(var(--pb-fade, to right), transparent, var(--pb-surface2) 24px);
     opacity: 0;
     transition: opacity 120ms;
   }
@@ -842,7 +851,7 @@
 }
 
 #pb-panel footer [data-do="clear"] {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 #pb-toasts {
@@ -878,7 +887,7 @@
   cursor: pointer;
   flex: none;
   white-space: nowrap;
-  margin-left: 4px;
+  margin-inline-start: 4px;
   padding: 5px 10px;
   border-radius: var(--pb-r-pill);
   background: var(--pb-accent);
@@ -1061,7 +1070,7 @@
 
 #pb-bar .pb-colours {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   bottom: calc(100% + 10px);
   display: flex;
   gap: 10px;
@@ -1117,7 +1126,7 @@
 @keyframes pb-slide {
   from {
     opacity: 0;
-    transform: translateX(16px);
+    transform: translateX(var(--pb-slide, 16px));
   }
 }
 

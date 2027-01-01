@@ -270,6 +270,7 @@ export function createFakeBackend(options: { version?: string; delay?: Delay; de
       return new Promise((resolve) => later(1200, () => resolve(null)))
     },
 
+    async setLanguage() {},
     async setCloseToTray(on: boolean) {
       set((now) => ({ window: { ...now.window, closeToTray: on } }))
     },

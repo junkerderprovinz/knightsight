@@ -30,14 +30,13 @@
   import { GLYPH_STYLES, applyGlyphs } from '@glimstone/core/glyphStyle'
   import { LABEL_MODES, setLabelMode } from '@glimstone/core/controls'
   import type { Glyph } from '../lib/glyphs'
-  import { LANGS, type Lang } from '../lib/i18n'
+  import type { Lang } from '../lib/i18n'
   import { GLYPH_STYLE_GLYPHS, LABEL_GLYPHS, LAYOUT_GLYPHS, LIGHT_GLYPHS, MOTION_GLYPHS, SHAPE_GLYPHS, THEME_GLYPHS, TONE_GLYPHS, glyph, resetGlyph } from '../lib/icons'
   import { lang, setLang, t, words } from '../lib/locale.svelte'
   import { applyTheme, look, persist, type Theme } from '../lib/look.svelte'
   import type { Key } from '../lib/strings'
 
   const rainbow = useRainbow()
-  const languages = LANGUAGES.filter((option) => LANGS.includes(option.value as Lang))
 
   // Leaf, storm, stone and disco are hidden until somebody finds them by
   // tapping. What was found stays on offer while this page is open.
@@ -96,7 +95,7 @@
 <Card title={t('look.title')} hueIndex={0}>
   <div class="rows">
     <FieldRow label={t('look.language')}>
-      <LanguagePicker value={lang()} {languages} width="hug" onChange={(code) => setLang(code as Lang)} />
+      <LanguagePicker value={lang()} languages={LANGUAGES} width="hug" onChange={(code) => setLang(code as Lang)} />
     </FieldRow>
     <FieldRow label={t('look.theme')}>
       <Selector

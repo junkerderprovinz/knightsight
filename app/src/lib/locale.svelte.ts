@@ -1,32 +1,52 @@
 import { componentText } from '@glimstone/core'
-import { LANGS, langOf, plural, translate, type Lang, type Params, type PluralKey } from './i18n'
-import type { Key } from './strings'
+import { LANGS, direction, langOf, loadLang, plural, translate, type Lang, type Params } from './i18n'
+import type { Key, PluralKey } from './strings'
 
 const STORED = 'knightsight-lang'
 
-function stored(): Lang | null {
+function known(value: string | null): Lang | null {
+  return LANGS.find((lang) => lang === value) ?? null
+}
+
+/** The language the person picked, if they ever did. */
+export function pickedLang(): Lang | null {
   try {
-    const value = localStorage.getItem(STORED)
-    return LANGS.includes(value as Lang) ? (value as Lang) : null
+    return known(localStorage.getItem(STORED))
   } catch {
     return null
   }
 }
 
-const current = $state({ lang: stored() ?? langOf(typeof navigator === 'undefined' ? [] : navigator.languages) })
+const current = $state<{ lang: Lang }>({ lang: 'en' })
+
+async function show(lang: Lang): Promise<void> {
+  await loadLang(lang)
+  current.lang = lang
+  document.documentElement.lang = lang
+  document.documentElement.dir = direction(lang)
+}
+
+/** Loads the picked or the system's language, before the first paint. */
+export function startLang(): Promise<void> {
+  // The panel, the bar and the note's card are pages of their own that share one storage.
+  addEventListener('storage', (event) => {
+    const next = event.key === STORED && known(event.newValue)
+    if (next) void show(next)
+  })
+  return show(pickedLang() ?? langOf(navigator.languages))
+}
 
 export function lang(): Lang {
   return current.lang
 }
 
-export function setLang(next: Lang): void {
-  current.lang = next
-  document.documentElement.lang = next
+export function setLang(next: Lang): Promise<void> {
   try {
     localStorage.setItem(STORED, next)
   } catch {
     // Without storage the choice lasts until the window closes.
   }
+  return show(next)
 }
 
 export function t(key: Key, params?: Params): string {

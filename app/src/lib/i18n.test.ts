@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { keyChord, langOf, plural, translate } from './i18n'
+import { LANGS, direction, keyChord, langOf, plural, translate } from './i18n'
 
 describe('langOf', () => {
   it('picks German for any German tag', () => {
@@ -7,9 +7,18 @@ describe('langOf', () => {
     expect(langOf(['DE'])).toBe('de')
   })
 
-  it('falls back to English for every other language', () => {
-    expect(langOf(['fr-FR', 'de'])).toBe('en')
+  it('takes the first language it speaks, English when it speaks none', () => {
+    expect(langOf(['cy', 'fr-FR', 'de'])).toBe('fr')
+    expect(langOf(['cy'])).toBe('en')
     expect(langOf([])).toBe('en')
+  })
+
+  it('finds a language under its other tags', () => {
+    expect(langOf(['nb-NO'])).toBe('no')
+    expect(langOf(['nn'])).toBe('no')
+    expect(langOf(['iw-IL'])).toBe('he')
+    expect(langOf(['in'])).toBe('id')
+    expect(langOf(['zh-Hant-TW'])).toBe('zh')
   })
 })
 
@@ -29,6 +38,12 @@ describe('plural', () => {
     expect(plural('en', 'status.sent', 1)).toBe('Sent 1 note. Your assistant can fetch it now.')
     expect(plural('de', 'status.sent', 4)).toBe('4 Notizen gesendet. Dein Assistent kann sie abholen.')
     expect(plural('en', 'note.drawing', 0)).toBe('Drawing, 0 strokes')
+  })
+})
+
+describe('direction', () => {
+  it('turns Arabic, Hebrew and Persian around', () => {
+    expect(LANGS.filter((lang) => direction(lang) === 'rtl')).toEqual(['ar', 'he', 'fa'])
   })
 })
 

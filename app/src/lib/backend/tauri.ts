@@ -66,6 +66,7 @@ export function createTauriBackend(invoke: Invoke, listen: Listen, win: WindowCo
 
     checkForUpdate: () => invoke<string | null>('check_for_update'),
 
+    setLanguage: (code: string) => call('set_language', { code }),
     setCloseToTray: (on: boolean) => call('set_close_to_tray', { on }),
     setMinimiseToTray: (on: boolean) => call('set_minimise_to_tray', { on }),
     minimise: () => call('minimise'),

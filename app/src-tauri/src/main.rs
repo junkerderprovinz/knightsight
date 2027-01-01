@@ -95,6 +95,12 @@ async fn set_minimise_to_tray(shell: Shared<'_>, on: bool) -> Done {
     Ok(())
 }
 
+#[tauri::command]
+async fn set_language(shell: Shared<'_>, code: String) -> Done {
+    shell.set_language(&code);
+    Ok(())
+}
+
 /// The page's own minimise button.
 #[tauri::command]
 async fn minimise(window: Window, shell: Shared<'_>) -> Done {
@@ -331,6 +337,7 @@ fn main() -> ExitCode {
             set_tool,
             set_bar_colour,
             set_pen_width,
+            set_language,
             set_close_to_tray,
             set_minimise_to_tray,
             minimise,

@@ -7,6 +7,7 @@ use std::sync::mpsc::Sender;
 
 use dispatch2::DispatchQueue;
 use knightsight_app_core::DeskEvent;
+use knightsight_app_core::lang::Lang;
 use knightsight_tisch::{Desk, Picture, View};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -17,7 +18,6 @@ use objc2_foundation::{NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize
 use objc2_quartz_core::kCAGravityResizeAspect;
 use tauri::WebviewWindow;
 
-use super::Platform;
 use crate::platform::place::Place;
 
 thread_local! {
@@ -200,7 +200,7 @@ fn open(desk: &Desk, tell: Sender<DeskEvent>, main: MainThreadMarker) -> (Retain
     let style = NSWindowStyleMask::Titled | NSWindowStyleMask::Closable | NSWindowStyleMask::Miniaturizable | NSWindowStyleMask::Resizable;
     let window = unsafe { NSWindow::initWithContentRect_styleMask_backing_defer(main.alloc(), area, style, NSBackingStoreType::Buffered, false) };
     unsafe { window.setReleasedWhenClosed(false) };
-    window.setTitle(&NSString::from_str(Platform::lang().desk_title()));
+    window.setTitle(&NSString::from_str(Lang::spoken().desk_title()));
     window.setContentMinSize(NSSize::new(320.0, 200.0));
     window.setContentView(Some(&screen));
     window.setDelegate(Some(ProtocolObject::from_ref(&*screen)));

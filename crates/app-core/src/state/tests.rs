@@ -269,6 +269,15 @@ fn where_the_window_goes_outlasts_a_restart() {
 }
 
 #[test]
+fn the_picked_language_outlasts_a_restart() {
+    let folder = Folder::new();
+    let mut app = App::open("1.2.0", Desk::Absent, folder.path().to_owned());
+    assert_eq!(app.language(), None);
+    app.set_language("ja");
+    assert_eq!(App::open("1.2.0", Desk::Absent, folder.path().to_owned()).language(), Some(Lang::Ja));
+}
+
+#[test]
 fn without_a_tray_the_window_never_goes_there() {
     let mut app = App::new("1.2.0", Desk::Absent);
     app.set_minimise_to_tray(true);

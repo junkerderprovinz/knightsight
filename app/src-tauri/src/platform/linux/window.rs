@@ -17,11 +17,11 @@ use gtk::gdk_pixbuf::Pixbuf;
 use gtk::glib::{self, ControlFlow, Propagation};
 use gtk::prelude::*;
 use knightsight_app_core::DeskEvent;
+use knightsight_app_core::lang::Lang;
 use knightsight_tisch::setup::Size;
 use knightsight_tisch::{Desk, View};
 use tauri::WebviewWindow;
 
-use super::Platform;
 use crate::platform::place::Place;
 
 /// The time between two pictures while something moves on the desk.
@@ -76,7 +76,7 @@ fn open(desk: &Desk, tell: &Sender<DeskEvent>, icon: Option<Pixbuf>) -> io::Resu
     follow(desk.view()?, Arc::clone(&feed));
 
     let window = gtk::Window::new(gtk::WindowType::Toplevel);
-    window.set_title(Platform::lang().desk_title());
+    window.set_title(Lang::spoken().desk_title());
     window.set_icon(icon.as_ref());
     window.set_default_size(size.width as i32, size.height as i32);
     let area = gtk::DrawingArea::new();

@@ -78,6 +78,8 @@ struct Settings {
     close_to_tray: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     minimise_to_tray: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
 }
 
 pub struct App {
@@ -409,6 +411,16 @@ impl App {
     pub fn set_minimise_to_tray(&mut self, on: bool) {
         self.settings.minimise_to_tray = Some(on);
         self.store_settings();
+    }
+
+    pub fn set_language(&mut self, code: &str) {
+        self.settings.language = Some(Lang::of(code).code().to_owned());
+        self.store_settings();
+    }
+
+    /// The language picked in the panel, `None` while it follows the system's.
+    pub fn language(&self) -> Option<Lang> {
+        self.settings.language.as_deref().map(Lang::of)
     }
 
     pub fn closes_to_tray(&self) -> bool {

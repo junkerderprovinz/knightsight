@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Button, Card, Selector } from '@glimstone/svelte'
+  import { LANGUAGES } from '@glimstone/core'
+  import { Button, Card, LanguagePicker } from '@glimstone/svelte'
   import type { FakeBackend, Scenario } from '../lib/backend/fake'
   import type { Backend, ErrorCode, Snapshot } from '../lib/backend/types'
   import type { Lang } from '../lib/i18n'
@@ -30,15 +31,7 @@
   <aside class="preview-side">
     <Card title={t('preview.title')} hint={t('preview.hint')}>
       <div class="preview-controls">
-        <Selector
-          items={[
-            { id: 'en', label: 'English' },
-            { id: 'de', label: 'Deutsch' },
-          ]}
-          value={lang()}
-          label={t('preview.language')}
-          onChange={(next) => setLang(next as Lang)}
-        />
+        <LanguagePicker value={lang()} languages={LANGUAGES} width="hug" onChange={(next) => setLang(next as Lang)} />
         {#each GROUPS as group (group.title)}
           <section class="preview-group">
             <h3 class="preview-group-title">{t(group.title)}</h3>

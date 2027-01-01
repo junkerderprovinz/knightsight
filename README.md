@@ -119,7 +119,7 @@ The app and the quests in these pictures are made up.
 - **One shortcut to stop.** Ctrl+Alt+Shift+X ends the share at once, and so does Stop in the tray menu. Closing the panel tucks it into the tray, so the share and your notes stay until you quit from there. If you'd rather have the X quit KnightSight, or have minimizing go to the tray too, change it in the settings under General.
 - **Minimized is fine.** When your assistant asks for a minimized window, it comes back behind your other windows without taking the focus, so you keep working where you are.
 - **One thing stays out of reach.** A window running as administrator takes no input from KnightSight.
-- **Small and quiet.** One EXE on Windows, one app on macOS, a zip or a Flatpak on Linux. It speaks English, or German when your system does.
+- **Small and quiet.** One EXE on Windows, one app on macOS, a zip or a Flatpak on Linux. It speaks 42 languages and starts in the one your system uses. You can pick another in the settings under Look.
 
 ### On macOS and Linux
 

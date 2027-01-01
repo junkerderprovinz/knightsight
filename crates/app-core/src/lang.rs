@@ -1,156 +1,195 @@
 //! The words the core says itself, outside the page: the label over the frame, the pinboard's
 //! hints, the tray menu, the own desk's password prompt, the names of a region or a screen and
-//! the saved notes page. They follow the language of the person's Windows and match the page's
-//! own strings.
+//! the saved notes page. They follow the language picked in the panel, the system's until then,
+//! and match the page's own strings.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use knightsight_overlay::Words;
 
 use crate::keys::Hotkey;
 use crate::snapshot::Action;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Lang {
-    #[default]
-    En,
-    De,
+type Table = HashMap<String, String>;
+
+macro_rules! languages {
+    ($($name:ident $code:literal),+ $(,)?) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum Lang {
+            $($name),+
+        }
+
+        impl Lang {
+            pub const ALL: &[Lang] = &[$(Lang::$name),+];
+            const CODES: &[&str] = &[$($code),+];
+            const SOURCES: &[&str] = &[$(include_str!(concat!("../locales/", $code, ".json"))),+];
+        }
+
+        static TABLES: [OnceLock<Table>; Lang::ALL.len()] = [const { OnceLock::new() }; Lang::ALL.len()];
+    };
 }
 
+languages! {
+    En "en", De "de", Fr "fr", Es "es", It "it", Pt "pt", Nl "nl", Pl "pl", Ru "ru", Uk "uk", Cs "cs",
+    Sv "sv", Da "da", Fi "fi", No "no", Tr "tr", El "el", Hu "hu", Ro "ro", Ja "ja", Ko "ko", Zh "zh",
+    Ar "ar", He "he", Th "th", Vi "vi", Bg "bg", Sk "sk", Sl "sl", Hr "hr", Sr "sr", Lt "lt", Lv "lv",
+    Et "et", Is "is", Ca "ca", Gl "gl", Eu "eu", Id "id", Ms "ms", Hi "hi", Fa "fa",
+}
+
+/// The place in `Lang::ALL` of the language everything is said in.
+static SPOKEN: AtomicUsize = AtomicUsize::new(0);
+
 impl Lang {
-    /// The language for a tag such as de-AT, English for anything but German.
+    /// The language for a tag such as de-AT or pt_BR.UTF-8, English for one without a table.
     pub fn of(tag: &str) -> Lang {
-        if tag.get(..2).is_some_and(|two| two.eq_ignore_ascii_case("de")) { Lang::De } else { Lang::En }
+        let code = tag.split(['-', '_', '.', '@']).next().unwrap_or_default().to_ascii_lowercase();
+        let code = match code.as_str() {
+            "nb" | "nn" => "no",
+            "iw" => "he",
+            "in" => "id",
+            other => other,
+        };
+        Lang::CODES.iter().position(|known| *known == code).map_or(Lang::En, |at| Lang::ALL[at])
     }
 
-    pub(crate) fn say<'a>(self, english: &'a str, deutsch: &'a str) -> &'a str {
-        match self {
-            Lang::En => english,
-            Lang::De => deutsch,
-        }
+    /// The language the app speaks, English until `speak` is called.
+    pub fn spoken() -> Lang {
+        Lang::ALL[SPOKEN.load(Ordering::Relaxed)]
+    }
+
+    pub fn speak(self) {
+        SPOKEN.store(self as usize, Ordering::Relaxed);
     }
 
     pub fn code(self) -> &'static str {
-        self.say("en", "de")
+        Lang::CODES[self as usize]
+    }
+
+    pub fn right_to_left(self) -> bool {
+        matches!(self, Lang::Ar | Lang::He | Lang::Fa)
+    }
+
+    pub(crate) fn word(self, key: &str) -> &'static str {
+        let table = TABLES[self as usize].get_or_init(|| {
+            serde_json::from_str(Lang::SOURCES[self as usize]).expect("a locale is a flat table of strings")
+        });
+        &table[key]
+    }
+
+    /// A text with its `{placeholders}` filled in.
+    pub(crate) fn fill(self, key: &str, values: &[(&str, &str)]) -> String {
+        values.iter().fold(self.word(key).to_owned(), |text, (name, value)| text.replace(&format!("{{{name}}}"), value))
     }
 
     /// The name the save dialog suggests for the notes page.
     pub fn file_name(self) -> &'static str {
-        self.say("knightsight-notes.html", "knightsight-notizen.html")
+        self.word("file.name")
     }
 
     /// What the save dialog calls the notes page.
     pub fn file_kind(self) -> &'static str {
-        self.say("Pinboard notes", "Pinnwand-Notizen")
+        self.word("file.kind")
     }
 
     pub fn region(self, width: i32, height: i32) -> String {
-        format!("{} {width} x {height}", self.say("Region", "Bereich"))
+        self.fill("pick.regionTitle", &[("width", &width.to_string()), ("height", &height.to_string())])
     }
 
     pub fn screen(self, number: usize, width: i32, height: i32) -> String {
-        format!("{} {number} ({width} x {height})", self.say("Screen", "Bildschirm"))
+        self.fill(
+            "pick.screenTitle",
+            &[("number", &number.to_string()), ("width", &width.to_string()), ("height", &height.to_string())],
+        )
     }
 
     /// What each screen shows while the person picks one.
     pub fn screen_hint(self) -> &'static str {
-        self.say("Click to share this screen", "Klick, um diesen Bildschirm freizugeben")
+        self.word("pick.screenHint")
     }
 
     /// The label over the frame while the assistant works.
     pub fn doing(self, action: &Action) -> String {
-        let label = match action {
-            Action::Look => self.say("Taking a screenshot", "Macht gerade einen Screenshot"),
-            Action::Click => self.say("Clicking", "Klickt gerade"),
-            Action::RightClick => self.say("Right-clicking", "Klickt gerade mit rechts"),
-            Action::DoubleClick => self.say("Double-clicking", "Doppelklickt gerade"),
-            Action::Scroll => self.say("Scrolling", "Scrollt gerade"),
-            Action::Type => self.say("Typing", "Tippt gerade"),
-            Action::Key { keys } if keys.is_empty() => self.say("Pressing a key", "Drückt gerade eine Taste"),
+        let key = match action {
+            Action::Look => "action.look",
+            Action::Click => "action.click",
+            Action::RightClick => "action.rightClick",
+            Action::DoubleClick => "action.doubleClick",
+            Action::Scroll => "action.scroll",
+            Action::Type => "action.type",
+            Action::Key { keys } if keys.is_empty() => "action.key",
             Action::Key { keys } => {
                 let keys: Vec<String> = keys.iter().map(|key| self.key(key)).collect();
-                return format!("{} {}", self.say("Pressing", "Drückt gerade"), keys.join("+"));
+                return self.fill("action.keys", &[("keys", &keys.join("+"))]);
             }
         };
-        label.to_owned()
+        self.word(key).to_owned()
     }
 
     fn key(self, key: &str) -> String {
         let key = key.trim().to_lowercase();
-        let named = match (self, key.as_str()) {
-            (Lang::De, "ctrl" | "control" | "strg") => "Strg",
-            (Lang::De, "shift") => "Umschalt",
-            (Lang::De, "pageup") => "Bild auf",
-            (Lang::De, "pagedown") => "Bild ab",
-            (Lang::De, "backspace") => "Rücktaste",
-            (Lang::De, "delete" | "del") => "Entf",
-            (Lang::En, "control" | "strg") => "Ctrl",
-            (Lang::En, "pageup") => "Page Up",
-            (Lang::En, "pagedown") => "Page Down",
-            (_, "escape") => "Esc",
+        let known = match key.as_str() {
+            "escape" => return "Esc".to_owned(),
+            "ctrl" | "control" | "strg" => "key.ctrl",
+            "shift" => "key.shift",
+            "enter" => "key.enter",
+            "space" => "key.space",
+            "pageup" => "key.pageup",
+            "pagedown" => "key.pagedown",
+            "backspace" => "key.backspace",
+            "delete" | "del" => "key.delete",
             _ => {
                 let mut chars = key.chars();
                 return chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default();
             }
         };
-        named.to_owned()
+        self.word(known).to_owned()
     }
 
     /// The pinboard surface's hints.
     pub fn words(self) -> Words {
         Words {
-            walk_up: self.say("Scroll up or press ↑ for the part around it", "Nach oben scrollen oder ↑ drücken für den Teil drumherum").to_owned(),
-            no_parts: self
-                .say(
-                    "This window shows no elements here. Drag a box instead, just like with Area (B).",
-                    "Dieses Fenster zeigt hier keine Elemente. Zieh einfach ein Rechteck auf, wie mit Bereich (B).",
-                )
-                .to_owned(),
-            quotes: match self {
-                Lang::En => ("\"".to_owned(), "\"".to_owned()),
-                Lang::De => ("„".to_owned(), "“".to_owned()),
-            },
-            window: self.say("Pinboard", "Pinnwand").to_owned(),
+            walk_up: self.word("pinboard.walkUp").to_owned(),
+            no_parts: self.word("pinboard.noParts").to_owned(),
+            quotes: (self.word("pinboard.openQuote").to_owned(), self.word("pinboard.closeQuote").to_owned()),
+            window: self.word("pinboard.title").to_owned(),
         }
     }
 
     pub fn tray_show(self) -> &'static str {
-        self.say("Show KnightSight", "KnightSight zeigen")
+        self.word("tray.show")
     }
 
     pub fn tray_stop(self) -> &'static str {
-        self.say("Stop sharing", "Freigabe beenden")
+        self.word("share.stop")
     }
 
     /// What the desktop lists a global shortcut as, where it asks the person to allow it.
     pub fn shortcut(self, key: Hotkey) -> &'static str {
         match key {
             Hotkey::StopShare => self.tray_stop(),
-            Hotkey::Pinboard => self.say("Pinboard", "Pinnwand"),
+            Hotkey::Pinboard => self.word("pinboard.title"),
         }
     }
 
     pub fn tray_quit(self) -> &'static str {
-        self.say("Quit", "Beenden")
+        self.word("tray.quit")
     }
 
     /// Heads the password prompt of the own desk and its window.
     pub fn desk_title(self) -> &'static str {
-        self.say("KnightSight: Own desk", "KnightSight: Eigener Desktop")
+        self.word("desk.windowTitle")
     }
 
     /// Asked in the Windows prompt that opens the own desk.
     pub fn desk_password(self) -> &'static str {
-        self.say(
-            "Please enter the password of your Windows account. Your PIN won't work here, and the password isn't stored.",
-            "Gib bitte das Passwort deines Windows-Kontos ein. Die PIN geht hier nicht, und das Passwort wird nicht gespeichert.",
-        )
+        self.word("desk.password")
     }
 
     /// Asked when Windows lacks the runtime the panel's window is drawn with.
     pub fn no_webview(self) -> &'static str {
-        self.say(
-            "KnightSight needs Microsoft Edge WebView2 to show its window, but it is missing here. It usually comes with Windows 10 and 11, and Microsoft offers it as a free download. Open the download page?",
-            "KnightSight braucht Microsoft Edge WebView2 für sein Fenster, und das fehlt hier. Normalerweise ist es bei Windows 10 und 11 dabei, und Microsoft bietet es kostenlos zum Download an. Downloadseite öffnen?",
-        )
+        self.word("start.noWebView")
     }
 }
 
@@ -163,7 +202,52 @@ mod tests {
         assert_eq!(Lang::of("de-AT"), Lang::De);
         assert_eq!(Lang::of("DE"), Lang::De);
         assert_eq!(Lang::of("en-GB"), Lang::En);
-        assert_eq!(Lang::of(""), Lang::En);
+        assert_eq!(Lang::of("pt_BR.UTF-8"), Lang::Pt);
+        assert_eq!(Lang::of("zh-Hans-CN"), Lang::Zh);
+        for tag in ["", "C.UTF-8", "POSIX", "xx-YY", "\u{e4}"] {
+            assert_eq!(Lang::of(tag), Lang::En);
+        }
+    }
+
+    #[test]
+    fn a_language_is_found_under_its_other_tags() {
+        assert_eq!(Lang::of("nb-NO"), Lang::No);
+        assert_eq!(Lang::of("nn"), Lang::No);
+        assert_eq!(Lang::of("iw-IL"), Lang::He);
+        assert_eq!(Lang::of("in"), Lang::Id);
+    }
+
+    #[test]
+    fn every_language_is_found_by_its_own_code() {
+        assert_eq!(Lang::ALL.len(), 42);
+        for &lang in Lang::ALL {
+            assert_eq!(Lang::of(lang.code()), lang);
+        }
+    }
+
+    #[test]
+    fn every_language_has_every_text_with_its_placeholders() {
+        let table = |lang: Lang| serde_json::from_str::<Table>(Lang::SOURCES[lang as usize]).unwrap();
+        let english = table(Lang::En);
+        for &lang in Lang::ALL {
+            let words = table(lang);
+            assert_eq!(words.len(), english.len(), "{lang:?}");
+            for (key, text) in &english {
+                let translated = words.get(key).unwrap_or_else(|| panic!("{lang:?} lacks {key}"));
+                for part in text.split('{').skip(1) {
+                    let name = part.split('}').next().unwrap();
+                    assert!(translated.contains(&format!("{{{name}}}")), "{lang:?} {key}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_saved_page_gets_a_name_every_file_system_takes() {
+        for &lang in Lang::ALL {
+            let name = lang.file_name().strip_suffix(".html").unwrap();
+            assert!(name.chars().all(|c| c.is_ascii_lowercase() || c == '-'), "{lang:?} {name}");
+        }
     }
 
     #[test]
@@ -184,10 +268,10 @@ mod tests {
     }
 
     #[test]
-    fn the_password_prompt_rules_out_the_pin_in_both_languages() {
-        for lang in [Lang::En, Lang::De] {
-            assert!(lang.desk_password().contains("PIN"));
-            assert!(lang.desk_password().contains("Windows"));
+    fn the_password_prompt_rules_out_the_pin_in_every_language() {
+        for &lang in Lang::ALL {
+            assert!(lang.desk_password().contains("PIN"), "{lang:?}");
+            assert!(lang.desk_password().contains("Windows"), "{lang:?}");
         }
     }
 

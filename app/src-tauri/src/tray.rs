@@ -3,27 +3,40 @@
 use std::sync::Arc;
 use std::thread;
 
+use knightsight_app_core::lang::Lang;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Window};
+use tauri::{AppHandle, Manager, Window, Wry};
 
 use crate::shell::Shell;
 
+const ICON: &str = "main";
 const SHOW: &str = "show";
 const STOP: &str = "stop";
 const QUIT: &str = "quit";
 
-pub fn build(handle: &AppHandle, shell: &Arc<Shell>) -> tauri::Result<()> {
-    let lang = shell.lang();
-    let menu = Menu::with_items(
+fn menu(handle: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let lang = Lang::spoken();
+    Menu::with_items(
         handle,
         &[
             &MenuItem::with_id(handle, SHOW, lang.tray_show(), true, None::<&str>)?,
             &MenuItem::with_id(handle, STOP, lang.tray_stop(), true, None::<&str>)?,
             &MenuItem::with_id(handle, QUIT, lang.tray_quit(), true, None::<&str>)?,
         ],
-    )?;
-    let mut tray = TrayIconBuilder::with_id("main").tooltip("KnightSight").menu(&menu).show_menu_on_left_click(false);
+    )
+}
+
+/// Puts the menu into the language the app speaks.
+pub fn translate(handle: &AppHandle) -> tauri::Result<()> {
+    match handle.tray_by_id(ICON) {
+        Some(tray) => tray.set_menu(Some(menu(handle)?)),
+        None => Ok(()),
+    }
+}
+
+pub fn build(handle: &AppHandle, shell: &Arc<Shell>) -> tauri::Result<()> {
+    let mut tray = TrayIconBuilder::with_id(ICON).tooltip("KnightSight").menu(&menu(handle)?).show_menu_on_left_click(false);
     if let Some(icon) = handle.default_window_icon() {
         tray = tray.icon(icon.clone());
     }

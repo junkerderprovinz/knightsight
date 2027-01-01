@@ -25,7 +25,7 @@ use knightsight_protocol::Reply;
 use knightsight_tisch::Options;
 use tauri::WebviewWindow;
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, WPARAM};
-use windows::Win32::Globalization::GetUserDefaultUILanguage;
+use windows::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW};
 use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{HOT_KEY_MODIFIERS, RegisterHotKey, UnregisterHotKey};
@@ -35,7 +35,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
-const LANG_GERMAN: u16 = 0x07;
+/// The longest name Windows gives a locale.
+const LOCALE_NAME: usize = 85;
 
 const WEBVIEW2_DOWNLOAD: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
 
@@ -83,7 +84,9 @@ impl Platform {
     }
 
     pub fn lang() -> Lang {
-        if unsafe { GetUserDefaultUILanguage() } & 0x3ff == LANG_GERMAN { Lang::De } else { Lang::En }
+        let mut name = [0u16; LOCALE_NAME];
+        let length = unsafe { LCIDToLocaleName(u32::from(GetUserDefaultUILanguage()), Some(&mut name), 0) };
+        Lang::of(&String::from_utf16_lossy(&name[..usize::try_from(length).unwrap_or_default()]))
     }
 
     /// Where 1.x kept its notes and rounds, so they carry over.
@@ -222,7 +225,7 @@ impl Platform {
     /// Asks for the Windows password and connects the child session. The iterator waits for
     /// what becomes of it.
     pub fn open_desk(&self, owner: &WebviewWindow) -> Option<impl Iterator<Item = DeskEvent> + Send + use<>> {
-        let lang = Self::lang();
+        let lang = Lang::spoken();
         let options = Options { caption: lang.desk_title().into(), message: lang.desk_password().into(), ..Options::default() };
         let events = self.lock_desk().open(hwnd(owner), options).ok()?;
         Some(events.into_iter().filter_map(|event| DeskEvent::of(&event)))
