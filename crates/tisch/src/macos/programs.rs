@@ -64,16 +64,21 @@ impl Now {
 
     /// Lets the person's program keep the front when one on the desk has taken it.
     fn front(&mut self) {
-        if self.taken_by(macos::front_pid()) {
+        let active = NSWorkspace::sharedWorkspace().frontmostApplication().map_or(0, |app| app.processIdentifier());
+        if self.taken_by(macos::front_pid(), active) {
             macos::activate(self.persons);
         }
     }
 
-    /// Whether the program in front is one on the desk. Any other becomes the person's. Nobody is
-    /// in front while the front changes hands, which leaves the person's program as it was.
-    fn taken_by(&mut self, front: i32) -> bool {
+    /// Whether the program in front is one on the desk. Any other becomes the person's.
+    /// Accessibility names nobody while the front changes hands, and no notice follows once it
+    /// does. The workspace's active program tells then, but it may be the login window.
+    fn taken_by(&mut self, front: i32, active: i32) -> bool {
+        if front == 0 {
+            return self.has(active);
+        }
         let taken = self.has(front);
-        if !taken && !self.starting && front > 0 && front != self.persons {
+        if !taken && !self.starting && front != self.persons {
             self.before = self.persons;
             self.persons = front;
         }
@@ -347,18 +352,26 @@ mod tests {
     #[test]
     fn the_persons_program_is_remembered_while_nobody_is_in_front() {
         let mut now = now(&[5]);
-        assert!(!now.taken_by(7));
-        assert!(!now.taken_by(0));
-        assert!(now.taken_by(5));
+        assert!(!now.taken_by(7, 7));
+        assert!(!now.taken_by(0, 9));
+        assert!(now.taken_by(5, 5));
+        assert_eq!(now.persons, 7);
+    }
+
+    #[test]
+    fn a_program_on_the_desk_is_noticed_in_front_before_accessibility_names_it() {
+        let mut now = now(&[5]);
+        assert!(!now.taken_by(7, 7));
+        assert!(now.taken_by(0, 5));
         assert_eq!(now.persons, 7);
     }
 
     #[test]
     fn a_program_taken_in_late_gives_the_front_back_to_the_persons() {
         let mut now = now(&[]);
-        now.taken_by(7);
-        now.taken_by(5);
-        now.taken_by(5);
+        now.taken_by(7, 7);
+        now.taken_by(5, 5);
+        now.taken_by(5, 5);
         now.add(5, PathBuf::new());
         assert_eq!(now.persons, 7);
     }
