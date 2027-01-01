@@ -1,26 +1,22 @@
 //! The person's way onto the desk: its picture as it changes, and their mouse and keyboard.
 
-use std::sync::{Mutex, PoisonError, mpsc};
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
 
-use block2::RcBlock;
 use dispatch2::DispatchQueue;
-use knightsight_desk::macos::Hands;
+use knightsight_desk::macos::{self, Hands};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{AllocAnyThread, DefinedClass, define_class, msg_send};
 use objc2_core_graphics::CGEvent;
 use objc2_core_media::CMSampleBuffer;
 use objc2_core_video::CVPixelBufferGetIOSurface;
-use objc2_foundation::{NSArray, NSError, NSObject, NSObjectProtocol};
+use objc2_foundation::{NSArray, NSObject, NSObjectProtocol};
 use objc2_io_surface::IOSurfaceRef;
-use objc2_screen_capture_kit::{SCContentFilter, SCShareableContent, SCStream, SCStreamConfiguration, SCStreamOutput, SCStreamOutputType};
+use objc2_screen_capture_kit::{SCContentFilter, SCStream, SCStreamConfiguration, SCStreamOutput, SCStreamOutputType};
 
 use crate::setup::Size;
 
 pub type Picture = IOSurfaceRef;
-
-const WAIT: Duration = Duration::from_secs(3);
 
 pub struct View {
     stream: Option<Stream>,
@@ -80,13 +76,7 @@ define_class!(
 );
 
 fn follow(display: u32, show: Show) -> Option<Stream> {
-    let (found, wait) = mpsc::channel();
-    let handler = RcBlock::new(move |content: *mut SCShareableContent, _: *mut NSError| {
-        let _ = found.send(unsafe { Retained::retain(content) });
-    });
-    unsafe { SCShareableContent::getShareableContentWithCompletionHandler(&handler) };
-    let content = wait.recv_timeout(WAIT).ok().flatten()?;
-    let screen = unsafe { content.displays() }.iter().find(|screen| unsafe { screen.displayID() } == display)?;
+    let (_, screen) = macos::screen(display).ok()?;
     let Size { width, height } = Size::default();
     unsafe {
         let filter = SCContentFilter::initWithDisplay_excludingWindows(SCContentFilter::alloc(), &screen, &NSArray::new());

@@ -4,15 +4,16 @@
 //! server's own picture instead.
 
 use std::ffi::c_void;
-use std::sync::mpsc;
-use std::time::Duration;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyClass;
 use objc2::AllocAnyThread;
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
-use objc2_core_graphics::{CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo, CGInterpolationQuality, CGWindowImageOption, CGWindowListOption};
+use objc2_core_graphics::{CGBitmapContextCreate, CGColorSpace, CGContext, CGDirectDisplayID, CGImage, CGImageAlphaInfo, CGInterpolationQuality, CGWindowImageOption, CGWindowListOption};
 use objc2_foundation::{NSArray, NSError};
 use objc2_screen_capture_kit::{SCContentFilter, SCDisplay, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow};
 
@@ -21,7 +22,8 @@ use super::windows::{self, cg_rect, display_bounds, display_for, own_pid};
 use crate::geometry::Rect;
 use crate::{Refusal, Shot};
 
-const WAIT: Duration = Duration::from_secs(3);
+/// How long the system may take to answer. A busy Mac needs several seconds.
+const WAIT: Duration = Duration::from_secs(10);
 
 /// Whether this macOS takes single pictures through ScreenCaptureKit, which it does from 14 on.
 pub fn has_screenshots() -> bool {
@@ -41,13 +43,12 @@ pub fn window(shared: &WindowInfo, popups: &[u32], density: f64) -> Result<Shot,
         let image = image.ok_or_else(cannot)?;
         return lay(&image, area, area, density);
     }
-    let content = shareable()?;
+    let (content, display) = screen(display_for(area))?;
     let windows = unsafe { content.windows() };
     let included: Vec<Retained<SCWindow>> = windows.iter().filter(|w| unsafe { w.windowID() } == shared.id || popups.contains(&unsafe { w.windowID() })).collect();
     if !included.iter().any(|w| unsafe { w.windowID() } == shared.id) {
         return Err(Refusal::new("The shared window cannot be captured right now."));
     }
-    let display = display(&content, area)?;
     let filter = unsafe { SCContentFilter::initWithDisplay_includingWindows(SCContentFilter::alloc(), &display, &NSArray::from_retained_slice(&included)) };
     grab(&filter, &display, area, density)
 }
@@ -60,10 +61,9 @@ pub fn region(area: Rect, density: f64) -> Result<Shot, Refusal> {
         let image = image.ok_or_else(cannot)?;
         return lay(&image, area, area, density);
     }
-    let content = shareable()?;
+    let (content, display) = screen(display_for(area))?;
     let windows = unsafe { content.windows() };
     let own: Vec<Retained<SCWindow>> = windows.iter().filter(|w| unsafe { w.owningApplication() }.is_some_and(|app| unsafe { app.processID() } == own_pid())).collect();
-    let display = display(&content, area)?;
     let filter = unsafe { SCContentFilter::initWithDisplay_excludingWindows(SCContentFilter::alloc(), &display, &NSArray::from_retained_slice(&own)) };
     grab(&filter, &display, area, density)
 }
@@ -74,12 +74,28 @@ fn shareable() -> Result<Retained<SCShareableContent>, Refusal> {
         let _ = found.send(unsafe { Retained::retain(content) });
     });
     unsafe { SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, true, &handler) };
-    wait.recv_timeout(WAIT).ok().flatten().ok_or_else(|| Refusal::new("KnightSight is not allowed to record the screen yet. The person at the Mac can turn it on in System Settings under Privacy & Security, Screen Recording."))
+    allowed(wait.recv_timeout(WAIT))
 }
 
-fn display(content: &SCShareableContent, area: Rect) -> Result<Retained<SCDisplay>, Refusal> {
-    let id = display_for(area);
-    unsafe { content.displays() }.iter().find(|d| unsafe { d.displayID() } == id).ok_or_else(|| Refusal::new("The share lies on no screen right now."))
+/// The system answers with nothing when KnightSight may not record the screen.
+fn allowed<T>(answer: Result<Option<T>, RecvTimeoutError>) -> Result<T, Refusal> {
+    answer.map_err(|_| cannot())?.ok_or_else(|| Refusal::new("KnightSight is not allowed to record the screen yet. The person at the Mac can turn it on in System Settings under Privacy & Security, Screen Recording."))
+}
+
+/// What can be captured, and this display in it. A display that was just added takes a moment to
+/// be listed.
+pub fn screen(id: CGDirectDisplayID) -> Result<(Retained<SCShareableContent>, Retained<SCDisplay>), Refusal> {
+    let until = Instant::now() + WAIT;
+    loop {
+        let content = shareable()?;
+        if let Some(display) = unsafe { content.displays() }.iter().find(|d| unsafe { d.displayID() } == id) {
+            return Ok((content, display));
+        }
+        if Instant::now() > until {
+            return Err(Refusal::new("The share lies on no screen right now."));
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 
 /// Takes the part of the area that lies on the display. Whatever reaches onto another display
@@ -127,4 +143,16 @@ fn lay(image: &CGImage, area: Rect, visible: Rect, density: f64) -> Result<Shot,
     drop(context);
     let pixels = rgba.as_chunks::<4>().0.iter().flat_map(|&[r, g, b, _]| [r, g, b]).collect();
     Ok(Shot { width: width as u32, height: height as u32, pixels })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slow_answer_is_not_taken_for_a_missing_permission() {
+        assert_eq!(allowed::<()>(Err(RecvTimeoutError::Timeout)), Err(cannot()));
+        assert!(allowed::<()>(Ok(None)).unwrap_err().to_string().contains("not allowed to record the screen"));
+        assert_eq!(allowed(Ok(Some(1))), Ok(1));
+    }
 }

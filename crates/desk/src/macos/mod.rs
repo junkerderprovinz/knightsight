@@ -34,7 +34,7 @@ pub use alone::{Alone, Programs};
 #[cfg(target_os = "macos")]
 pub use ax::{Placing, activate, front_pid, place, surface};
 #[cfg(target_os = "macos")]
-pub use capture::has_screenshots;
+pub use capture::{has_screenshots, screen};
 #[cfg(target_os = "macos")]
 pub use desk::{MacDesk, Window, allowed_input, allowed_screen, ask_for_input, ask_for_screen, density_at, open_windows, raise, screens, window_at};
 #[cfg(target_os = "macos")]
