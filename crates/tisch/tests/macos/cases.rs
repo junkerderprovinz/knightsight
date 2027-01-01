@@ -67,6 +67,8 @@ fn target() -> &'static (PathBuf, PathBuf) {
         let source = concat!(env!("CARGO_MANIFEST_DIR"), "/../desk/tests/macos/Target.swift");
         let program = env::temp_dir().join("KnightSightPerson");
         let app = env::temp_dir().join("KnightSightTarget.app");
+        // macOS refuses to start a program written over one it has run before.
+        let _ = fs::remove_dir_all(&app);
         fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
         fs::write(app.join("Contents/Info.plist"), INFO).unwrap();
         assert!(Command::new("swiftc").args(["-O", "-o"]).arg(&program).arg(source).status().expect("swiftc runs").success());
