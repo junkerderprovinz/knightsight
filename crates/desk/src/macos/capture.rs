@@ -4,7 +4,7 @@
 //! server's own picture instead.
 
 use std::ffi::c_void;
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -15,8 +15,9 @@ use objc2::AllocAnyThread;
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGBitmapContextCreate, CGColorSpace, CGContext, CGDirectDisplayID, CGImage, CGImageAlphaInfo, CGInterpolationQuality, CGWindowImageOption, CGWindowListOption};
 use objc2_foundation::{NSArray, NSError};
-use objc2_screen_capture_kit::{SCContentFilter, SCDisplay, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow};
+use objc2_screen_capture_kit::{SCContentFilter, SCDisplay, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCStreamErrorCode, SCWindow};
 
+use super::desk::NO_SCREEN;
 use super::rules::WindowInfo;
 use super::windows::{self, cg_rect, display_bounds, display_for, own_pid};
 use crate::geometry::Rect;
@@ -70,16 +71,15 @@ pub fn region(area: Rect, density: f64) -> Result<Shot, Refusal> {
 
 fn shareable() -> Result<Retained<SCShareableContent>, Refusal> {
     let (found, wait) = mpsc::channel();
-    let handler = RcBlock::new(move |content: *mut SCShareableContent, _: *mut NSError| {
-        let _ = found.send(unsafe { Retained::retain(content) });
+    let handler = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
+        let _ = found.send(unsafe { Retained::retain(content) }.ok_or_else(|| unsafe { error.as_ref() }.map(NSError::code)));
     });
     unsafe { SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, true, &handler) };
-    allowed(wait.recv_timeout(WAIT))
+    wait.recv_timeout(WAIT).map_err(|_| cannot())?.map_err(refused)
 }
 
-/// The system answers with nothing when KnightSight may not record the screen.
-fn allowed<T>(answer: Result<Option<T>, RecvTimeoutError>) -> Result<T, Refusal> {
-    answer.map_err(|_| cannot())?.ok_or_else(|| Refusal::new("KnightSight is not allowed to record the screen yet. The person at the Mac can turn it on in System Settings under Privacy & Security, Screen Recording."))
+fn refused(code: Option<isize>) -> Refusal {
+    if code == Some(SCStreamErrorCode::UserDeclined.0) { Refusal::new(NO_SCREEN) } else { cannot() }
 }
 
 /// What can be captured, and this display in it. A display that was just added takes a moment to
@@ -150,9 +150,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_slow_answer_is_not_taken_for_a_missing_permission() {
-        assert_eq!(allowed::<()>(Err(RecvTimeoutError::Timeout)), Err(cannot()));
-        assert!(allowed::<()>(Ok(None)).unwrap_err().to_string().contains("not allowed to record the screen"));
-        assert_eq!(allowed(Ok(Some(1))), Ok(1));
+    fn only_a_declined_recording_asks_for_the_permission() {
+        assert_eq!(refused(Some(-3801)), Refusal::new(NO_SCREEN));
+        assert_eq!(refused(Some(-3815)), cannot());
+        assert_eq!(refused(None), cannot());
     }
 }

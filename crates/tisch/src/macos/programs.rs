@@ -13,8 +13,10 @@ use std::time::{Duration, Instant};
 use block2::RcBlock;
 use knightsight_desk::macos::{self, Placing, Programs};
 use knightsight_desk::{Launch, Refusal};
+use objc2::rc::Retained;
 use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceDidActivateApplicationNotification, NSWorkspaceOpenConfiguration};
 use objc2_foundation::{NSArray, NSError, NSNotification, NSString, NSURL};
+use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 
 use crate::setup::{firefox_prefs, is_url};
 
@@ -68,8 +70,14 @@ impl Now {
     }
 }
 
-fn running(pid: i32) -> Option<objc2::rc::Retained<NSRunningApplication>> {
-    NSRunningApplication::runningApplicationWithProcessIdentifier(pid).filter(|app| !app.isTerminated())
+/// Whether the process runs. The workspace drops a program from its list for a moment now and then
+/// while it starts, so the kernel is asked.
+fn runs(pid: i32) -> bool {
+    Pid::from_raw(pid).is_some_and(|pid| test_kill_process(pid).is_ok())
+}
+
+fn app(pid: i32) -> Option<Retained<NSRunningApplication>> {
+    NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
 }
 
 impl Started {
@@ -92,15 +100,15 @@ impl Started {
     /// Ends every program and returns once they are gone.
     pub fn end(&self) {
         let pids: Vec<i32> = self.now().programs.drain(..).map(|program| program.pid).collect();
-        for app in pids.iter().filter_map(|&pid| running(pid)) {
+        for app in pids.iter().filter_map(|&pid| app(pid)) {
             app.terminate();
         }
         let until = Instant::now() + GRACE;
-        while pids.iter().any(|&pid| running(pid).is_some()) && Instant::now() < until {
+        while pids.iter().any(|&pid| runs(pid)) && Instant::now() < until {
             thread::sleep(Duration::from_millis(20));
         }
-        for app in pids.iter().filter_map(|&pid| running(pid)) {
-            app.forceTerminate();
+        for pid in pids.into_iter().filter_map(Pid::from_raw) {
+            let _ = kill_process(pid, Signal::KILL);
         }
     }
 
@@ -118,12 +126,12 @@ impl Started {
         now.front();
         drop(now);
         let until = Instant::now() + WINDOW;
-        while running(pid).is_some() && !self.place(pid) && Instant::now() < until {
+        while runs(pid) && !self.place(pid) && Instant::now() < until {
             thread::sleep(Duration::from_millis(20));
         }
-        if running(pid).is_none() {
+        if !runs(pid) {
             // It handed over to the one that runs already.
-            let other = self.now().programs.iter().rev().find(|program| program.app == app && running(program.pid).is_some()).map(|program| program.pid);
+            let other = self.now().programs.iter().rev().find(|program| program.app == app && runs(program.pid)).map(|program| program.pid);
             if let Some(other) = other {
                 self.show(other);
             }
@@ -141,18 +149,26 @@ impl Started {
     /// its start, whatever it was told before.
     fn show(&self, pid: i32) {
         let mut now = self.now();
-        now.programs.retain(|program| running(program.pid).is_some());
+        now.programs.retain(|program| runs(program.pid));
         now.programs.sort_by_key(|program| program.pid == pid);
         let pids: Vec<i32> = now.programs.iter().map(|program| program.pid).collect();
         drop(now);
         let until = Instant::now() + SHOW;
         loop {
-            let wrong: Vec<_> = pids.iter().filter_map(|&pid| running(pid)).filter(|app| !app.isFinishedLaunching() || app.isHidden() == (app.processIdentifier() == pid)).collect();
-            if wrong.is_empty() || Instant::now() > until {
-                break;
+            let mut settled = true;
+            for &each in pids.iter().filter(|&&pid| runs(pid)) {
+                let shows = each == pid;
+                let app = app(each);
+                if app.as_ref().is_some_and(|app| app.isFinishedLaunching() && app.isHidden() != shows) {
+                    continue;
+                }
+                settled = false;
+                if let Some(app) = app {
+                    if shows { app.unhide() } else { app.hide() };
+                }
             }
-            for app in wrong {
-                if app.processIdentifier() == pid { app.unhide() } else { app.hide() };
+            if settled || Instant::now() > until {
+                break;
             }
             thread::sleep(Duration::from_millis(50));
         }
@@ -186,7 +202,7 @@ impl Programs for Started {
     }
 
     fn next(&mut self) {
-        let next = self.now().programs.iter().map(|program| program.pid).find(|&pid| running(pid).is_some());
+        let next = self.now().programs.iter().map(|program| program.pid).find(|&pid| runs(pid));
         if let Some(pid) = next {
             self.show(pid);
         }

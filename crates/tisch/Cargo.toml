@@ -46,6 +46,7 @@ objc2-core-video = { version = "0.3", features = ["objc2-io-surface"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSEnumerator", "NSError", "NSNotification", "NSOperation", "NSString", "NSURL"] }
 objc2-io-surface = "0.3"
 objc2-screen-capture-kit = "0.3"
+rustix = { version = "1", features = ["process"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 base64 = "0.22"
