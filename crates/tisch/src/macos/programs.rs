@@ -4,6 +4,7 @@ use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::ptr::NonNull;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -14,7 +15,7 @@ use block2::RcBlock;
 use knightsight_desk::macos::{self, Placing, Programs};
 use knightsight_desk::{Launch, Refusal};
 use objc2::rc::Retained;
-use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceDidActivateApplicationNotification, NSWorkspaceOpenConfiguration};
+use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidLaunchApplicationNotification, NSWorkspaceOpenConfiguration};
 use objc2_foundation::{NSArray, NSError, NSNotification, NSString, NSURL};
 use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 
@@ -50,6 +51,8 @@ struct Now {
     programs: Vec<Program>,
     /// The program the person works in.
     persons: i32,
+    /// The one they worked in before.
+    before: i32,
     /// A program is starting and may be in front before its process is known.
     starting: bool,
 }
@@ -61,19 +64,42 @@ impl Now {
 
     /// Lets the person's program keep the front when one on the desk has taken it.
     fn front(&mut self) {
-        let front = macos::front_pid();
-        if self.has(front) {
+        if self.taken_by(macos::front_pid()) {
             macos::activate(self.persons);
-        } else if !self.starting {
-            self.persons = front;
         }
     }
+
+    /// Whether the program in front is one on the desk. Any other becomes the person's. Nobody is
+    /// in front while the front changes hands, which leaves the person's program as it was.
+    fn taken_by(&mut self, front: i32) -> bool {
+        let taken = self.has(front);
+        if !taken && !self.starting && front > 0 && front != self.persons {
+            self.before = self.persons;
+            self.persons = front;
+        }
+        taken
+    }
+
+    /// Takes in a program that may have been in front before it was known to belong here.
+    fn add(&mut self, pid: i32, app: PathBuf) {
+        self.programs.push(Program { pid, app, placing: None });
+        if self.persons == pid {
+            self.persons = self.before;
+        }
+        self.front();
+    }
+}
+
+/// The process behind a number. A program that has ended already reports -1, and kill() takes that
+/// for every process of the person.
+fn process(pid: i32) -> Option<Pid> {
+    if pid > 0 { Pid::from_raw(pid) } else { None }
 }
 
 /// Whether the process runs. The workspace drops a program from its list for a moment now and then
 /// while it starts, so the kernel is asked.
 fn runs(pid: i32) -> bool {
-    Pid::from_raw(pid).is_some_and(|pid| test_kill_process(pid).is_ok())
+    process(pid).is_some_and(|pid| test_kill_process(pid).is_ok())
 }
 
 fn app(pid: i32) -> Option<Retained<NSRunningApplication>> {
@@ -89,12 +115,26 @@ impl Started {
         self.now.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Watches which program has the front. The main run loop hears of it.
+    /// Watches which program has the front and which ones start. The main run loop hears of it.
     pub fn give_the_front_back(&self) {
         self.now().front();
         let started = self.clone();
         let changed = RcBlock::new(move |_: NonNull<NSNotification>| started.now().front());
-        unsafe { NSWorkspace::sharedWorkspace().notificationCenter().addObserverForName_object_queue_usingBlock(Some(NSWorkspaceDidActivateApplicationNotification), None, None, &changed) };
+        let started = self.clone();
+        let launched = RcBlock::new(move |_: NonNull<NSNotification>| {
+            if started.now().starting {
+                return;
+            }
+            if let Some(pid) = started.adopt() {
+                let started = started.clone();
+                thread::spawn(move || started.settle(pid, true));
+            }
+        });
+        let center = NSWorkspace::sharedWorkspace().notificationCenter();
+        unsafe {
+            center.addObserverForName_object_queue_usingBlock(Some(NSWorkspaceDidActivateApplicationNotification), None, None, &changed);
+            center.addObserverForName_object_queue_usingBlock(Some(NSWorkspaceDidLaunchApplicationNotification), None, None, &launched);
+        }
     }
 
     /// Ends every program and returns once they are gone.
@@ -107,7 +147,7 @@ impl Started {
         while pids.iter().any(|&pid| runs(pid)) && Instant::now() < until {
             thread::sleep(Duration::from_millis(20));
         }
-        for pid in pids.into_iter().filter_map(Pid::from_raw) {
+        for pid in pids.into_iter().filter_map(process) {
             let _ = kill_process(pid, Signal::KILL);
         }
     }
@@ -116,33 +156,54 @@ impl Started {
         macos::place(pid, macos::display_bounds(self.display))
     }
 
-    fn open(&self, app: &Path, args: &[String]) -> Result<(), String> {
+    fn open(&self, app: &Path, args: &[String], ours: bool) -> Result<(), String> {
         self.now().starting = true;
         let launched = launch(app, args);
         let mut now = self.now();
         now.starting = false;
         let pid = launched?;
-        now.programs.push(Program { pid, app: app.to_owned(), placing: None });
-        now.front();
+        now.add(pid, app.to_owned());
         drop(now);
+        self.settle(pid, ours);
+        Ok(())
+    }
+
+    /// Takes in the desk's Firefox when it runs as a process the desk did not start. After an
+    /// update it starts itself again, and one may be left from a desk that broke off.
+    fn adopt(&self) -> Option<i32> {
+        let app = find("Firefox")?;
+        let running = Command::new("ps").args(["-axwwo", "pid=,args="]).output().ok()?;
+        let pid = with_profile(&String::from_utf8_lossy(&running.stdout), &app, &profile_folder().ok()?)?;
+        let mut now = self.now();
+        if now.has(pid) {
+            return None;
+        }
+        now.add(pid, app);
+        Some(pid)
+    }
+
+    /// Waits for the program's first window, puts it on the desk and shows it. `ours` is the desk's
+    /// own Firefox, which may come back as another process.
+    fn settle(&self, mut pid: i32, ours: bool) {
+        let app = self.now().programs.iter().find(|program| program.pid == pid).map(|program| program.app.clone()).unwrap_or_default();
         let until = Instant::now() + WINDOW;
-        while runs(pid) && !self.place(pid) && Instant::now() < until {
+        while !(runs(pid) && self.place(pid)) && Instant::now() < until {
+            if !runs(pid) {
+                // It handed over to the one that runs already.
+                let other = self.now().programs.iter().rev().find(|program| program.app == app && runs(program.pid)).map(|program| program.pid);
+                match other.or_else(|| if ours { self.adopt() } else { None }) {
+                    Some(other) => pid = other,
+                    None if ours => {}
+                    None => return,
+                }
+            }
             thread::sleep(Duration::from_millis(20));
         }
-        if !runs(pid) {
-            // It handed over to the one that runs already.
-            let other = self.now().programs.iter().rev().find(|program| program.app == app && runs(program.pid)).map(|program| program.pid);
-            if let Some(other) = other {
-                self.show(other);
-            }
-            return Ok(());
-        }
-        if let Some(program) = self.now().programs.iter_mut().find(|program| program.pid == pid) {
+        if let Some(program) = self.now().programs.iter_mut().find(|program| program.pid == pid && program.placing.is_none()) {
             program.placing = Placing::watch(pid, self.display);
         }
         self.show(pid);
         self.place(pid);
-        Ok(())
     }
 
     /// Shows one program and hides the others. A program started hidden hides only at the end of
@@ -187,7 +248,7 @@ impl Programs for Started {
         match launch {
             Launch::Program { program, args } => {
                 let app = find(program).ok_or_else(|| Refusal::new(format!("{program} is no app this Mac knows. The own desk opens apps by name, such as TextEdit, or by their path.")))?;
-                self.open(&app, args).map_err(|err| Refusal::new(format!("{program}: {err}")))?;
+                self.open(&app, args, false).map_err(|err| Refusal::new(format!("{program}: {err}")))?;
                 Ok(format!("Started {program}. Look once its window shows."))
             }
             Launch::Page { url } if !is_url(url) => Err(Refusal::new("A url needs its scheme, such as https:// or about:.")),
@@ -195,7 +256,7 @@ impl Programs for Started {
                 let cannot = |err: String| Refusal::new(format!("Firefox cannot start: {err}."));
                 let app = find("Firefox").ok_or_else(|| cannot("it is not installed".to_owned()))?;
                 let profile = profile().map_err(|err| cannot(err.to_string()))?;
-                self.open(&app, &["-profile".into(), profile.display().to_string(), url.into()]).map_err(cannot)?;
+                self.open(&app, &["-profile".into(), profile.display().to_string(), url.into()], true).map_err(cannot)?;
                 Ok(format!("Opened {url} in the own desk's Firefox. Look once its window shows."))
             }
         }
@@ -210,9 +271,22 @@ impl Programs for Started {
 }
 
 /// The desk's own Firefox profile, beside what KnightSight keeps for the person.
-fn profile() -> io::Result<PathBuf> {
+fn profile_folder() -> io::Result<PathBuf> {
     let home = env::home_dir().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "there is no home folder"))?;
-    let profile = home.join("Library/Application Support/KnightSight/desk/firefox");
+    Ok(home.join("Library/Application Support/KnightSight/desk/firefox"))
+}
+
+/// The process of this app that runs with the profile, out of a list of processes and their
+/// arguments. Firefox's helpers lie deeper in the app.
+fn with_profile(running: &str, app: &Path, profile: &Path) -> Option<i32> {
+    let start = format!("{}/Contents/MacOS/firefox ", app.display());
+    let given = format!("-profile {} ", profile.display());
+    running.lines().filter_map(|line| line.trim_start().split_once(' ')).find(|(_, args)| args.starts_with(&start) && format!("{args} ").contains(&given)).and_then(|(pid, _)| pid.parse().ok())
+}
+
+/// Prepares the profile for the desk.
+fn profile() -> io::Result<PathBuf> {
+    let profile = profile_folder()?;
     fs::create_dir_all(&profile)?;
     fs::write(profile.join("user.js"), firefox_prefs())?;
     Ok(profile)
@@ -254,4 +328,48 @@ fn find(program: &str) -> Option<PathBuf> {
 
 fn is_app(path: &Path) -> bool {
     path.extension().is_some_and(|end| end == "app") && path.join("Contents/Info.plist").is_file()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn now(programs: &[i32]) -> Now {
+        Now { programs: programs.iter().map(|&pid| Program { pid, app: PathBuf::new(), placing: None }).collect(), ..Now::default() }
+    }
+
+    #[test]
+    fn a_program_that_has_ended_already_stands_for_no_process() {
+        assert_eq!(process(-1), None);
+        assert!(!runs(-1));
+    }
+
+    #[test]
+    fn the_persons_program_is_remembered_while_nobody_is_in_front() {
+        let mut now = now(&[5]);
+        assert!(!now.taken_by(7));
+        assert!(!now.taken_by(0));
+        assert!(now.taken_by(5));
+        assert_eq!(now.persons, 7);
+    }
+
+    #[test]
+    fn a_program_taken_in_late_gives_the_front_back_to_the_persons() {
+        let mut now = now(&[]);
+        now.taken_by(7);
+        now.taken_by(5);
+        now.taken_by(5);
+        now.add(5, PathBuf::new());
+        assert_eq!(now.persons, 7);
+    }
+
+    #[test]
+    fn the_desks_firefox_is_told_from_the_persons_by_its_profile() {
+        let (app, profile) = (Path::new("/Applications/Firefox.app"), Path::new("/Users/a b/desk/firefox"));
+        let persons = "  12 /Applications/Firefox.app/Contents/MacOS/firefox\n  13 /Applications/Firefox.app/Contents/MacOS/firefox -profile /Users/a b/desk/firefox-2 x\n";
+        assert_eq!(with_profile(persons, app, profile), None);
+        let helper = "  14 /Applications/Firefox.app/Contents/MacOS/plugin-container.app/Contents/MacOS/plugin-container -profile /Users/a b/desk/firefox x\n";
+        let desks = format!("{persons}{helper}  15 /Applications/Firefox.app/Contents/MacOS/firefox -profile /Users/a b/desk/firefox file:///x\n");
+        assert_eq!(with_profile(&desks, app, profile), Some(15));
+    }
 }

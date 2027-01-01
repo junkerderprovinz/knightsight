@@ -2,6 +2,7 @@
 //! until the panel hangs up.
 
 use std::io::{self, BufRead, Write};
+use std::panic::{self, AssertUnwindSafe};
 use std::process::{self, ExitCode};
 use std::thread;
 use std::time::Duration;
@@ -27,7 +28,8 @@ pub fn inside() -> ExitCode {
     let programs = Started::on(display.id);
     let served = programs.clone();
     thread::spawn(move || {
-        let _ = serve(display.id, served.clone());
+        // The main run loop never ends, so a panic here would leave the panel waiting for good.
+        let _ = panic::catch_unwind(AssertUnwindSafe(|| serve(display.id, served.clone())));
         served.end();
         process::exit(0);
     });

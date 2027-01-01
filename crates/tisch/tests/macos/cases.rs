@@ -1,5 +1,6 @@
 use std::env;
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::panic;
 use std::path::{Path, PathBuf};
 use std::process::{self, Child, Command};
@@ -29,7 +30,7 @@ const BLUE: [u8; 3] = [0x33, 0x33, 0xCC];
 
 /// Runs the cases on a thread of their own, as the main thread serves the main queue.
 pub fn run(only: Option<String>) {
-    let cases: [(&str, fn()); 14] = [
+    let cases: [(&str, fn()); 16] = [
         ("this_macos_can_run_the_desk", this_macos_can_run_the_desk),
         ("the_desk_is_a_screen_beside_the_persons", the_desk_is_a_screen_beside_the_persons),
         ("a_program_opens_on_the_desk_and_leaves_the_person_alone", a_program_opens_on_the_desk_and_leaves_the_person_alone),
@@ -40,6 +41,8 @@ pub fn run(only: Option<String>) {
         ("cmd_tab_goes_to_the_other_program", cmd_tab_goes_to_the_other_program),
         ("a_window_of_the_persons_takes_no_click", a_window_of_the_persons_takes_no_click),
         ("a_second_page_opens_in_the_same_firefox", a_second_page_opens_in_the_same_firefox),
+        ("a_firefox_that_comes_back_as_another_process_stays_on_the_desk", a_firefox_that_comes_back_as_another_process_stays_on_the_desk),
+        ("a_program_that_ends_at_once_leaves_the_desk_open", a_program_that_ends_at_once_leaves_the_desk_open),
         ("what_is_no_app_does_not_start", what_is_no_app_does_not_start),
         ("ending_the_desk_ends_its_programs_and_its_screen", ending_the_desk_ends_its_programs_and_its_screen),
         ("a_desk_whose_helper_dies_is_over", a_desk_whose_helper_dies_is_over),
@@ -378,6 +381,37 @@ fn a_second_page_opens_in_the_same_firefox() {
     open.page("3333cc");
     open.shows(640, 500, BLUE);
     assert!(person.is_in_front(), "the person's program stays in front");
+}
+
+/// Firefox starts itself again like this after an update.
+fn a_firefox_that_comes_back_as_another_process_stays_on_the_desk() {
+    let person = Person::at((100, 100));
+    let open = Open::new();
+    open.page("cc3333");
+    open.shows(640, 500, RED);
+    let profile = env::home_dir().unwrap().join("Library/Application Support/KnightSight/desk/firefox");
+    let first = output("pgrep", &["-f", &format!("firefox -profile {}", profile.display())]);
+    assert!(Command::new("kill").arg(&first).status().unwrap().success());
+    eventually("the first Firefox to end", || (!is_running(&first)).then_some(()));
+    let page = open.folder.join("3333cc.html");
+    fs::write(&page, "<body bgcolor=#3333cc>").unwrap();
+    assert!(Command::new("open").args(["-n", "-a", "Firefox", "--args", "-profile"]).args([&profile, &page]).status().unwrap().success());
+    open.shows(640, 500, BLUE);
+    eventually("the person's program in front", || person.is_in_front().then_some(()));
+}
+
+fn a_program_that_ends_at_once_leaves_the_desk_open() {
+    let open = Open::new();
+    let app = open.folder.join("Brief.app");
+    let program = app.join("Contents/MacOS/KnightSightTarget");
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    fs::write(app.join("Contents/Info.plist"), INFO).unwrap();
+    fs::write(&program, "#!/bin/sh\n").unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    for _ in 0..5 {
+        open.ask(json!({ "cmd": "start", "program": app }));
+    }
+    open.look();
 }
 
 fn what_is_no_app_does_not_start() {
