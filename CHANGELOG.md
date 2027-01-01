@@ -4,6 +4,29 @@ Every release is written by hand. The full notes for each release are in
 [`.github/release-notes/`](.github/release-notes/) and on the
 [releases page](https://github.com/junkerderprovinz/knightsight/releases).
 
+## v1.2.5 (2027-01-01)
+
+Your assistant can now have a desk of its own on Linux and on the Mac too. It works there while your mouse and keyboard stay yours, and you can look in or take over whenever you like. There's nothing you have to change.
+
+## ✨ Added
+
+- **A desk of its own on Linux.** Open it under Own desk, and your assistant can start programs and web pages there while your screen stays yours. Show puts the desk in a window where you can click and type too, and Hide puts it away again. It works on X11 and Wayland and needs `Xvfb`, and the panel tells you if anything is missing. The Flatpak has no own desk, so use the AppImage or the zip.
+- **A desk of its own on the Mac.** It's a second screen that only your assistant uses, and it opens the same way, with Show and Hide. You need macOS 14 or newer and the two permissions KnightSight already asks for when you share. A program may flash up on your screen for a moment as it starts there, and what it copies lands on your clipboard. So far it has only run on test machines, so if something's off on your Mac, please open an issue.
+- **`start` on Linux and the Mac.** Both MCP servers can open programs on that desk. If you use `knightsight-mcp.mjs`, download the new file as well.
+
+## 🎨 Design
+
+- **KDE draws the title bar.** On Plasma with Wayland, KnightSight gets the same title bar as your other windows. KDE then also decides where a minimized window goes, so the setting for that is gone there.
+
+## ⚡ Improved
+
+- **Fresh building blocks.** GlimStone 5.5.1.
+
+## 🐛 Fixed
+
+- **The right icon for the Flatpak.** On Wayland, its windows showed up in the taskbar with a plain placeholder.
+- **A busy Mac no longer asks for a permission you already gave.** When the Mac was slow to hand over a picture, KnightSight said it wasn't allowed to record the screen. It waits longer now and only says that when the permission is really missing.
+
 ## v1.2.4 (2026-12-31)
 
 You can now look at the desk your assistant works on, and use it yourself. That desk stays free of your startup programs, and it tells you what went wrong when it doesn't open. On a Mac, most clicks no longer bring the shared window to the front. There's nothing you have to change.

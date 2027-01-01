@@ -70,6 +70,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.2.5" date="2027-01-01">
+      <description>
+        <p>Your assistant can have a desk of its own on Linux and on the Mac too, and on KDE the window gets the title bar of your desktop.</p>
+      </description>
+      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.2.5</url>
+    </release>
     <release version="1.2.4" date="2026-12-31">
       <description>
         <p>You can look at the desk your assistant works on and use it yourself, and that desk stays free of your startup programs.</p>
