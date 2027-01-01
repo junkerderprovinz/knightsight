@@ -4,6 +4,19 @@ Every release is written by hand. The full notes for each release are in
 [`.github/release-notes/`](.github/release-notes/) and on the
 [releases page](https://github.com/junkerderprovinz/knightsight/releases).
 
+## v1.2.6 (2027-01-01)
+
+KnightSight speaks 42 languages. After the update it starts in the one your system uses, and you can pick another in the settings under Look. There's nothing you have to change.
+
+## ✨ Added
+
+- **42 languages.** The window, the pinboard, the tray menu, the hints on your screen and the notes you save as a file all follow the language you pick, and the Windows installer speaks all 42 too. If a sentence reads odd in yours, please open an issue.
+- **Arabic, Hebrew and Persian read from right to left.** The window and the pinboard turn around with them.
+
+## ⚡ Improved
+
+- **Fresh building blocks.** GlimStone 5.5.2.
+
 ## v1.2.5 (2027-01-01)
 
 Your assistant can now have a desk of its own on Linux and on the Mac too. It works there while your mouse and keyboard stay yours, and you can look in or take over whenever you like. There's nothing you have to change.

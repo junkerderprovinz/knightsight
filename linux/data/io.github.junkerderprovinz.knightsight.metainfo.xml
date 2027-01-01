@@ -70,6 +70,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.2.6" date="2027-01-01">
+      <description>
+        <p>KnightSight speaks 42 languages and starts in the one your system uses.</p>
+      </description>
+      <url type="details">https://github.com/junkerderprovinz/knightsight/releases/tag/v1.2.6</url>
+    </release>
     <release version="1.2.5" date="2027-01-01">
       <description>
         <p>Your assistant can have a desk of its own on Linux and on the Mac too, and on KDE the window gets the title bar of your desktop.</p>
